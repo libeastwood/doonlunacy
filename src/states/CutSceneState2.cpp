@@ -135,7 +135,7 @@ void CutSceneState::loadScene(int scene)
 		SoundPtr snd;
 		if(type == "tuple") {
 		    python::tuple soundObj = python::extract<python::tuple>(sounds[time]);
-		    snd.reset(new doonlunacy::sdl::mixer::Sound());
+		    snd.reset(new GameSound());
 		    for(int i = 0; i < python::len(soundObj); i++) {
 			std::string sound = getPyObjectType((soundObj[i]), 0);
 			SoundPtr tmp = DataCache::Instance()->getGameData(sound)->getSound();

@@ -1,4 +1,3 @@
-#include <SDL_mixer.h>
 #include <boost/python.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -86,11 +85,11 @@ void Settings::load()
 
     python::dict sound;
     sound["sound_on"] = true;
-    sound["sound_volume"] = MIX_MAX_VOLUME / 2;
+    sound["sound_volume"] = 64;
     sound["response_volume"] = 100;
     sound["voice_volume"] = 128;
     sound["music_on"] = true;
-    sound["music_volume"] = MIX_MAX_VOLUME / 2;
+    sound["music_volume"] = 64;
     sound["opl_emulator"] = static_cast<int>(CT_EMUOPL);
 
     main = python::import("__main__");

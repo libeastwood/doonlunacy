@@ -7,7 +7,9 @@
 
 #include "DataCache.h"
 #include "Definitions.h"
+#ifndef DOONLUNACY_USE_SDL3PP
 #include "sdl/Mixer/Player.h"
+#endif
 #include "houses.h"
 #include "ResMan.h"
 #include "singleton.h"
@@ -64,12 +66,19 @@ class SoundPlayer : public Singleton<SoundPlayer>
     void VoiceChunkFinishedCallback(int channel);
     
   private:
+#ifndef DOONLUNACY_USE_SDL3PP
     int playChunk(SoundPtr sound, int channel);
     void playSound(std::string soundID, int volume);
 
     song m_currentSong;
     std::unique_ptr<doonlunacy::sdl::mixer::Player> m_player;
     std::vector<SoundPtr> m_channelSounds;
+#else
+    struct Backend;
+    std::unique_ptr<Backend> audio_;
+    song m_currentSong;
+    void playChunk(SoundPtr sound, int channel);
+#endif
 };
 
 #endif //SOUNDPLAYER_H_INCLUDED

@@ -3,6 +3,11 @@
 
 #include <boost/python.hpp>
 
+#ifdef DOONLUNACY_USE_SDL3PP
+#include <SDL3pp/SDL3pp_video.h>
+#include <optional>
+#endif
+
 #include "singleton.h"
 #include "states/State.h"
 #include "states/TopLevelState.h"
@@ -68,6 +73,10 @@ class Application : public Singleton<Application>
         void HandleEvents();
         void BlitCursor();
 
+#ifdef DOONLUNACY_USE_SDL3PP
+        SPoint windowPoint(float x, float y) const;
+        std::optional<SDL::Window> m_window;
+#endif
         ImagePtr m_screen;
 	eastwood::Palette m_currentPalette;
         

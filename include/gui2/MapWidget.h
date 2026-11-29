@@ -34,8 +34,8 @@ class MapWidget : public Widget {
      */
     //@{
     bool handleMotion(SPoint p);
-    bool handleKeyDown(SDL_keysym* key);
-    bool handleKeyUp(SDL_keysym* key);
+    bool handleKeyDown(KeyInput* key);
+    bool handleKeyUp(KeyInput* key);
     bool handleButtonDown(uint8_t button, SPoint p);
     bool handleButtonUp(uint8_t button, SPoint p);    
 
@@ -48,7 +48,7 @@ class MapWidget : public Widget {
     void pruneSelection();
   
     bool m_mouseButtonDown;
-    SDLMod m_modPressed;
+    KeyModifiers m_modPressed;
     SPoint m_selectStart;
     SPoint m_selectEnd;
     Rect m_selectRect;

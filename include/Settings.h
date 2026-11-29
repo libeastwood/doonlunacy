@@ -3,7 +3,7 @@
 
 
 #include <boost/python.hpp>
-#include <SDL.h>
+#include "PlatformSDL.h"
 #include <string>
 
 #include "Point.h"
