@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 

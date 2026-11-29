@@ -81,7 +81,6 @@ void Settings::load()
     graphics["width"] = 640;
     graphics["height"] = 480;
     graphics["fullscreen"] = false;
-    graphics["double_buffered"] = true;
 
     python::dict sound;
     sound["sound_on"] = true;
@@ -123,7 +122,6 @@ void Settings::load()
     m_resolution.x = python::extract<uint16_t>(graphics["width"]);
     m_resolution.y = python::extract<uint16_t>(graphics["height"]);
     m_fullscreen = python::extract<bool>(graphics["fullscreen"]);
-    m_doubleBuffered = python::extract<bool>(graphics["double_buffered"]);
 
     m_soundOn = python::extract<bool>(sound["sound_on"]);
     m_sfxVolume = python::extract<int>(sound["sound_volume"]);

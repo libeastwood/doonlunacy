@@ -3,13 +3,9 @@
 
 #include <memory>
 #include <string>
-#include <vector>
 
 #include "DataCache.h"
 #include "Definitions.h"
-#ifndef DOONLUNACY_USE_SDL3PP
-#include "sdl/Mixer/Player.h"
-#endif
 #include "houses.h"
 #include "ResMan.h"
 #include "singleton.h"
@@ -18,9 +14,6 @@
 /*!
 	Class that handles sounds and music.
 */
-
-class AdlFile;
-class Mix_Chunk;
 
 class SoundPlayer : public Singleton<SoundPlayer>
 {
@@ -33,8 +26,6 @@ class SoundPlayer : public Singleton<SoundPlayer>
     ~SoundPlayer();
     //@}
 	void changeEmuOpl(EMUOPL oplType);
-  
-	void playVoice(std::string soundID, HOUSETYPE house);
 
 	void playSound(std::string soundID);
 
@@ -62,23 +53,12 @@ class SoundPlayer : public Singleton<SoundPlayer>
     
     void stopMusic();
     void releaseFinishedSounds();
-    
-    void VoiceChunkFinishedCallback(int channel);
-    
-  private:
-#ifndef DOONLUNACY_USE_SDL3PP
-    int playChunk(SoundPtr sound, int channel);
-    void playSound(std::string soundID, int volume);
 
-    song m_currentSong;
-    std::unique_ptr<doonlunacy::sdl::mixer::Player> m_player;
-    std::vector<SoundPtr> m_channelSounds;
-#else
+  private:
     struct Backend;
     std::unique_ptr<Backend> audio_;
     song m_currentSong;
     void playChunk(SoundPtr sound, int channel);
-#endif
 };
 
 #endif //SOUNDPLAYER_H_INCLUDED

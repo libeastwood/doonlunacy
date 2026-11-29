@@ -6,13 +6,8 @@
 #include <memory>
 #include <map>
 #include "PlatformSDL.h"
-#ifdef DOONLUNACY_USE_SDL3PP
 #include <eastwood/Sound.h>
 using GameSound = eastwood::Sound;
-#else
-#include "sdl/Mixer/Sound.h"
-using GameSound = doonlunacy::sdl::mixer::Sound;
-#endif
 
 using std::swap;
 

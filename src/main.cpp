@@ -5,9 +5,7 @@
 
 #include <eastwood/Exception.h>
 
-#ifdef DOONLUNACY_USE_SDL3PP
 #include <SDL3pp/SDL3pp_main.h>
-#endif
 
 #include "Application.h"
 #include "Settings.h"
