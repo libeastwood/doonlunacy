@@ -1,7 +1,9 @@
 #include "FontManager.h"
 #include "Gfx.h"
 #include "Log.h"
-#include "Strings.h"
+
+#include <algorithm>
+#include <sstream>
 
 #include "gui2/Label.h"
 
@@ -28,64 +30,65 @@ void Label::drawBackground(uint16_t textw, uint16_t texth, uint16_t numLines)
 
 void Label::redraw()
 {
-    eastwood::FntFile* font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
-    uint16_t textw, texth;
-
-    if (m_maxLineLength > 0)
-    {    
-        uint16_t width = 0;
-
-        std::vector<String> lines;
-        StringInputCache str(m_caption);
-        String out = "";
-
-        while (!str.isEos())
-        {
-            if ((out.length() + str.peekWord().length()) < m_maxLineLength)
-            {
-                out+= str.getWord();
-                out+= " ";
-                str.advance();
-            }
-            else
-            {
-                lines.push_back(out);
-                out = "";
-            }
-        }
-
-        int numLines = lines.size();
-        
-        for (int i=0; i < numLines; i++)
-        {
-            font->extents(lines[i].c_str(), textw, texth);
-            width = (uint16_t)std::max(width, textw);
-        }
-
-
-        LOG(LV_INFO, "Label", "Text has %d lines.", numLines);
-        LOG(LV_INFO, "Label", "Width is %d", width);
-
-        // If surface width was not %4 == 0 then you'd get a text in italics 
-        drawBackground(width, texth, numLines);
-        
-        for (int i=0; i < numLines; i++)
-            m_surface->renderText(lines[i].c_str(), font, 0, 0 + texth * i, m_textColor);
-    } else
+    auto* font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
+    std::vector<std::string> lines;
+    std::istringstream caption(m_caption);
+    for (std::string paragraph; std::getline(caption, paragraph);)
     {
-        font->extents(m_caption.c_str(), textw, texth);
-        drawBackground(textw, texth);
-	m_surface->renderText(m_caption.c_str(), font,
-        m_surface->getSize().x/2 - textw/2, 
-        m_surface->getSize().y/2 - texth/2, m_textColor);
+        if (!m_maxLineLength)
+        {
+            lines.push_back(std::move(paragraph));
+            continue;
+        }
+
+        std::istringstream words(paragraph);
+        std::string line;
+        for (std::string word; words >> word;)
+        {
+            if (!line.empty() && line.size() + 1 + word.size() > m_maxLineLength)
+            {
+                lines.push_back(std::move(line));
+                line.clear();
+            }
+
+            if (!line.empty())
+                line += ' ';
+            line += word;
+        }
+        lines.push_back(std::move(line));
     }
 
-	// This is quite lame, but will do for now..
-	if(m_resizeRatio)
-		m_surface = m_surface->getResized(m_resizeRatio);
-	if(m_resize)
-		m_surface = m_surface->getResized();
-	setSize(m_surface->getSize());
+    if (lines.empty())
+        lines.emplace_back();
+
+    uint16_t lineHeight = 0;
+    uint16_t width = 0;
+    std::vector<uint16_t> widths(lines.size());
+    for (std::size_t i = 0; i < lines.size(); ++i)
+    {
+        font->extents(lines[i], widths[i], lineHeight);
+        width = std::max(width, widths[i]);
+    }
+
+    drawBackground(width, lineHeight, lines.size());
+    if (m_surface)
+    {
+        const auto size = m_surface->getSize();
+        const int textHeight = lineHeight * static_cast<int>(lines.size());
+        const int top = m_maxLineLength ? 0 : (size.y - textHeight) / 2;
+        for (std::size_t i = 0; i < lines.size(); ++i)
+        {
+            const int left = m_maxLineLength ? 0 : (size.x - widths[i]) / 2;
+            m_surface->renderText(lines[i], font, left, top + lineHeight * static_cast<int>(i), m_textColor);
+        }
+
+        if (m_resizeRatio)
+            m_surface = m_surface->getResized(m_resizeRatio);
+        if (m_resize)
+            m_surface = m_surface->getResized();
+        setSize(m_surface->getSize());
+    }
+    m_redraw = false;
 }
 
 void Label::setLabel(std::string caption)
@@ -98,14 +101,11 @@ void Label::draw(Image& dest, SPoint off)
 {
     if (!m_visible) return;
 
-    if(m_redraw)
-    {
+    if (m_redraw)
         redraw();
-		m_redraw = false;
 
-    }
-
-    m_surface->blitTo(dest, UPoint(off.x + x, off.y + y));
+    if (m_surface)
+        m_surface->blitTo(dest, UPoint(off.x + x, off.y + y));
 
 }
 
@@ -119,7 +119,7 @@ void TransparentLabel::drawBackground(uint16_t textw, uint16_t texth, uint16_t n
     m_surface->setColorKey();
 }
 
-GraphicsLabel::GraphicsLabel(ImagePtr background, std::string caption, int textColor, int maxLineLength) : Label(caption, textColor, maxLineLength)
+GraphicsLabel::GraphicsLabel(ImagePtr background, std::string caption, int textColor, int maxLineLength) : Label(caption, textColor, 0, maxLineLength)
 {
     changeBackground(background);
 }
@@ -127,17 +127,7 @@ GraphicsLabel::GraphicsLabel(ImagePtr background, std::string caption, int textC
 
 void GraphicsLabel::drawBackground(uint16_t textw, uint16_t texth, uint16_t numLines)
 {
-//    TODO: implement proper operator for Point class
-//    if(m_background->getSize() < (UPoint(textw + 4-(textw%4), texth * numLines)))
-
-    if(m_background->getSize().x < textw + 4-(textw%4)
-		    ||  m_background->getSize().y < texth * numLines)
-        LOG(LV_WARNING, "GraphicsLabel:", "Background image is too small to fit all text!");
-
-	if(!m_surface)
-		m_surface = m_background->getCopy();
-	else
-		m_surface->blitFrom(*m_background);
+    m_surface = m_background ? m_background->getCopy() : nullptr;
 }
 
 GraphicsLabel::~GraphicsLabel()
@@ -146,9 +136,8 @@ GraphicsLabel::~GraphicsLabel()
 
 void GraphicsLabel::changeBackground(ImagePtr background)
 {
-    m_background = background;
-    if(m_background)
-    	redraw();
+    m_background = std::move(background);
+    redraw();
 }
 
 AnimationLabel::AnimationLabel(ConstUPoint origSize)

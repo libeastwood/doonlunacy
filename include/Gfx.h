@@ -417,9 +417,7 @@ class Image : protected eastwood::SDL::Surface
 	    return SDL_SaveBMP(getSurface(), filename.c_str());
 	}
 
-	inline void renderText(std::string text, eastwood::FntFile *font, int offx, int offy, uint8_t paloff) {
-	    font->render(text, *this, offx, offy, paloff);
-	}
+	void renderText(std::string text, eastwood::FntFile* font, int x, int y, uint8_t color);
 
 	inline bool mustLock() throw() {
 	    return SDL_MUSTLOCK(getSurface());
