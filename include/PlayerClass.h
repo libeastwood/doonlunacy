@@ -34,14 +34,16 @@ class PlayerClass
 	inline int getPlayerNumber() const noexcept { return m_mapPlayerNum; }
 	inline int getHouse() const noexcept { return m_house; }
 	inline int getTeam() const noexcept { return m_team; }
+        int getCredits() const noexcept { return m_credits; }
+        bool spendCredits(int cost) noexcept;
 
 	int getMapPlayerNum() const noexcept { return m_mapPlayerNum; }
 
 	inline bool isAI() const noexcept{ return m_ai; }
 	//@}
 	
-	ObjectPtr createUnit(std::string itemName);
-	ObjectPtr placeUnit(std::string itemName, UPoint itemPos);	
+	ObjectPtr createUnit(std::string itemName) const;
+	ObjectPtr placeUnit(std::string itemName, UPoint itemPos) const;
 	ObjectPtr placeStructure(int builderID, UPoint builderPos, std::string itemName, UPoint itemPos);
   protected:
     //! @name Protected functions
@@ -57,6 +59,7 @@ class PlayerClass
 	    m_house,
 	    m_team,
 	    m_mapPlayerNum;
+        int m_credits;
     //! Name of player
     std::string m_name;
    

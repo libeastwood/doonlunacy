@@ -3,6 +3,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
 #include <cstdlib>
+#include <limits>
 #include <sstream>
 #include <eastwood/IniFile.h>
 #include <eastwood/IStream.h>
@@ -21,6 +22,7 @@
 namespace {
 constexpr int scenarioWidth = 64;
 constexpr int fullScenarioHealth = 256;
+constexpr const char* houseNames[] = {"Atreides", "Ordos", "Harkonnen", "Sardaukar", "Fremen", "Mercenary"};
 
 int scenarioNumber(const std::string& field, int minimum, int maximum, int fallback)
 {
@@ -41,9 +43,8 @@ std::string scenarioField(std::istream& entry)
 
 HOUSETYPE scenarioHouse(const std::string& field)
 {
-    const char* names[] = {"Atreides", "Ordos", "Harkonnen", "Sardaukar", "Fremen", "Mercenary"};
     for (int house = 0; house < NUM_HOUSES; ++house)
-        if (boost::iequals(field, names[house]))
+        if (boost::iequals(field, houseNames[house]))
             return static_cast<HOUSETYPE>(house);
 
     LOG(LV_WARNING, "GameMan", "LoadScenario: invalid house name %s", field.c_str());
@@ -75,7 +76,7 @@ GameMan::~GameMan()
     Clear();
 }
 
-void GameMan::AddPlayer(HOUSETYPE House, bool ai, int team)
+void GameMan::AddPlayer(HOUSETYPE House, bool ai, int team, int credits)
 {
     if (m_players.size() > (unsigned)House)
     {
@@ -83,7 +84,7 @@ void GameMan::AddPlayer(HOUSETYPE House, bool ai, int team)
 	exit(EXIT_FAILURE);
     }
 
-    m_players.emplace_back(House, House, House, DEFAULT_STARTINGCREDITS, team, ai);
+    m_players.emplace_back(House, House, House, credits, team, ai);
 
     m_players[House].assignMapPlayerNum(House);
 }
@@ -203,8 +204,12 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     m_localHouse = localHouse;
     m_players.reserve(NUM_HOUSES);
     for (int house = 0; house < NUM_HOUSES; ++house)
+    {
+        const auto field = boost::trim_copy(scenario.getStringValue(houseNames[house], "Credits"));
+        const int credits = scenarioNumber(field, 0, std::numeric_limits<int>::max(), DEFAULT_STARTINGCREDITS);
         AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse,
-                  house == localHouse ? 1 : 2);
+                  house == localHouse ? 1 : 2, credits);
+    }
 
     for (const std::string section : {"UNITS", "STRUCTURES"})
     {
@@ -312,6 +317,7 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
     const int localTeam = m_players[m_localHouse].getTeam();
     bool localAssetsRemain = false;
     bool localUnitsRemain = false;
+    bool localProductionRemains = false;
     bool localProjectilesRemain = false;
     bool opponentAssetsRemain = false;
     for (const auto& group : m_objects)
@@ -327,6 +333,8 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
                 localAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
                 localUnitsRemain |= object->hasAttribute(OBJECT_UNIT);
                 localProjectilesRemain |= object->hasAttribute(OBJECT_WEAPON);
+                if (object->hasAttribute(OBJECT_BUILDER) && object->getOwner() == LocalPlayer())
+                    localProductionRemains |= static_cast<const BuilderClass&>(*object).canProduceUnit();
             }
             else
                 opponentAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
@@ -339,10 +347,9 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
     if (!opponentAssetsRemain)
         return localAssetsRemain ? SkirmishOutcome::Victory : SkirmishOutcome::Draw;
 
-    // Structures cannot replace lost troops in the current skirmish rules.
     // Finish after the last shot has resolved so it can still decide the battle.
     if (!localAssetsRemain ||
-        (m_localStartedWithUnits && !localUnitsRemain && !localProjectilesRemain))
+        (m_localStartedWithUnits && !localUnitsRemain && !localProjectilesRemain && !localProductionRemains))
         return SkirmishOutcome::Defeat;
 
     return SkirmishOutcome::Ongoing;
