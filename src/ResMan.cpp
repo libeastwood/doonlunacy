@@ -10,7 +10,6 @@
 
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/operations.hpp>
-#include <boost/format.hpp>
 
 #include <assert.h>
 #include <fstream>
@@ -46,64 +45,72 @@ DIRResource::DIRResource(bfs::path path, bool writable) : Resource(path, writabl
 
 eastwood::IStream& DIRResource::getFile(std::string path)
 {
-    bfs::path fullpath (m_path);
-    fullpath /= path;
-
+    const auto filePath = getRealPath(path);
     mb_file.close();
     mb_file.clear();
-    mb_file.open(fullpath.string(), std::ios::binary);
+    mb_file.open(filePath, std::ios::binary);
+    if (!mb_file)
+        throw std::runtime_error("Could not open resource " + filePath);
+
     m_stream = mb_file;
     return m_stream;
 }
 
-std::string DIRResource::readText(std::string path) 
+std::string DIRResource::readText(std::string path)
 {
-    bfs::path fullpath (m_path);
-    fullpath /= path;
-    std::string file_contents;
-    LOG(LV_INFO, "ResMan", "Opening file %s...", fullpath.string().c_str());
-    std::ifstream file_stream(fullpath.string().c_str());
+    const auto filePath = getRealPath(path);
+    std::ifstream file(filePath);
+    if (!file)
+        throw std::runtime_error("Could not open resource " + filePath);
 
-    assert( file_stream.is_open() );
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    if (file.bad())
+        throw std::runtime_error("Could not read resource " + filePath);
 
-    std::stringstream temp;
-    temp << file_stream.rdbuf();
-
-    file_contents = temp.str();
-    //std::cout << file_contents << std::endl;
-
-    return file_contents;
+    return contents.str();
 }
 
 bool DIRResource::exists(std::string path)
 {
-    bfs::path fullpath(m_path);
-    fullpath /= path;
-    return bfs::exists(fullpath);
+    return bfs::is_regular_file(getRealPath(path));
 }
 
 // ------------------------------------------------------------------
 
 WritableDIRResource::WritableDIRResource(std::string path, bool writable) : DIRResource(path, writable)
 {
-    if(writable && !exists(path))
-	bfs::create_directory(path);
+    if (writable)
+        bfs::create_directories(m_path);
 }
 
 void WritableDIRResource::writeText(std::string path, std::string text)
 {
-    bfs::path fullpath(m_path);
-    fullpath /= path;
+    const bfs::path destination(getRealPath(path));
+    const auto staging = destination.parent_path() / bfs::unique_path(".doonlunacy-%%%%%%%%.tmp");
 
-    std::ofstream file;
-    file.open(fullpath.string().c_str());
-    file << text;
-    file.close();
+    try
+    {
+        std::ofstream file(staging.string());
+        file << text;
+        file.close();
+        if (!file)
+            throw std::runtime_error("Could not write resource " + destination.string());
+
+        bfs::rename(staging, destination);
+    }
+    catch (...)
+    {
+        boost::system::error_code cleanupError;
+        bfs::remove(staging, cleanupError);
+        throw;
+    }
 }
 
 // ------------------------------------------------------------------
 
-PAKResource::PAKResource(bfs::path path) : Resource(path), m_fstream(path.string().c_str()), m_pakfile(m_fstream)
+PAKResource::PAKResource(bfs::path path)
+    : Resource(path), m_fstream(path.string(), std::ios::in | std::ios::binary), m_pakfile(m_fstream)
 {
 }
 
@@ -130,18 +137,7 @@ ResMan::ResMan()
 
 }
 
-ResMan::~ResMan()
-{
-    ResList::iterator it;
-    for (it = m_resources.begin();
-	    it != m_resources.end();
-	    ++it)
-    {
-	delete (it->second);
-    };
-
-    m_resources.clear();
-}
+ResMan::~ResMan() = default;
 
 bool ResMan::addRes(std::string name)
 {
@@ -151,7 +147,7 @@ bool ResMan::addRes(std::string name)
     bfs::path file (fullpath);
     Resource *res = NULL;
 
-    if (bfs::exists(file))
+    if (bfs::is_directory(file))
     {
 	LOG(LV_INFO, "ResMan", "Using DIRResource for %s", name.c_str());
 	res = new DIRResource(file);
@@ -162,7 +158,7 @@ bool ResMan::addRes(std::string name)
 	pakname.append(".PAK");
 	bfs::path pakpath (pakname);
 
-	if (!bfs::exists(pakpath))
+	if (!bfs::is_regular_file(pakpath))
 	{
 	    LOG(LV_ERROR, "ResMan", "Neither DIR or PAK found for %s", name.c_str());
 	    return false;
@@ -176,32 +172,24 @@ bool ResMan::addRes(std::string name)
 
 bool ResMan::addRes(std::string name, Resource *res)
 {
-    m_resources[name.c_str()] = res;	
-
+    std::unique_ptr<Resource> resource(res);
+    m_resources[name] = std::move(resource);
     return true;
 }
 
 Resource* ResMan::getResource(std::string name, std::string& filename)
 {
-    unsigned int p = name.find(':');
-    assert(p != std::string::npos);
+    const auto separator = name.find(':');
+    if (separator == std::string::npos || separator == 0 || separator == name.size() - 1)
+        return nullptr;
 
-    std::string fsname = std::string(name, 0, p);
-    filename = std::string(name, p+1, name.length() - fsname.length() - 1);
+    const auto resourceName = name.substr(0, separator);
+    filename = name.substr(separator + 1);
 
-    LOG(LV_INFO, "ResMan", "Opening file from %s named %s...", fsname.c_str(), filename.c_str());
+    LOG(LV_INFO, "ResMan", "Opening file from %s named %s...", resourceName.c_str(), filename.c_str());
 
-    auto entry = m_resources.find(fsname);
-    Resource* res = entry == m_resources.end() ? nullptr : entry->second;
-
-    if (res == NULL)
-    {
-	LOG(LV_WARNING, "ResMan", "Cannot find %s:%s", fsname.c_str(), filename.c_str());
-
-	return NULL;
-    };
-
-    return res;
+    const auto entry = m_resources.find(resourceName);
+    return entry == m_resources.end() ? nullptr : entry->second.get();
 }
 
 eastwood::IStream& ResMan::getFile(std::string name)
@@ -231,12 +219,11 @@ bool ResMan::exists(std::string path)
 std::string ResMan::getRealPath(std::string path)
 {
     std::string filename;
-    Resource *res = getResource(path, filename);
+    Resource* resource = getResource(path, filename);
+    if (!resource)
+        throw std::runtime_error("Unknown resource " + path);
 
-    /*if (res == NULL)
-	throw*/
-
-    return res->getRealPath(filename);
+    return resource->getRealPath(filename);
 }
 
 std::string ResMan::readText(std::string name)

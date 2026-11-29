@@ -19,6 +19,11 @@ From the Doon Lunacy source directory:
     cmake --build build --parallel
     ./build/src/doonlunacy
 
+To install under a prefix, configure with -DCMAKE_INSTALL_PREFIX and run
+cmake --install build. The launcher is installed in bin/ and the Python scripts
+in share/games/doonlunacy/. The executable finds them when launched from
+another working directory.
+
 The first run writes config.py under ~/.doonlunacy. Set its data_dir to the
 directory with your Dune II data archives or extracted resource directories.
 The default is DUNE2 relative to the working directory. The game_dir setting

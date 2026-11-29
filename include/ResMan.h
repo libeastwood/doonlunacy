@@ -5,6 +5,7 @@
 #include <boost/filesystem/path.hpp>
 
 #include <map>
+#include <memory>
 #include <string>
 //#include "Log.h"
 
@@ -114,7 +115,7 @@ class ResMan : public Singleton<ResMan>
 {
     friend class Singleton<ResMan>;
 
-    typedef std::map<std::string, Resource*> ResList;
+    using ResList = std::map<std::string, std::unique_ptr<Resource>>;
 
     protected:
     ResMan();
