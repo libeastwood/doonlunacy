@@ -6,8 +6,9 @@ Linux development build
 
 Doon Lunacy uses a C++17 compiler, CMake, pkg-config, SDL 1.2, SDL_mixer 1.2,
 Python 3 development headers, Boost.Filesystem and Boost.Python built for the
-same Python version. Build and install libeastwood with SDL support first.
-The build was verified with libeastwood revision 670acb6.
+same Python version. Build and install libeastwood first. The SDL adapters
+in include/sdl and their tests were moved from libeastwood and retain their
+LGPL 2.1 license, provided in include/sdl/COPYING.
 
 If libeastwood is installed under a private prefix, include its lib/pkgconfig
 directory in PKG_CONFIG_PATH and make its shared library available to the
@@ -18,6 +19,8 @@ From the Doon Lunacy source directory:
     cmake -S . -B build -DPython3_EXECUTABLE=/usr/bin/python3
     cmake --build build --parallel
     ./build/src/doonlunacy
+
+Run the SDL adapter tests with ctest --test-dir build --output-on-failure.
 
 To install under a prefix, configure with -DCMAKE_INSTALL_PREFIX and run
 cmake --install build. The launcher is installed in bin/ and the Python scripts

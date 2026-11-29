@@ -7,8 +7,7 @@
 #include <eastwood/PalFile.h>
 #include <eastwood/ShpFile.h>
 #include <eastwood/VocFile.h>
-#include <eastwood/SDL/Surface.h>
-#include <eastwood/SDL/Mixer/Sound.h>
+#include "sdl/Mixer/Sound.h"
 
 #include "GameData.h"
 
@@ -239,9 +238,9 @@ void GameData::loadSound() {
 	    }
 
 	eastwood::IStream &data = ResMan::Instance()->getFile(filename);
-	eastwood::SDL::Mixer::Sound sound = eastwood::VocFile(data).getSound();
+	doonlunacy::sdl::mixer::Sound sound = eastwood::VocFile(data).getSound();
 
-    	m_sound.reset(new eastwood::SDL::Mixer::Sound(sound.getResampled(eastwood::I_LINEAR)));
+	m_sound.reset(new doonlunacy::sdl::mixer::Sound(sound.getResampled(eastwood::I_LINEAR)));
     }
     catch(python::error_already_set const &) {
 	LOG(LV_FATAL, "GameData::loadSound()", "Error loading sound: %s", m_path.c_str());

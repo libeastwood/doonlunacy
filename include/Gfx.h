@@ -13,7 +13,7 @@
 #include "Definitions.h"
 #include <string>
 #include <eastwood/FntFile.h>
-#include <eastwood/SDL/Surface.h>
+#include "sdl/Surface.h"
 
 #include "Colours.h"
 #include "Point.h"
@@ -34,7 +34,7 @@
 
 class CutSceneState;
 
-class Image : protected eastwood::SDL::Surface
+class Image : protected doonlunacy::sdl::Surface
 {
     public:
 
@@ -47,12 +47,12 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	Image(const SDL_Surface *surface);
 
-	Image(const eastwood::SDL::Surface &surface);
+	Image(const eastwood::Surface &surface);
 
-	Image() : eastwood::SDL::Surface(), m_origPal(0), m_tmpPal(0) { }
+	Image() : doonlunacy::sdl::Surface(), m_origPal(0), m_tmpPal(0) { }
 	Image &operator=(const SDL_Surface *surface);
 	Image(const Image& image) :
-		eastwood::SDL::Surface(image), m_origPal(image.m_origPal), m_tmpPal(image.m_tmpPal) {}
+		doonlunacy::sdl::Surface(image), m_origPal(image.m_origPal), m_tmpPal(image.m_tmpPal) {}
 
 	//! Constructor
 	/*!
@@ -297,7 +297,7 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	bool setPalette(const eastwood::Palette &palette, int firstColor = 0, int flags = (SDL_LOGPAL|SDL_PHYSPAL)) {
 	    eastwood::Palette colors(palette);
-	    return eastwood::SDL::Surface::setPalette(colors, firstColor, flags);
+	    return doonlunacy::sdl::Surface::setPalette(colors, firstColor, flags);
 	}
 
 	//! Remap colors of surface

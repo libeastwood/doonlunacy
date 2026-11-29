@@ -6,7 +6,7 @@
 #include <memory>
 #include <map>
 #include <SDL.h>
-#include <eastwood/SDL/Mixer/Sound.h>
+#include "sdl/Mixer/Sound.h"
 
 using std::swap;
 
@@ -27,7 +27,7 @@ typedef std::shared_ptr<const Image> ConstImagePtr;
         
 */
 
-typedef std::shared_ptr<eastwood::SDL::Mixer::Sound> SoundPtr;
+typedef std::shared_ptr<doonlunacy::sdl::mixer::Sound> SoundPtr;
 
 typedef std::shared_ptr<ObjectClass> ObjectPtr;
 typedef std::pair<uint32_t, ObjectPtr> ObjectPair;

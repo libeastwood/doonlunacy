@@ -7,7 +7,7 @@
 
 #include "DataCache.h"
 #include "Definitions.h"
-#include <eastwood/SDL/Mixer/Player.h>
+#include "sdl/Mixer/Player.h"
 #include "houses.h"
 #include "ResMan.h"
 #include "singleton.h"
@@ -68,7 +68,7 @@ class SoundPlayer : public Singleton<SoundPlayer>
     void playSound(std::string soundID, int volume);
 
     song m_currentSong;
-    std::unique_ptr<eastwood::SDL::Mixer::Player> m_player;
+    std::unique_ptr<doonlunacy::sdl::mixer::Player> m_player;
     std::vector<SoundPtr> m_channelSounds;
 };
 

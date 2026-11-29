@@ -4,7 +4,7 @@
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <stdexcept>
-#include <eastwood/SDL/Surface.h>
+#include "sdl/Palette.h"
 
 #include "Application.h"
 #include "Colours.h"
@@ -172,7 +172,7 @@ void Application::SetPalette()
     
     LOG(LV_INFO, "Application", "Setting palette %d colors", palette.size());
     SDL_Surface* display = SDL_GetVideoSurface();
-    eastwood::SDL::Palette displayColors(palette);
+    doonlunacy::sdl::Palette displayColors(palette);
     if (!m_screen->setPalette(palette) ||
         (display->format->palette &&
          !SDL_SetPalette(display, SDL_LOGPAL | SDL_PHYSPAL, displayColors, 0, palette.size())))

@@ -16,16 +16,16 @@
 // Image class
 //------------------------------------------------------------------------------
 
-Image::Image(const eastwood::SDL::Surface &surface) :
-    eastwood::SDL::Surface(surface), m_origPal(0), m_tmpPal(0)
+Image::Image(const eastwood::Surface &surface) :
+    doonlunacy::sdl::Surface(surface), m_origPal(0), m_tmpPal(0)
 {
 }
 
-Image::Image(const SDL_Surface *surface) : eastwood::SDL::Surface(surface), m_origPal(0), m_tmpPal(0) {
+Image::Image(const SDL_Surface *surface) : doonlunacy::sdl::Surface(surface), m_origPal(0), m_tmpPal(0) {
 }
 
 Image::Image(const UPoint& size) :
-    eastwood::SDL::Surface(size.x, size.y, 8, Application::Instance()->Screen().getPalette()),
+    doonlunacy::sdl::Surface(size.x, size.y, 8, Application::Instance()->Screen().getPalette()),
     m_origPal(0), m_tmpPal(0)
 {
     assert(size.x != 0);
@@ -34,7 +34,7 @@ Image::Image(const UPoint& size) :
 
 Image& Image::operator=(const SDL_Surface *surface) 
 {
-    *(eastwood::SDL::Surface*)this = surface;
+    doonlunacy::sdl::Surface::operator=(surface);
 
     return *this;
 }
