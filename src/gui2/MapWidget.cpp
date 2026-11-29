@@ -188,73 +188,82 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     if (!contains(p))
         return false;
 
+    const SPoint worldPosition = p - getPosition() + m_view * BLOCKSIZE;
+    if (button == SDL_BUTTON_RIGHT)
+        return issueUnitOrder(worldPosition);
+    if (button != SDL_BUTTON_LEFT)
+        return false;
+
     GameMan* game = GameMan::Instance();
     MapClass* map = game->GetMap();
-    const SPoint worldPosition = p - getPosition() + m_view * BLOCKSIZE;
     const SPoint tile = worldPosition / BLOCKSIZE;
     if (!map || !map->cellExists(tile))
         return false;
 
     pruneSelection();
-    ObjectPtr target = map->getCell(tile)->getObject();
-    if (button == SDL_BUTTON_LEFT)
-    {
-        const bool extend = m_modPressed & KeyModShift;
-        m_mouseButtonDown = true;
-        m_selectStart = m_selectEnd = p;
-        if (!extend)
-            clearSelection();
+    const bool extend = m_modPressed & KeyModShift;
+    m_mouseButtonDown = true;
+    m_selectStart = m_selectEnd = p;
+    if (!extend)
+        clearSelection();
 
-        if (target && !target->getStatus(STATUS_DESTROYED))
+    const auto target = map->getCell(tile)->getObject();
+    if (target && !target->getStatus(STATUS_DESTROYED))
+    {
+        const uint32_t id = target->getObjectID();
+        if (extend && m_selectedList.erase(id))
+            target->clearStatus(STATUS_SELECTED);
+        else if (m_selectedList.empty() ||
+                 (target->getOwner() == game->LocalPlayer() &&
+                  m_selectedList.begin()->second->getOwner() == game->LocalPlayer()))
         {
-            const uint32_t id = target->getObjectID();
-            if (extend && m_selectedList.erase(id))
-                target->clearStatus(STATUS_SELECTED);
-            else if (m_selectedList.empty() ||
-                     (target->getOwner() == game->LocalPlayer() &&
-                      m_selectedList.begin()->second->getOwner() == game->LocalPlayer()))
-            {
-                m_selectedList.emplace(id, target);
-                target->setStatus(STATUS_SELECTED);
-            }
+            m_selectedList.emplace(id, target);
+            target->setStatus(STATUS_SELECTED);
         }
+    }
+    return true;
+}
+
+bool MapWidget::issueUnitOrder(SPoint worldPosition)
+{
+    auto* game = GameMan::Instance();
+    auto* map = game->GetMap();
+    const SPoint tile = worldPosition / BLOCKSIZE;
+    if (!map || !map->cellExists(tile))
+        return false;
+    if (!enabled())
         return true;
+
+    pruneSelection();
+    const auto& player = game->LocalPlayer();
+    auto* cell = map->getCell(tile);
+    const auto target = cell->getObject();
+    const bool forceAttack = m_modPressed & KeyModCtrl;
+    const bool visibleEnemy = target &&
+        target->getOwner().getTeam() != player.getTeam() &&
+        cell->isExplored(player.getPlayerNumber());
+
+    std::vector<UnitClass*> movers;
+    for (const auto& entry : m_selectedList)
+    {
+        const auto& selected = entry.second;
+        if (!selected->getStatus(STATUS_CONTROLLABLE) || !selected->hasAttribute(OBJECT_UNIT))
+            continue;
+
+        auto& unit = static_cast<UnitClass&>(*selected);
+        if (forceAttack)
+            unit.setDestination(worldPosition, STATUS_ATTACKING);
+        else if (visibleEnemy)
+            unit.orderAttack(target);
+        else
+            movers.push_back(&unit);
     }
 
-    if (button == SDL_BUTTON_RIGHT)
-    {
-        if (!enabled())
-            return true;
-
-        const bool forceAttack = m_modPressed & KeyModCtrl;
-        const bool visibleEnemy = target &&
-            target->getOwner().getTeam() != game->LocalPlayer().getTeam() &&
-            map->getCell(tile)->isExplored(game->LocalPlayer().getPlayerNumber());
-
-        std::vector<UnitClass*> movers;
-        for (const auto& entry : m_selectedList)
-        {
-            const ObjectPtr& selected = entry.second;
-            if (!selected->getStatus(STATUS_CONTROLLABLE) || !selected->hasAttribute(OBJECT_UNIT))
-                continue;
-
-            auto& unit = static_cast<UnitClass&>(*selected);
-            if (forceAttack)
-                unit.setDestination(worldPosition, STATUS_ATTACKING);
-            else if (visibleEnemy)
-                unit.orderAttack(target);
-            else
-                movers.push_back(&unit);
-        }
-
-        if (movers.size() == 1)
-            movers.front()->setDestination(worldPosition, STATUS_DEFAULT);
-        else if (!movers.empty())
-            moveGroup(*map, tile, movers);
-        return true;
-    }
-
-    return false;
+    if (movers.size() == 1)
+        movers.front()->setDestination(worldPosition, STATUS_DEFAULT);
+    else if (!movers.empty())
+        moveGroup(*map, tile, movers);
+    return true;
 }
 
 bool MapWidget::handleButtonUp(uint8_t button, SPoint p)

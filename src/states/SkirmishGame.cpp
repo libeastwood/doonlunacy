@@ -84,7 +84,8 @@ public:
     bool handleButtonDown(uint8_t button, SPoint point) override
     {
         const auto* map = GameMan::Instance()->GetMap();
-        if (!visible() || !enabled() || button != SDL_BUTTON_LEFT || !map || !map->w || !map->h)
+        if (!visible() || !enabled() || !map || !map->w || !map->h ||
+            (button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT))
             return false;
 
         const auto bounds = mapBounds(*map);
@@ -95,7 +96,11 @@ public:
         // Invert the rounded tile boundaries used when drawing the radar.
         const int tileX = ((local.x + 1) * map->w - 1) / bounds.w;
         const int tileY = ((local.y + 1) * map->h - 1) / bounds.h;
-        mapWidget_.centerMapOn(SPoint(tileX, tileY));
+        const SPoint tile(tileX, tileY);
+        if (button == SDL_BUTTON_RIGHT)
+            return mapWidget_.issueUnitOrder(tile * BLOCKSIZE + BLOCKSIZE / 2);
+
+        mapWidget_.centerMapOn(tile);
         return true;
     }
 
