@@ -141,6 +141,14 @@ bool MapWidget::handleKeyDown(KeyInput* key)
     }
     switch (key->sym)
     {
+        case SDLK_S:
+            if (enabled()) {
+                pruneSelection();
+                for (const auto& [id, object] : m_selectedList)
+                    if (object->getStatus(STATUS_CONTROLLABLE) && object->hasAttribute(OBJECT_UNIT))
+                        static_cast<UnitClass&>(*object).stop();
+            }
+            return true;
         case PrintScreenKey:
             if (GameMan::Instance()->GetMap())
                 GameMan::Instance()->TakeMapScreenshot();

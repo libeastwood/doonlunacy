@@ -32,6 +32,7 @@ class UnitClass : public ObjectClass
     virtual void update(float dt);
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
     bool orderAttack(const ObjectPtr& target);
+    void stop();
     virtual void setPosition(SPoint pos);
     virtual inline void setStatus(uint32_t status) {
     	ObjectClass::setStatus(status);
