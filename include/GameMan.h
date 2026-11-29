@@ -17,6 +17,8 @@
 
 extern uint8_t lookDist[11];
 
+enum class SkirmishOutcome { Ongoing, Victory, Defeat, Draw };
+
 class GameMan : public Singleton<GameMan>
 {
   friend class Singleton<GameMan>;
@@ -29,7 +31,9 @@ class GameMan : public Singleton<GameMan>
     
     void Init();
     void Clear();
-    bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES);
+    bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
+                      bool computerOpponents = false);
+    SkirmishOutcome getSkirmishOutcome() const;
     
     void AddPlayer(HOUSETYPE House, bool ai, int team);
     ObjectPtr createObject(std::string itemName, const PlayerClass& Owner);
@@ -53,7 +57,7 @@ class GameMan : public Singleton<GameMan>
     void removeObject(uint32_t objectID);
     SPoint getTacticalPos() { return m_tacticalPos; }
     const PlayerClass& LocalPlayer() { return m_players[m_localHouse]; }
-    void Update(float dt);
+    void Update(float dt, bool advanceBattle = true);
     //FIXME: This shouldn't be here
     bool placingMode;
 
@@ -63,6 +67,7 @@ class GameMan : public Singleton<GameMan>
 
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
+    bool m_localStartedWithUnits = false;
     std::vector<PlayerClass> m_players;
     ObjectTypeMap m_objects;
     uint32_t m_objectIDCounter;

@@ -2,6 +2,7 @@
 #define DUNE_DATACACHE_H
 
 
+#include <array>
 #include "Definitions.h"
 #include <eastwood/StringFile.h>
 #include <eastwood/Palette.h>
@@ -10,13 +11,13 @@
 #include "singleton.h"
 
 #include <map>
+#include <memory>
 #include <vector>
 
 #define NUM_MAPCHOICEPIECES	28
 #define NUM_MAPCHOICEARROWS	9
 
 class AnimationLabel;
-class GameData;
 class GameData;
 
 #include <boost/python.hpp>
@@ -91,7 +92,7 @@ class DataCache : public Singleton<DataCache>
 	}
 
 
-        song * getMusic(MUSICTYPE musicType, uint16_t ID);
+        song getMusic(MUSICTYPE musicType, uint16_t ID);
         std::string	getBriefingText(uint16_t mission, eastwood::MissionType textType, HOUSETYPE house);
         std::string	getIntroString(uint16_t i);
         std::string	getCreditsString(uint16_t i);
@@ -100,10 +101,10 @@ class DataCache : public Singleton<DataCache>
     private:
 		std::map<std::string, eastwood::Palette> m_palette;
 
-		eastwood::StringFile* BriefingStrings[3];
-		eastwood::StringFile* IntroStrings;
-		eastwood::StringFile* CreditsStrings;
-		std::map<std::string, GameData*> m_gameData;
+		std::array<std::unique_ptr<eastwood::StringFile>, 3> BriefingStrings;
+		std::unique_ptr<eastwood::StringFile> IntroStrings;
+		std::unique_ptr<eastwood::StringFile> CreditsStrings;
+		std::map<std::string, std::unique_ptr<GameData>> m_gameData;
 		std::map<std::string, std::map<std::string, python::object> > m_pyObjects;
 };
 

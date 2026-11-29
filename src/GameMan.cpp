@@ -1,4 +1,9 @@
 #include "Definitions.h"
+
+#include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
+#include <cstdlib>
+#include <sstream>
 #include <eastwood/IniFile.h>
 #include <eastwood/IStream.h>
 
@@ -12,6 +17,39 @@
 #include "objects/AirUnit.h"
 #include "objects/GroundUnit.h"
 #include "objects/InfantryClass.h"
+
+namespace {
+constexpr int scenarioWidth = 64;
+constexpr int fullScenarioHealth = 256;
+
+int scenarioNumber(const std::string& field, int minimum, int maximum, int fallback)
+{
+    char* end = nullptr;
+    const char* start = field.c_str();
+    const long value = std::strtol(start, &end, 10);
+    if (start == end || *end != '\0' || value < minimum || value > maximum)
+        return fallback;
+    return static_cast<int>(value);
+}
+
+std::string scenarioField(std::istream& entry)
+{
+    std::string field;
+    std::getline(entry, field, ',');
+    return boost::trim_copy(field);
+}
+
+HOUSETYPE scenarioHouse(const std::string& field)
+{
+    const char* names[] = {"Atreides", "Ordos", "Harkonnen", "Sardaukar", "Fremen", "Mercenary"};
+    for (int house = 0; house < NUM_HOUSES; ++house)
+        if (boost::iequals(field, names[house]))
+            return static_cast<HOUSETYPE>(house);
+
+    LOG(LV_WARNING, "GameMan", "LoadScenario: invalid house name %s", field.c_str());
+    return HOUSE_ATREIDES;
+}
+}
 
 uint8_t lookDist[11];
 
@@ -45,16 +83,7 @@ void GameMan::AddPlayer(HOUSETYPE House, bool ai, int team)
 	exit(EXIT_FAILURE);
     }
 
-    if (ai == true)
-    {
-	//player[House] = new AiPlayerClass(House,House,House,DEFAULT_STARTINGCREDITS,InitSettings->Difficulty,team);
-	LOG(LV_WARNING, "GameMan" , "Trying to create unimplemented ai player!");
-    }
-
-    else
-    {
-	m_players.emplace_back(PlayerClass(House, House, House, DEFAULT_STARTINGCREDITS, team));
-    }
+    m_players.emplace_back(House, House, House, DEFAULT_STARTINGCREDITS, team, ai);
 
     m_players[House].assignMapPlayerNum(House);
 }
@@ -70,6 +99,7 @@ void GameMan::Clear()
     delete m_map;
     m_map = nullptr;
     m_players.clear();
+    m_localStartedWithUnits = false;
 }
 
 ObjectPtr GameMan::getObject(uint32_t objectID) {
@@ -146,7 +176,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -168,151 +198,81 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse)
     std::string blooms = scenario.getStringValue("MAP", "Bloom");
 
     Clear();
-    m_tacticalPos = SPoint(tacticalPos % 64, tacticalPos / 64);
+    m_tacticalPos = SPoint(tacticalPos % scenarioWidth, tacticalPos / scenarioWidth);
     m_map = MapGenerator::Instance()->createOldMap(fields, seed, blooms);
     m_localHouse = localHouse;
     m_players.reserve(NUM_HOUSES);
     for (int house = 0; house < NUM_HOUSES; ++house)
-        AddPlayer(static_cast<HOUSETYPE>(house), false, house == localHouse ? 1 : 2);
+        AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse,
+                  house == localHouse ? 1 : 2);
 
-    eastwood::IniFile::KeyListHandle myListHandle;
-
-    myListHandle = scenario.KeyList_Open("UNITS");
-
-    while (!scenario.KeyList_EOF(myListHandle))
+    for (const std::string section : {"UNITS", "STRUCTURES"})
     {
-	std::string tmpkey = scenario.KeyList_GetNextKey(&myListHandle);
-	std::string tmp = scenario.getStringValue("UNITS", tmpkey);
-	std::string HouseStr, UnitStr;
-	int health, pos;
-	sScanf(tmp, "%S,%S,%d,%d", &HouseStr, &UnitStr, &health, &pos);
+        const bool units = section == "UNITS";
+        auto entries = scenario.KeyList_Open(section);
+        while (!scenario.KeyList_EOF(entries))
+        {
+            const std::string key = scenario.KeyList_GetNextKey(&entries);
+            std::istringstream entry(scenario.getStringValue(section, key));
+            const std::string houseName = scenarioField(entry);
+            const std::string item = scenarioField(entry);
+            std::string health, position;
+            const bool terrain = !units && key.compare(0, 3, "GEN") == 0;
+            if (terrain)
+                position = key.substr(3);
+            else
+            {
+                health = scenarioField(entry);
+                position = scenarioField(entry);
+            }
 
-	int house;
+            const int tile = scenarioNumber(position, 0, scenarioWidth * scenarioWidth - 1, -1);
+            if (tile < 0 || houseName.empty() || item.empty())
+            {
+                LOG(LV_WARNING, "GameMan", "LoadScenario: invalid %s entry %s",
+                    section.c_str(), key.c_str());
+                continue;
+            }
 
-	if ((HouseStr == "Atreides") || (HouseStr == "ATREIDES"))
-	    house = HOUSE_ATREIDES;
-	else if ((HouseStr == "Ordos") || (HouseStr == "ORDOS"))
-	    house = HOUSE_ORDOS;
-	else if ((HouseStr == "Harkonnen") || (HouseStr == "HARKONNEN"))
-	    house = HOUSE_HARKONNEN;
-	else if ((HouseStr == "Fremen") || (HouseStr == "FREMEN"))
-	    house = HOUSE_FREMEN;
-	else if ((HouseStr == "Sardaukar") || (HouseStr == "SARDAUKAR"))
-	    house = HOUSE_SARDAUKAR;
-	else if ((HouseStr == "Mercenary") || (HouseStr == "MERCENARY"))
-	    house = HOUSE_MERCENARY;
-	else
-	{
-	    LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid house string: %s", HouseStr.c_str());
-	    house = HOUSE_ATREIDES;
-	}
+            PlayerClass& player = m_players[scenarioHouse(houseName)];
+            const UPoint coords(tile % scenarioWidth, tile / scenarioWidth);
+            if (terrain)
+            {
+                if (item == "Concrete")
+                    player.placeStructure(INVALID_POS, INVALID_POS, "Slab1", coords);
+                else if (item == "Wall")
+                    player.placeStructure(INVALID_POS, INVALID_POS, "Wall", coords);
+                continue;
+            }
 
-	if (pos <= 0)
-	{
-	    LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid position string: %d", pos);
-	    pos = 0;
-	}
+            const int initialHealth = scenarioNumber(health, 0, fullScenarioHealth, fullScenarioHealth);
+            if (initialHealth == 0)
+                continue;
 
-	ObjectPtr newUnit = m_players[house].placeUnit(UnitStr, UPoint(pos % 64, pos / 64));
-	if (!newUnit)
-	    LOG(LV_WARNING, "GameMan", "LoadScenario: This file is not a valid unit entry: %d. (invalid unit position)", pos);
+            const ObjectPtr object = units ? player.placeUnit(item, coords)
+                : player.placeStructure(INVALID_POS, INVALID_POS, item, coords);
+            if (!object)
+            {
+                LOG(LV_WARNING, "GameMan", "LoadScenario: cannot place %s at tile %d", item.c_str(), tile);
+                continue;
+            }
+
+            object->setStartingHealth(static_cast<float>(initialHealth) / fullScenarioHealth);
+            if (units)
+            {
+                if (player.getHouse() == m_localHouse)
+                    m_localStartedWithUnits = true;
+                const int bearing = scenarioNumber(scenarioField(entry), 0, 255, -1);
+                if (bearing >= 0)
+                {
+                    // Scenario bearings turn clockwise from north in 256 steps.
+                    const int octant = (bearing + 16) / 32;
+                    static_cast<UnitClass&>(*object).setAngle((UP + NUM_ANGLES - octant) % NUM_ANGLES);
+                }
+            }
+        }
+        scenario.KeyList_Close(&entries);
     }
-
-    scenario.KeyList_Close(&myListHandle);
-
-
-    myListHandle = scenario.KeyList_Open("STRUCTURES");
-
-    while (!scenario.KeyList_EOF(myListHandle))
-    {
-	std::string tmpkey = scenario.KeyList_GetNextKey(&myListHandle);
-	std::string tmp = scenario.getStringValue("STRUCTURES", tmpkey);
-
-	if (tmpkey.find("GEN") == 0)
-	{
-	    // Gen Object/Structure
-	    std::string PosStr = tmpkey.substr(3, tmpkey.size() - 3);
-	    int pos = atoi(PosStr.c_str());
-
-	    std::string HouseStr, BuildingStr;
-	    sScanf(tmp, "%S,%S", &HouseStr, &BuildingStr);
-
-	    int house;
-
-	    if ((HouseStr == "Atreides") || (HouseStr == "ATREIDES"))
-		house = HOUSE_ATREIDES;
-	    else if ((HouseStr == "Ordos") || (HouseStr == "ORDOS"))
-		house = HOUSE_ORDOS;
-	    else if ((HouseStr == "Harkonnen") || (HouseStr == "HARKONNEN"))
-		house = HOUSE_HARKONNEN;
-	    else if ((HouseStr == "Fremen") || (HouseStr == "FREMEN"))
-		house = HOUSE_FREMEN;
-	    else if ((HouseStr == "Sardaukar") || (HouseStr == "SARDAUKAR"))
-		house = HOUSE_SARDAUKAR;
-	    else if ((HouseStr == "Mercenary") || (HouseStr == "MERCENARY"))
-		house = HOUSE_MERCENARY;
-	    else
-	    {
-		LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid house string: %s", HouseStr.c_str());
-		house = HOUSE_ATREIDES;
-	    }
-
-	    /*
-	    //FIXME: Fix this here and in addPlayer
-	    if(m_players->size() > house) {
-	    LOG(LV_ERROR, "MapGenerator","player[%d]== NULL",(int) house);
-	    exit(EXIT_FAILURE);
-	    }
-	    */
-
-
-	    //Using INVALID_POS instead of NONE to avoid warnings.
-	    //FIXME: Maybe we should rename INVALID_POS to INVALID or sth
-	    if (BuildingStr == "Concrete")
-		m_players[house].placeStructure(INVALID_POS, INVALID_POS, "Slab1", UPoint(pos % 64, pos / 64));
-	    else if (BuildingStr == "Wall")
-		m_players[house].placeStructure(INVALID_POS, INVALID_POS, "Wall", UPoint(pos % 64, pos / 64));
-	    else
-		LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid building string: %s", BuildingStr.c_str());
-	}
-	
-	else
-	{
-	    // other structure
-	    std::string HouseStr, BuildingStr;
-	    int health, pos;
-	    sScanf(tmp, "%S,%S,%d,%d", &HouseStr, &BuildingStr, &health, &pos);
-
-	    int house;
-
-	    if ((HouseStr == "Atreides") || (HouseStr == "ATREIDES"))
-		house = HOUSE_ATREIDES;
-	    else if ((HouseStr == "Ordos") || (HouseStr == "ORDOS"))
-		house = HOUSE_ORDOS;
-	    else if ((HouseStr == "Harkonnen") || (HouseStr == "HARKONNEN"))
-		house = HOUSE_HARKONNEN;
-	    else if ((HouseStr == "Fremen") || (HouseStr == "FREMEN"))
-		house = HOUSE_FREMEN;
-	    else if ((HouseStr == "Sardaukar") || (HouseStr == "SARDAUKAR"))
-		house = HOUSE_SARDAUKAR;
-	    else if ((HouseStr == "Mercenary") || (HouseStr == "MERCENARY"))
-		house = HOUSE_MERCENARY;
-	    else
-	    {
-		LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid house string: %s", HouseStr.c_str());
-		house = HOUSE_ATREIDES;
-	    }
-
-	    //Using INVALID_POS instead of NONE to avoid warnings.
-	    //FIXME: Maybe we should rename INVALID_POS to INVALID or sth
-	    ObjectPtr newStructure = m_players[house].placeStructure(INVALID_POS, INVALID_POS, BuildingStr, UPoint(pos % 64, pos / 64));
-
-	    if (newStructure == NULL)
-		LOG(LV_WARNING, "GameMan", "LoadScenario: Invalid position: %d", pos);
-	}
-    }
-
-    scenario.KeyList_Close(&myListHandle);
     return true;
 }
 
@@ -344,7 +304,51 @@ void GameMan::TakeMapScreenshot(std::string filename)
 
    }
    */
-void GameMan::Update(float dt)
+SkirmishOutcome GameMan::getSkirmishOutcome() const
+{
+    if (m_players.empty())
+        return SkirmishOutcome::Draw;
+
+    const int localTeam = m_players[m_localHouse].getTeam();
+    bool localAssetsRemain = false;
+    bool localUnitsRemain = false;
+    bool localProjectilesRemain = false;
+    bool opponentAssetsRemain = false;
+    for (const auto& group : m_objects)
+    {
+        for (const auto& entry : group.second)
+        {
+            const ObjectPtr& object = entry.second;
+            if (object->getStatus(STATUS_DESTROYED))
+                continue;
+
+            if (object->getOwner().getTeam() == localTeam)
+            {
+                localAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
+                localUnitsRemain |= object->hasAttribute(OBJECT_UNIT);
+                localProjectilesRemain |= object->hasAttribute(OBJECT_WEAPON);
+            }
+            else
+                opponentAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
+
+            if (localUnitsRemain && opponentAssetsRemain)
+                return SkirmishOutcome::Ongoing;
+        }
+    }
+
+    if (!opponentAssetsRemain)
+        return localAssetsRemain ? SkirmishOutcome::Victory : SkirmishOutcome::Draw;
+
+    // Structures cannot replace lost troops in the current skirmish rules.
+    // Finish after the last shot has resolved so it can still decide the battle.
+    if (!localAssetsRemain ||
+        (m_localStartedWithUnits && !localUnitsRemain && !localProjectilesRemain))
+        return SkirmishOutcome::Defeat;
+
+    return SkirmishOutcome::Ongoing;
+}
+
+void GameMan::Update(float dt, bool advanceBattle)
 {
     // Projectiles created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
@@ -355,13 +359,14 @@ void GameMan::Update(float dt)
         {
             if (object->second->clearObject())
             {
-                if (m_map)
+                if (m_map && !(group.first & OBJECT_WEAPON))
                     m_map->removeObjectFromMap(object->first);
                 object = objects.erase(object);
             }
             else
             {
-                object->second->update(dt);
+                if (advanceBattle || object->second->getStatus(STATUS_DESTROYED))
+                    object->second->update(dt);
                 ++object;
             }
         }

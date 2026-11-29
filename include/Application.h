@@ -76,6 +76,7 @@ class Application : public Singleton<Application>
         Container *m_rootWidget;
                 
         bool m_running;
+        bool m_settingsLoaded;
 
         uint16_t m_cursorX, m_cursorY;
         Cursor m_cursorFrame;

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <assert.h>
 #include <cmath>
 #include <vector>
@@ -382,8 +383,7 @@ void Image::flipV() {
 //------------------------------------------------------------------------------
 
 void Image::putPixel(const UPoint& point, uint32_t color) {
-    UPoint screenSize = Application::Instance()->Screen().getSize();
-    if (point.x >= 0 && point.x < screenSize.x && point.y >=0 && point.y < screenSize.y)
+    if (point.x < _width && point.y < _height)
     {
 	int bpp = _Bpp;
 	// p is the address of the pixel to set
@@ -418,6 +418,9 @@ void Image::putPixel(const UPoint& point, uint32_t color) {
 
 uint32_t Image::getPixel(const UPoint& point) const
 {
+    if (point.x >= _width || point.y >= _height)
+        return 0;
+
     int bpp = _Bpp;
     // p is the address of the pixel to retrieve
     uint8_t *p = (uint8_t *)*this + point.y*_pitch + point.x*bpp;
@@ -443,52 +446,90 @@ uint32_t Image::getPixel(const UPoint& point) const
 // Drawing operations
 //------------------------------------------------------------------------------
 
-void Image::drawHLine(UPoint start, int x2, uint32_t color, bool lock) {
-    // MUSTLOCK == 0 means no need for locking, LockSurface == 0 means successful lock
-    //
-    if (lock == false || !mustLock() || (lockSurface() == 0))
-    {
-	if (start.x > x2)
-	{
-	    int t = start.x;
-	    start.x = x2;
-	    x2 = t;
-	}
-	for (; start.x <= x2; start.x++)
-	    putPixel(start, color);
-	if (lock == false || mustLock())
-	    unlockSurface();
-    }
+void Image::drawHLine(UPoint start, int x2, uint32_t color, bool lock)
+{
+    if (start.y >= _height)
+        return;
+
+    const int left = std::max(0, std::min<int>(start.x, x2));
+    const int right = std::min<int>(_width - 1, std::max<int>(start.x, x2));
+    const bool needsLock = lock && mustLock();
+    if (needsLock && lockSurface() != 0)
+        return;
+
+    for (int x = left; x <= right; ++x)
+        putPixel(UPoint(x, start.y), color);
+    if (needsLock)
+        unlockSurface();
 }
 
-void Image::drawVLine(UPoint start, int y2, uint32_t color, bool lock) {
-    // MUSTLOCK == 0 means no need for locking, LockSurface == 0 means successful lock
-    if (lock == false || !mustLock() ||  (lockSurface() == 0))
-    {
-	if (start.y > y2)
-	{
-	    int t = start.y;
-	    start.y = y2;
-	    y2 = t;
-	}
-	for (; start.y <= y2; start.y++)
-	    putPixel(start, color);
-	if (lock == false || mustLock())
-	    unlockSurface();
-    }
+void Image::drawVLine(UPoint start, int y2, uint32_t color, bool lock)
+{
+    if (start.x >= _width)
+        return;
+
+    const int top = std::max(0, std::min<int>(start.y, y2));
+    const int bottom = std::min<int>(_height - 1, std::max<int>(start.y, y2));
+    const bool needsLock = lock && mustLock();
+    if (needsLock && lockSurface() != 0)
+        return;
+
+    for (int y = top; y <= bottom; ++y)
+        putPixel(UPoint(start.x, y), color);
+    if (needsLock)
+        unlockSurface();
 }
 
-void Image::drawRect(Rect& rect, uint32_t color, bool lock) {
-    // MUSTLOCK == 0 means no need for locking, LockSurface == 0 means successful lock
-    if (lock == false || !mustLock() ||  (lockSurface() == 0))
+void Image::drawRect(Rect& rect, uint32_t color, bool lock)
+{
+    if (!rect.w || !rect.h)
+        return;
+
+    const int right = rect.x + rect.w - 1;
+    const int bottom = rect.y + rect.h - 1;
+    const int startX = std::max<int>(0, rect.x);
+    const int startY = std::max<int>(0, rect.y);
+    if (right < startX || bottom < startY || startX >= _width || startY >= _height)
+        return;
+
+    const bool needsLock = lock && mustLock();
+    if (needsLock && lockSurface() != 0)
+        return;
+
+    if (rect.y >= 0)
+        drawHLine(UPoint(startX, rect.y), right, color, false);
+    if (bottom < _height)
+        drawHLine(UPoint(startX, bottom), right, color, false);
+    if (rect.x >= 0)
+        drawVLine(UPoint(rect.x, startY), bottom, color, false);
+    if (right < _width)
+        drawVLine(UPoint(right, startY), bottom, color, false);
+
+    if (needsLock)
+        unlockSurface();
+}
+
+void Image::renderText(std::string text, eastwood::FntFile* font, int x, int y, uint8_t color)
+{
+    uint16_t width, height;
+    font->extents(text, width, height);
+    if (!width || !height || x >= _width || y >= _height || x + width <= 0 || y + height <= 0)
+        return;
+
+    if (x >= 0 && y >= 0 && x + width <= _width && y + height <= _height)
     {
-	drawHLine(UPoint(rect.x, rect.y), rect.x + rect.w-1, color, false);
-	drawHLine(UPoint(rect.x, rect.y + rect.h-1), rect.x + rect.w-1, color, false);
-	drawVLine(UPoint(rect.x, rect.y), rect.y + rect.h-1, color, false);
-	drawVLine(UPoint(rect.x + rect.w-1, rect.y), rect.y + rect.h-1, color, false);
-	if (lock == false || mustLock())
-	    unlockSurface();
+        font->render(text, *this, x, y, color);
+        return;
     }
+
+    // The font renderer writes directly into its surface, so use an
+    // intermediate image when SDL needs to clip any part of the text.
+    Image layer{UPoint(width, height)};
+    layer.setPalette(_palette);
+    layer.setColorKey();
+    font->render(text, layer, 0, 0, color);
+    SDL_Rect position{static_cast<int16_t>(x), static_cast<int16_t>(y), 0, 0};
+    SDL_BlitSurface(layer.getSurface(), nullptr, getSurface(), &position);
 }
 
 //------------------------------------------------------------------------------

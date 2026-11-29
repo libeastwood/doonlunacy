@@ -4,6 +4,7 @@
 
 #include "Application.h"
 #include "Settings.h"
+#include "SoundPlayer.h"
 
 #include "gui2/Button.h"
 #include "gui2/HScale.h"
@@ -118,6 +119,9 @@ void OptionsMenuState::doSound()
 void OptionsMenuState::doMusic()
 {
     set->ToggleMusic();
+    if (!set->GetMusic())
+        SoundPlayer::Instance()->stopMusic();
+
     std::string caption;
     set->GetMusic() ? caption = "Music On" : caption = "Music Off";
     m_butMusic->setCaption(caption);    

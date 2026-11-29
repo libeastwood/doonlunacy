@@ -1,66 +1,81 @@
 #include <boost/python.hpp>
-#include <boost/filesystem/path.hpp>
-#include <cstdlib>
-#include <iostream>
+#include <new>
 
 #include "Point.h"
 #include "Rect.h"
-#include "Settings.h"
 
 namespace python = boost::python;
 
-static void * PointFloatExtract(PyObject *intermediate)
+namespace
+{
+PointFloat parsePointFloat(PyObject* tuple)
 {
     float x, y;
-    if(!PyArg_ParseTuple(intermediate, "ff", &x, &y))
-	python::throw_error_already_set();
+    if (!PyArg_ParseTuple(tuple, "ff", &x, &y))
+        python::throw_error_already_set();
 
-    PointFloat *tmp = new PointFloat(x, y);
-
-    return (void*)tmp;
+    return PointFloat(x, y);
 }
 
-static void * UPointExtract(PyObject *intermediate)
+UPoint parseUPoint(PyObject* tuple)
 {
     uint16_t x, y;
-    if(!PyArg_ParseTuple(intermediate, "HH", &x, &y))
-	python::throw_error_already_set();
+    if (!PyArg_ParseTuple(tuple, "HH", &x, &y))
+        python::throw_error_already_set();
 
-    UPoint *tmp = new UPoint(x, y);
-
-    return (void*)tmp;
+    return UPoint(x, y);
 }
 
-static void * SPointExtract(PyObject *intermediate)
+SPoint parseSPoint(PyObject* tuple)
 {
     int16_t x, y;
-    if(!PyArg_ParseTuple(intermediate, "hh", &x, &y))
-	python::throw_error_already_set();
+    if (!PyArg_ParseTuple(tuple, "hh", &x, &y))
+        python::throw_error_already_set();
 
-    SPoint *tmp = new SPoint(x, y);
-
-    return (void*)tmp;
+    return SPoint(x, y);
 }
 
-static void * RectExtract(PyObject *intermediate)
+Rect parseRect(PyObject* tuple)
 {
     int16_t x, y;
-    uint16_t w, h;
-    if(!PyArg_ParseTuple(intermediate, "hhHH", &x, &y, &w, &h))
-	python::throw_error_already_set();
+    uint16_t width, height;
+    if (!PyArg_ParseTuple(tuple, "hhHH", &x, &y, &width, &height))
+        python::throw_error_already_set();
 
-    Rect *tmp = new Rect(x, y, w, h);
-
-    return (void*)tmp;
+    return Rect(x, y, width, height);
 }
 
+void* checkTuple(PyObject* object)
+{
+    return PyTuple_Check(object) ? object : nullptr;
+}
+
+template <typename T, T (*parse)(PyObject*)>
+void constructTuple(PyObject* object, python::converter::rvalue_from_python_stage1_data* data)
+{
+    auto* storage = reinterpret_cast<python::converter::rvalue_from_python_storage<T>*>(data);
+    void* value = storage->storage.bytes;
+    new (value) T(parse(object));
+    data->convertible = value;
+}
+
+template <typename T, T (*parse)(PyObject*)>
+void registerTupleConverter()
+{
+    python::converter::registry::push_back(
+        &checkTuple,
+        &constructTuple<T, parse>,
+        python::type_id<T>(),
+        &python::converter::wrap_pytype<&PyTuple_Type>::get_pytype);
+}
+}
 
 void InitPython()
 {
     Py_InitializeEx(0);
 
-    python::converter::registry::insert(&SPointExtract,python::type_id<SPoint>(),&python::converter::wrap_pytype<&PyTuple_Type>::get_pytype);
-    python::converter::registry::insert(&UPointExtract,python::type_id<UPoint>(),&python::converter::wrap_pytype<&PyTuple_Type>::get_pytype);
-    python::converter::registry::insert(&PointFloatExtract,python::type_id<PointFloat>(),&python::converter::wrap_pytype<&PyTuple_Type>::get_pytype);
-    python::converter::registry::insert(&RectExtract,python::type_id<Rect>(),&python::converter::wrap_pytype<&PyTuple_Type>::get_pytype);
+    registerTupleConverter<SPoint, parseSPoint>();
+    registerTupleConverter<UPoint, parseUPoint>();
+    registerTupleConverter<PointFloat, parsePointFloat>();
+    registerTupleConverter<Rect, parseRect>();
 }

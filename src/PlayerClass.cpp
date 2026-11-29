@@ -10,7 +10,8 @@
 //FIXME:When it's done these includes should be moved to Items.h
 #include "objects/ObjectClass.h"
 
-PlayerClass::PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team)
+PlayerClass::PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team, bool ai)
+    : m_ai(ai)
 {
     m_mapPlayerNum = newPlayerNumber;
 
@@ -67,10 +68,13 @@ ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::str
 
     if((itemName != "Slab1") && (itemName != "Slab4")) {
 	structure = GameMan::Instance()->createObject(itemName,*this);
-	if(!structure) {
-	    LOG(LV_ERROR, "PlayerClass", "Cannot create Object %s", itemName.c_str());
-	    exit(EXIT_FAILURE);
-	}
+        if (!structure)
+            return {};
+        if (!structure->hasAttribute(OBJECT_STRUCTURE))
+        {
+            gman->removeObject(structure->getObjectID());
+            return {};
+        }
 
 	//numStructures++;
     }

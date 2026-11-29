@@ -27,25 +27,26 @@ uint8_t gpaloff;
 
 Application::Application() :
     m_screen(new Image()),
-    m_currentPalette(0), m_rootState(NULL), m_rootWidget(NULL), m_running(false),
+    m_currentPalette(0), m_rootState(NULL), m_rootWidget(NULL), m_running(false), m_settingsLoaded(false),
     m_cursorX(0), m_cursorY(0), m_cursorFrame(CURSOR_NORMAL), m_clearColor(0)
 {
 }
 
 Application::~Application()
 {
-    // TODO: not sure where this belongs... (otpetrik)
-    Settings::Instance()->save();
+    if (m_settingsLoaded)
+        Settings::Instance()->save();
 
+    SoundPlayer::Destroy();
     delete m_rootState;
     delete m_rootWidget;
-    
-    //FontManager::Destroy();
-    //destroyDataFile();
-    //MentatClass::Destroy();
+    m_cursor.reset();
+    m_screen.reset();
 
+    FontManager::Destroy();
+    DataCache::Destroy();
+    ResMan::Destroy();
     Mix_CloseAudio();
-    //SDLNet_Quit();
     SDL_Quit();
 }
 
@@ -94,6 +95,7 @@ void Application::Init()
     ::InitPython();
 
     Settings::Instance()->load();
+    m_settingsLoaded = true;
 
     InitVideo();
 
@@ -211,8 +213,6 @@ void Application::InitVideo()
 void Application::LoadData()
 {
     LOG(LV_INFO, "Application", "Loading resources");
-    ResMan::Instance()->addRes("INTRO");
-
     DataCache::Instance()->Init();
     
     SetPalette();
@@ -261,6 +261,10 @@ void Application::Run()
         m_screen->fillRect(m_clearColor);
 
         HandleEvents();
+        if (!m_running)
+            break;
+
+        SoundPlayer::Instance()->releaseFinishedSounds();
         
         then = now;
         now = SDL_GetTicks();
@@ -317,7 +321,7 @@ void Application::HandleEvents()
 {
     SDL_Event event;
 
-    while (SDL_PollEvent(&event))
+    while (m_running && SDL_PollEvent(&event))
     {
         switch (event.type)
         {

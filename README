@@ -19,6 +19,11 @@ From the Doon Lunacy source directory:
     cmake --build build --parallel
     ./build/src/doonlunacy
 
+To install under a prefix, configure with -DCMAKE_INSTALL_PREFIX and run
+cmake --install build. The launcher is installed in bin/ and the Python scripts
+in share/games/doonlunacy/. The executable finds them when launched from
+another working directory.
+
 The first run writes config.py under ~/.doonlunacy. Set its data_dir to the
 directory with your Dune II data archives or extracted resource directories.
 The default is DUNE2 relative to the working directory. The game_dir setting
@@ -27,7 +32,21 @@ a separate configuration directory, for example for a test run.
 
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click
-an empty tile to move it. Press Escape to return to the menu.
+an empty tile to move it or a visible enemy to attack it. Armed opponents
+engage nearby hostile units. A skirmish ends when one team loses its units
+and structures. Use Restart to play the same scenario again, or Escape to
+return to the menu.
+
+Westwood Dune II demo
+---------------------
+
+Set data_dir to the directory containing the demo PAK files. Doon Lunacy
+opens the demo map from DUNE.PAK automatically when the retail scenario is
+missing. To select the demo explicitly, run ./build/src/doonlunacy --demo.
+The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
+Press Escape to exit. If you started with units and lose them all while
+enemy forces remain, the skirmish ends in defeat after your last shot lands.
+Buildings cannot train replacement units in the current skirmish mode.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

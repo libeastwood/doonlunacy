@@ -89,6 +89,7 @@ class Quad(GroundUnit):
         self.health = self.maxHealth = 450
         self.speed = 0.64
         self.viewRange = 4
+        self.weapons = [RegularGun()]
 
 class Raider(GroundUnit):
     def __init__(self):

@@ -1,6 +1,8 @@
 #ifndef DUNE_TERRAINCLASS_H
 #define DUNE_TERRAINCLASS_H
 
+#include <set>
+
 #include "DataCache.h"
 #include "Definitions.h"
 #include "mmath.h"
@@ -170,7 +172,7 @@ class TerrainClass  : public UPoint
 	 *  @param damageRadius bullets affect only one cell, rockets can have bigger radius of destruction
 	 *  @param air the bullet is aimed at an air unit
 	 */
-	void damageCell(WeaponClass *weapon, UPoint realPos);
+	void damageCell(WeaponClass* weapon, SPoint impact, std::set<uint32_t>& hitObjects);
 
     private:
 

@@ -1,9 +1,10 @@
 #include <SDL_mixer.h>
 #include <boost/python.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
 #include <cstdlib>
-#include <iostream>
+#include <stdexcept>
 #include "Application.h"
 #include "Point.h"
 #include "Settings.h"
@@ -15,147 +16,159 @@
 #define GAME_DIR "."
 #endif
 
+namespace
+{
+bool hasGameScripts(const boost::filesystem::path& directory)
+{
+    boost::system::error_code error;
+    return boost::filesystem::is_regular_file(directory / "python" / "settings.py", error);
+}
+
+boost::filesystem::path defaultGameDir()
+{
+#ifdef __linux__
+    boost::system::error_code error;
+    const auto executable = boost::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error)
+    {
+        const auto gameDir = executable.parent_path() / RELATIVE_GAME_DIR;
+        if (hasGameScripts(gameDir))
+            return gameDir.lexically_normal();
+    }
+#endif
+
+    if (hasGameScripts(GAME_DIR))
+        return GAME_DIR;
+    return BUILD_GAME_DIR;
+}
+}
+
 SETTINGSTYPE settings;
 
 Settings::Settings()
 {
+    if (const char* configDir = std::getenv("DOONLUNACY_CONFIG_DIR"))
+        m_configDir = configDir;
 
-    // for config files 
-    // set to the current directory for the moment 
+    if (m_configDir.empty())
+    {
 #ifdef _WIN32
-    boost::filesystem::path doonHome(std::getenv("HOMEDRIVE"));
-    doonHome /= std::getenv("HOMEPATH");
-    doonHome /= "Doon Lunacy";
+        const char* home = std::getenv("USERPROFILE");
+        const char* directoryName = "Doon Lunacy";
 #else
-    boost::filesystem::path doonHome(std::getenv("HOME"));
-    doonHome /= ".doonlunacy";
+        const char* home = std::getenv("HOME");
+        const char* directoryName = ".doonlunacy";
 #endif
-    const char* configDir = std::getenv("DOONLUNACY_CONFIG_DIR");
-    m_configDir = configDir && *configDir ? configDir : doonHome.string();
-    ResMan::Instance()->addRes("CONFIG", new WritableDIRResource(m_configDir, true) );
+        if (!home || !*home)
+            throw std::runtime_error("Set DOONLUNACY_CONFIG_DIR to a configuration directory");
+        m_configDir = (boost::filesystem::path(home) / directoryName).string();
+    }
 
-    //FIXME:Should this be in config file?? And should this be set for each game seperately??
+    ResMan::Instance()->addRes("CONFIG", new WritableDIRResource(m_configDir));
     m_maxPathSearch = 100;
     m_updated = false;
 }
 
-
 void Settings::load()
 {
+    python::dict config;
+    config["data_dir"] = "DUNE2";
+    config["debug"] = 8;
+    config["game_speed"] = 4;
+    config["game_dir"] = defaultGameDir().string();
+    config["play_intro"] = false;
+
+    python::dict graphics;
+    graphics["width"] = 640;
+    graphics["height"] = 480;
+    graphics["fullscreen"] = false;
+    graphics["double_buffered"] = true;
+
+    python::dict sound;
+    sound["sound_on"] = true;
+    sound["sound_volume"] = MIX_MAX_VOLUME / 2;
+    sound["response_volume"] = 100;
+    sound["voice_volume"] = 128;
+    sound["music_on"] = true;
+    sound["music_volume"] = MIX_MAX_VOLUME / 2;
+    sound["opl_emulator"] = static_cast<int>(CT_EMUOPL);
+
+    main = python::import("__main__");
+    python::object global = main.attr("__dict__");
+    local = python::dict();
+
     const char* settingsFile = "CONFIG:config.py";
-    try{
-        main = python::import("__main__");
-        python::object global = main.attr("__dict__");
-        local = python::dict();
-
-        if (ResMan::Instance()->exists(settingsFile))
-        {
-	    //TODO: Handle missing values
-            python::object result = python::exec_file(ResMan::Instance()->getRealPath(settingsFile).c_str(), global, local);
-            m_dataDir = python::extract<std::string>(local["config"]["data_dir"]);
-            m_debug = python::extract<int>(local["config"]["debug"]);
-            m_gameSpeed = python::extract<int>(local["config"]["game_speed"]);
-            m_gameDir = python::extract<std::string>(local["config"]["game_dir"]);
-
-            m_playIntro = python::extract<bool>(local["config"]["play_intro"]);
-
-            m_resolution.x = python::extract<int>(local["config"]["graphics"]["width"]);	
-            m_resolution.y = python::extract<int>(local["config"]["graphics"]["height"]);
-            m_fullscreen = python::extract<bool>(local["config"]["graphics"]["fullscreen"]);
-            m_doubleBuffered = python::extract<bool>(local["config"]["graphics"]["double_buffered"]);
-
-            m_soundOn = python::extract<bool>(local["config"]["sound"]["sound_on"]);
-            m_sfxVolume = python::extract<int>(local["config"]["sound"]["sound_volume"]);
-            m_responseVolume = python::extract<int>(local["config"]["sound"]["response_volume"]);
-            m_voiceVolume = python::extract<int>(local["config"]["sound"]["voice_volume"]);
-            m_musicOn = python::extract<bool>(local["config"]["sound"]["music_on"]);
-            m_musicVolume = python::extract<int>(local["config"]["sound"]["music_volume"]);
-            m_emuOpl = python::extract<int>(local["config"]["sound"]["opl_emulator"]);
-        } else
-        {
-            python::exec("config = {'graphics' : dict(), 'sound' : dict()}", global, local);
-            local["config"]["data_dir"] = m_dataDir = "DUNE2";
-            local["config"]["debug"] = m_debug = 8;
-            local["config"]["game_speed"] = m_gameSpeed = 4;
-	    local["config"]["game_dir"] = m_gameDir = GAME_DIR;
-            local["config"]["play_intro"] = m_playIntro = false;
-
-            local["config"]["graphics"]["width"] = m_resolution.x = 640;
-            local["config"]["graphics"]["height"] = m_resolution.y = 480;
-            local["config"]["graphics"]["fullscreen"] = m_fullscreen = false;
-            local["config"]["graphics"]["double_buffered"] = m_doubleBuffered = true;
-
-            local["config"]["sound"]["sound_on"] = m_soundOn = true;
-            local["config"]["sound"]["sound_volume"] = m_sfxVolume = MIX_MAX_VOLUME/2;
-            local["config"]["sound"]["response_volume"] = m_responseVolume = 100;
-            local["config"]["sound"]["voice_volume"] = m_voiceVolume = 128;
-            local["config"]["sound"]["music_on"] = m_musicOn = true;
-            local["config"]["sound"]["music_volume"] = m_musicVolume = MIX_MAX_VOLUME/2;
-            local["config"]["sound"]["opl_emulator"] = m_emuOpl = (int)CT_EMUOPL;
-            m_updated = true;
-	}
-	boost::filesystem::path pythonData(GetGameDir());
-	pythonData /= "python";
-
-        python::import("sys").attr("path").attr("insert")(0, pythonData.string());
-	save();
-    }
-    catch(python::error_already_set const &)
+    const bool configExists = ResMan::Instance()->exists(settingsFile);
+    if (configExists)
     {
-        PyErr_Print();
-        exit(EXIT_FAILURE);
+        const auto path = ResMan::Instance()->getRealPath(settingsFile);
+        python::exec_file(path.c_str(), global, local);
+        const python::dict saved = python::extract<python::dict>(local["config"]);
+
+        if (saved.has_key("graphics"))
+            graphics.update(python::extract<python::dict>(saved["graphics"])());
+        if (saved.has_key("sound"))
+            sound.update(python::extract<python::dict>(saved["sound"])());
+        config.update(saved);
     }
+    config["graphics"] = graphics;
+    config["sound"] = sound;
+    local["config"] = config;
+
+    m_dataDir = python::extract<std::string>(config["data_dir"]);
+    m_debug = python::extract<int>(config["debug"]);
+    m_gameSpeed = python::extract<int>(config["game_speed"]);
+    m_gameDir = python::extract<std::string>(config["game_dir"]);
+    m_playIntro = python::extract<bool>(config["play_intro"]);
+
+    m_resolution.x = python::extract<uint16_t>(graphics["width"]);
+    m_resolution.y = python::extract<uint16_t>(graphics["height"]);
+    m_fullscreen = python::extract<bool>(graphics["fullscreen"]);
+    m_doubleBuffered = python::extract<bool>(graphics["double_buffered"]);
+
+    m_soundOn = python::extract<bool>(sound["sound_on"]);
+    m_sfxVolume = python::extract<int>(sound["sound_volume"]);
+    m_responseVolume = python::extract<int>(sound["response_volume"]);
+    m_voiceVolume = python::extract<int>(sound["voice_volume"]);
+    m_musicOn = python::extract<bool>(sound["music_on"]);
+    m_musicVolume = python::extract<int>(sound["music_volume"]);
+    m_emuOpl = python::extract<int>(sound["opl_emulator"]);
+
+    // Older configurations use the working directory to locate the scripts.
+    if (m_gameDir == "." && !hasGameScripts(m_gameDir))
+        m_gameDir = defaultGameDir().string();
+
+    const auto pythonData = boost::filesystem::path(m_gameDir) / "python";
+    python::import("sys").attr("path").attr("insert")(0, pythonData.string());
 
 #ifndef LOG_DISABLED
     Log::Instance()->setDefaultVerbosity(LogVerbosity(m_debug));
 #endif
-    /*
-       if (configFile->exists("log_verbosity"))
-       {
-       Setting& node = configFile->lookup(".log_verbosity");
 
-       for (int j = 0; j < node.getLength(); j++)
-       {
-       std::string logSystem = node[j][0];
-       int logVerbosity = node[j][1];
-
-       Log::Instance()->setVerbosity(logSystem, (LogVerbosity)logVerbosity);
-       }
-       }*/
-
-
-
-
-    //    Log::Instance()->setVerbosity("UnitClass", LV_MAX);
-    //    Log::Instance()->setVerbosity("ObjectClass", LV_MAX);    
-    //    Log::Instance()->setVerbosity("TerrainClass", LV_MAX);    
-    //    Log::Instance()->setVerbosity("MapClass", LV_MAX);        
-    /*        root = configFile::loadFile((const char *)data);
-              std::string config = ResMan::Instance()->readText("CONFIG:config.txt");
-              printf("%s\n", config.c_str());
-
-              config += "newline\n";
-              ResMan::Instance()->writeText("CONFIG:config.txt", config);
-
-*/
+    m_updated = !configExists;
+    save();
 }
 
 void Settings::save()
 {
-    if(m_updated) {
-	try {
-	    python::object settings = python::import("settings");
-    	    python::object global = settings.attr("__dict__");
-	    python::exec("confstring = printconf('config', config)", global, local);
+    if (!m_updated)
+        return;
 
-	    std::string configText = python::extract<std::string>(local["confstring"]);
-
-	    ResMan::Instance()->writeText("CONFIG:config.py", configText);
-	}
-	catch(python::error_already_set const &)
-	{
-	    PyErr_Print();
-	}
+    try
+    {
+        const python::object printConf = python::import("settings").attr("printconf");
+        const python::object config = local["config"];
+        const std::string configText = python::extract<std::string>(printConf("config", config));
+        ResMan::Instance()->writeText("CONFIG:config.py", configText);
+        m_updated = false;
+    }
+    catch (const python::error_already_set&)
+    {
+        PyErr_Print();
+    }
+    catch (const std::exception& error)
+    {
+        LOG(LV_ERROR, "Settings", "%s", error.what());
     }
 }
 

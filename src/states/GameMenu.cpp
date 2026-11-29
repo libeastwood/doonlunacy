@@ -14,9 +14,9 @@
 
 #include "states/MentatInfoMenu.h"
 
-GameMenuState::GameMenuState(HOUSETYPE house)
+GameMenuState::GameMenuState(HOUSETYPE house, bool demo)
+    : m_house(house), m_demo(demo)
 {
-    m_house = house;
 }
 
 
@@ -36,20 +36,20 @@ void GameMenuState::draw()
 
     m_topFrame->addChild(m_messageLabel);
 
-    ImagePtr screen = DataCache::Instance()->getGameData("Screen")->getImage(m_house);
+    if (!m_demo)
+    {
+        m_mentatButton = new GraphicButton(DataCache::Instance()->getGameData("UI_Mentat")->getImage(m_house),
+            DataCache::Instance()->getGameData("UI_Mentat_Pressed")->getImage(m_house));
+        m_mentatButton->onClick.connect(
+            boost::bind(&GameMenuState::doMentat, this) );
 
+        m_topFrame->addChild(m_mentatButton);
 
-    m_mentatButton = new GraphicButton(DataCache::Instance()->getGameData("UI_Mentat")->getImage(m_house),
-	    DataCache::Instance()->getGameData("UI_Mentat_Pressed")->getImage(m_house));
-    m_mentatButton->onClick.connect(
-	    boost::bind(&GameMenuState::doMentat, this) );    
+        m_optionsButton = new GraphicButton(DataCache::Instance()->getGameData("UI_Options")->getImage(m_house),
+            DataCache::Instance()->getGameData("UI_Options_Pressed")->getImage(m_house));
 
-    m_topFrame->addChild(m_mentatButton);
-
-    m_optionsButton = new GraphicButton(DataCache::Instance()->getGameData("UI_Options")->getImage(m_house),
-	    DataCache::Instance()->getGameData("UI_Options_Pressed")->getImage(m_house));
-
-    m_topFrame->addChild(m_optionsButton);
+        m_topFrame->addChild(m_optionsButton);
+    }
 
     m_creditsLabel = new GraphicsLabel(DataCache::Instance()->getGameData("UI_Credits")->getImage(m_house));
     m_topFrame->addChild(m_creditsLabel);
@@ -85,19 +85,34 @@ void GameMenuState::resize()
 
     UPoint resolution = set->GetResolution();
     ImagePtr top(new Image(UPoint(resolution.x, 56)));
-    top->drawTiles(*DataCache::Instance()->getGameData("UI_MenuBackground")->getImage());
+    if (m_demo)
+    {
+        top->recolor(0, 116);
+        Rect border(SPoint(0, 0), top->getSize());
+        top->drawRect(border, 115);
+    }
+    else
+        top->drawTiles(*DataCache::Instance()->getGameData("UI_MenuBackground")->getImage());
     m_topFrame->changeBackground(top);
 
     ImagePtr messageBox(new Image(UPoint(resolution.x, 28)));
     messageBox->recolor(0, 116);
-    messageBox->drawBorders2();
+    if (m_demo)
+    {
+        Rect border(SPoint(0, 0), messageBox->getSize());
+        messageBox->drawRect(border, 115);
+    }
+    else
+        messageBox->drawBorders2();
 
     m_messageLabel->changeBackground(messageBox);
     m_messageLabel->setPosition(UPoint(0, top->getSize().y - 28));
 
-    m_mentatButton->setPosition(UPoint(16,6));
-
-    m_optionsButton->setPosition(UPoint(104,6));
+    if (!m_demo)
+    {
+        m_mentatButton->setPosition(UPoint(16, 6));
+        m_optionsButton->setPosition(UPoint(104, 6));
+    }
 
     m_creditsLabel->setPosition(UPoint(resolution.x - 135, 7));
     

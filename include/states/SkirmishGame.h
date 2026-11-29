@@ -5,9 +5,13 @@
 
 #include "gui2/MapWidget.h"
 
+class BoringButton;
+
 class SkirmishGameState : public GameMenuState {
     public:
 	SkirmishGameState(HOUSETYPE house, int level);
+        SkirmishGameState();
+        static bool hasDemoScenario();
 
 	int Execute(float dt) override;
 	virtual const char* GetName() { return "SkirmishGameState"; }
@@ -16,7 +20,15 @@ class SkirmishGameState : public GameMenuState {
 	virtual void resize();
 	virtual void draw();
 
-	int m_level;
+    private:
+        bool loadScenario();
+        void showOutcome();
+
+        std::string m_scenario;
+        bool m_trackOutcome = false;
+        bool m_restartRequested = false;
+        SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
+        BoringButton* m_restartButton = nullptr;
 };
 
 #endif // DUNE_STATES_SKIRMISHGAME_H

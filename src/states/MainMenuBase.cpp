@@ -22,6 +22,7 @@ MainMenuBaseState::MainMenuBaseState()
     m_backgroundFrame->addChild(m_middleFrame);
     m_menuFrame = new Frame();
     m_backgroundFrame->addChild(m_menuFrame);
+    m_menuFrame->addChild(m_vbox);
 }
 
 void MainMenuBaseState::draw()
@@ -46,6 +47,7 @@ void MainMenuBaseState::draw()
     menuBottom->setColorKey();
     m_menuBottomFrame = new Frame(menuBottom);
     m_vbox->setPosition(UPoint(9,14));
+    m_menuFrame->deleteChild(m_vbox);
     m_menuBottomFrame->addChild(m_vbox);
 
     m_menuBottomFrame->setPosition(UPoint(0,31));

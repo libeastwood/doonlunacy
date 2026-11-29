@@ -220,18 +220,19 @@ void MapClass::createSandRegions()
 #endif
 }
 
-void MapClass::damage(WeaponClass *weapon, UPoint realPos) {
-    ConstSPoint endCell((realPos/BLOCKSIZE)+2);
-
-    for (int16_t x = endCell.x - 4; x <= endCell.x; x++)
-	for (int16_t y = endCell.y - 4; y <= endCell.y; y++)
-	{
-	    SPoint pos(x,y);
-	    if (cellExists(pos))
-		getCell(pos)->damageCell(weapon, realPos);
-	}
+void MapClass::damage(WeaponClass* weapon, SPoint impact)
+{
+    // A moving unit can reserve both its origin and destination tile.
+    const int radius = weapon->getImpactRadius() + BLOCKSIZE;
+    const int firstX = std::max(0, (impact.x - radius) / BLOCKSIZE);
+    const int firstY = std::max(0, (impact.y - radius) / BLOCKSIZE);
+    const int lastX = std::min<int>(w - 1, (impact.x + radius) / BLOCKSIZE);
+    const int lastY = std::min<int>(h - 1, (impact.y + radius) / BLOCKSIZE);
+    std::set<uint32_t> hitObjects;
+    for (int x = firstX; x <= lastX; ++x)
+        for (int y = firstY; y <= lastY; ++y)
+            getCell(SPoint(x, y))->damageCell(weapon, impact, hitObjects);
 }
-
 
 ObjectPtr MapClass::findObjectWithID(int objectID, int lx, int ly)
 {
