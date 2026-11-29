@@ -34,6 +34,7 @@ class GameMenuState : public MenuBaseState {
 		      *m_messageLabel;
 	HOUSETYPE m_house;
         bool m_demo;
+        int m_displayedCredits = -1;
 };
 
 #endif // DUNE_STATES_GAMEMENU_H

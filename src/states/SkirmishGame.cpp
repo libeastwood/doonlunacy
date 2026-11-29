@@ -9,9 +9,37 @@
 #include "gui2/Button.h"
 #include "gui2/Frame.h"
 #include "gui2/Label.h"
+#include "objects/BuilderClass.h"
 
 namespace {
 constexpr const char* demoScenario = "DUNE:SCENA999.INI";
+
+class SkirmishButton : public BoringButton
+{
+public:
+    using BoringButton::BoringButton;
+
+    bool handleButtonDown(uint8_t button, SPoint point) override
+    {
+        return button == SDL_BUTTON_LEFT && enabled() && BoringButton::handleButtonDown(button, point);
+    }
+
+    bool handleButtonUp(uint8_t button, SPoint point) override
+    {
+        if (button != SDL_BUTTON_LEFT || !m_pressed)
+            return false;
+        if (enabled() && visible())
+            return BoringButton::handleButtonUp(button, point);
+        cancelInput();
+        return false;
+    }
+
+    void cancelInput() override
+    {
+        m_pressed = false;
+        m_surface = m_surfNormal;
+    }
+};
 
 int radarColor(TerrainClass& cell)
 {
@@ -175,6 +203,7 @@ int SkirmishGameState::Execute(float dt)
             GameMan::Instance()->Update(dt, false);
         const int result = MenuBaseState::Execute(dt);
         m_mapWidget->updateCamera(dt);
+        updateProductionButton();
         return result;
     }
 
@@ -186,6 +215,7 @@ int SkirmishGameState::Execute(float dt)
         if (m_outcome != SkirmishOutcome::Ongoing)
             updateHud();
     }
+    updateProductionButton();
     return result;
 }
 
@@ -219,6 +249,33 @@ void SkirmishGameState::updateHud()
     m_mapWidget->setOrdersEnabled(!m_paused);
 }
 
+void SkirmishGameState::updateProductionButton()
+{
+    const auto builder = m_mapWidget->getSelectedBuilder();
+    const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
+    if (!recipe || m_outcome != SkirmishOutcome::Ongoing)
+    {
+        m_productionButton->cancelInput();
+        m_productionButton->setVisible(false);
+        return;
+    }
+
+    std::string caption;
+    if (builder->isExitBlocked())
+        caption = "Exit blocked";
+    else if (builder->isProducingUnit())
+        caption = "Training...";
+    else if (!builder->canProduceUnit())
+        caption = "Need " + std::to_string(recipe->cost) + " cr";
+    else
+        caption = std::string(recipe->unit) + " " + std::to_string(recipe->cost);
+
+    if (caption != m_productionButton->getCaption())
+        m_productionButton->setCaption(caption);
+    m_productionButton->setEnabled(!m_paused && !builder->isProducingUnit() && builder->canProduceUnit());
+    m_productionButton->setVisible(true);
+}
+
 void SkirmishGameState::draw()
 {
     m_mapWidget = new MapWidget();
@@ -228,15 +285,27 @@ void SkirmishGameState::draw()
     m_radar = new Radar(*m_mapWidget);
     m_radarFrame->addChild(m_radar);
 
-    m_pauseButton = new BoringButton("Pause");
+    m_pauseButton = new SkirmishButton("Pause");
     m_pauseButton->setSize(SPoint(82, 24));
     m_pauseButton->onClick.connect([this] {
         m_paused = !m_paused;
         updateHud();
+        updateProductionButton();
     });
     m_topFrame->addChild(m_pauseButton);
 
-    m_restartButton = new BoringButton("Restart");
+    m_productionButton = new SkirmishButton("");
+    m_productionButton->setSize(SPoint(98, 24));
+    m_productionButton->setVisible(false);
+    m_productionButton->onClick.connect([this] {
+        const auto builder = m_mapWidget->getSelectedBuilder();
+        if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder)
+            builder->queueUnit(GameMan::Instance()->LocalPlayer());
+        updateProductionButton();
+    });
+    m_topFrame->addChild(m_productionButton);
+
+    m_restartButton = new SkirmishButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));
     m_restartButton->setPosition(SPoint(16, 16));
     m_restartButton->setVisible(false);
@@ -252,6 +321,7 @@ void SkirmishGameState::resize()
     const UPoint resolution = set->GetResolution();
     const UPoint position(0, m_topFrame->getSize().y);
     m_pauseButton->setPosition(SPoint(resolution.x - 94, position.y - 26));
+    m_productionButton->setPosition(SPoint(12, position.y - 26));
     const MapClass* map = GameMan::Instance()->GetMap();
     const int width = std::max(0, static_cast<int>(resolution.x) - m_sideBarFrame->getSize().x);
     const int height = std::max(0, static_cast<int>(resolution.y) - position.y);

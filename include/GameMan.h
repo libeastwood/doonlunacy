@@ -35,7 +35,7 @@ class GameMan : public Singleton<GameMan>
                       bool computerOpponents = false);
     SkirmishOutcome getSkirmishOutcome() const;
     
-    void AddPlayer(HOUSETYPE House, bool ai, int team);
+    void AddPlayer(HOUSETYPE House, bool ai, int team, int credits = DEFAULT_STARTINGCREDITS);
     ObjectPtr createObject(std::string itemName, const PlayerClass& Owner);
 
     /*!
@@ -56,7 +56,8 @@ class GameMan : public Singleton<GameMan>
     uint32_t addObject(ObjectPtr object);
     void removeObject(uint32_t objectID);
     SPoint getTacticalPos() { return m_tacticalPos; }
-    const PlayerClass& LocalPlayer() { return m_players[m_localHouse]; }
+    PlayerClass& LocalPlayer() { return m_players[m_localHouse]; }
+    const PlayerClass& LocalPlayer() const { return m_players[m_localHouse]; }
     void Update(float dt, bool advanceBattle = true);
     //FIXME: This shouldn't be here
     bool placingMode;

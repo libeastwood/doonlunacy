@@ -155,7 +155,17 @@ int GameMenuState::Execute(float dt)
 
     MenuBaseState::Execute(dt);
 
-    GameMan::Instance()->Update(dt);
+    auto* game = GameMan::Instance();
+    game->Update(dt);
+    if (game->GetMap())
+    {
+        const int credits = game->LocalPlayer().getCredits();
+        if (credits != m_displayedCredits)
+        {
+            m_creditsCounterLabel->setLabel(std::to_string(credits));
+            m_displayedCredits = credits;
+        }
+    }
 
     return 0;
 }

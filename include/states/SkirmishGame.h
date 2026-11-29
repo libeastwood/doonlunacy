@@ -24,6 +24,7 @@ class SkirmishGameState : public GameMenuState {
     private:
         bool loadScenario();
         void updateHud();
+        void updateProductionButton();
 
         std::string m_scenario;
         bool m_trackOutcome = false;
@@ -31,6 +32,7 @@ class SkirmishGameState : public GameMenuState {
         bool m_restartRequested = false;
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
         BoringButton* m_pauseButton = nullptr;
+        BoringButton* m_productionButton = nullptr;
         BoringButton* m_restartButton = nullptr;
         Widget* m_radar = nullptr;
 };

@@ -10,6 +10,7 @@
 #include "TerrainClass.h"
 
 #include "gui2/MapWidget.h"
+#include "objects/BuilderClass.h"
 #include "objects/StructureClass.h"
 #include "objects/UnitClass.h"
 
@@ -252,6 +253,18 @@ void MapWidget::pruneSelection()
         else
             ++entry;
     }
+}
+
+std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
+{
+    pruneSelection();
+    if (m_selectedList.size() != 1)
+        return {};
+
+    const auto& object = m_selectedList.begin()->second;
+    if (object->getStatus(STATUS_CONTROLLABLE) && object->hasAttribute(OBJECT_BUILDER))
+        return std::static_pointer_cast<BuilderClass>(object);
+    return {};
 }
 
 bool MapWidget::handleButtonDown(uint8_t button, SPoint p)

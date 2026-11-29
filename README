@@ -44,6 +44,10 @@ Press S to stop the selected units. Use Ctrl plus a number key to save a
 control group and the number key on its own to recall it.
 Use Pause in the top bar to stop the battle while you inspect the map and
 select units. Use Resume to continue and issue orders again.
+Select your Barracks to train Infantry for 100 credits, or your Light Factory
+to build a Quad for 200 credits. The top bar shows your balance and the
+production control. If the exit is blocked, clear a tile next to the building
+so that the finished unit can deploy.
 Armed opponents engage nearby hostile units. A skirmish
 ends when one team loses its units
 and structures. Use Restart to play the same scenario again, or Escape to
@@ -87,7 +91,6 @@ run ./build/src/doonlunacy --demo.
 The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
 Press Escape to exit. If you started with units and lose them all while
 enemy forces remain, the skirmish ends in defeat after your last shot lands.
-Buildings cannot train replacement units in the current skirmish mode.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

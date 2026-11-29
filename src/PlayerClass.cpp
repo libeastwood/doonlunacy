@@ -11,7 +11,7 @@
 #include "objects/ObjectClass.h"
 
 PlayerClass::PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team, bool ai)
-    : m_ai(ai)
+    : m_ai(ai), m_credits(newCredits)
 {
     m_mapPlayerNum = newPlayerNumber;
 
@@ -42,7 +42,15 @@ void PlayerClass::assignMapPlayerNum(int newMapPlayerNum)
 	m_mapPlayerNum = 0;
 }
 
-ObjectPtr PlayerClass::createUnit(std::string itemName)
+bool PlayerClass::spendCredits(int cost) noexcept
+{
+    if (cost < 0 || cost > m_credits)
+        return false;
+    m_credits -= cost;
+    return true;
+}
+
+ObjectPtr PlayerClass::createUnit(std::string itemName) const
 {
     ObjectPtr newUnit = GameMan::Instance()->createObject(itemName,*this);
 
@@ -183,7 +191,7 @@ ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::str
     return structure;
 }
 
-ObjectPtr PlayerClass::placeUnit(std::string itemName, UPoint itemPos)
+ObjectPtr PlayerClass::placeUnit(std::string itemName, UPoint itemPos) const
 {
     if (!GameMan::Instance()->GetMap()->cellExists(itemPos))
         return {};

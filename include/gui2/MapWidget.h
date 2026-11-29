@@ -11,6 +11,8 @@
 #include <vector>
 #include <list>
 
+class BuilderClass;
+
 /*!
  *  Widget used to display battle scene
  *  Since we're not using global variables anymore, it's got to have pointers
@@ -47,6 +49,7 @@ class MapWidget : public Widget {
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
     void setOrdersEnabled(bool enabled) { m_ordersEnabled = enabled; }
+    std::shared_ptr<BuilderClass> getSelectedBuilder();
     void resetScenario(SPoint pos);
     //@}
 
