@@ -47,6 +47,7 @@ SET( DOONLUNACY_BASE_SRCS
   objects/InfantryClass.cpp
   objects/ObjectClass.cpp
   objects/StructureClass.cpp
+  objects/RefineryClass.cpp
   objects/UnitClass.cpp
   objects/WeaponClass.cpp
   GameMan.cpp

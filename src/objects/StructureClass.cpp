@@ -4,6 +4,28 @@
 #include "MapClass.h"
 #include "objects/StructureClass.h"
 
+ObjectPtr StructureClass::deployUnitNearby(const char* unit)
+{
+    const auto& owner = getOwner();
+    auto* map = owner.getMap();
+    const auto position = getPosition();
+    const int right = position.x + (w + BLOCKSIZE - 1) / BLOCKSIZE;
+    const int bottom = position.y + (h + BLOCKSIZE - 1) / BLOCKSIZE;
+    for (int row = position.y - 1; row <= bottom; ++row)
+        for (int column = position.x - 1; column <= right; ++column) {
+            if (column >= position.x && column < right && row >= position.y && row < bottom)
+                continue;
+            const SPoint tile(column, row);
+            if (!map->cellExists(tile))
+                continue;
+            auto* cell = map->getCell(tile);
+            if (!cell->isMountain() && !cell->hasAGroundObject())
+                if (auto deployed = owner.placeUnit(unit, tile))
+                    return deployed;
+        }
+    return {};
+}
+
 StructureClass::StructureClass(const PlayerClass& newOwner, const std::string& structureName, uint32_t attribute) : ObjectClass(newOwner, structureName, attribute | OBJECT_STRUCTURE)
 {
     m_justPlacedTimer = 0;
