@@ -42,6 +42,7 @@ class MapWidget : public Widget {
     void setMapPosition(SPoint pos) { m_view = pos; }
     Rect visibleTiles() const;
     void centerMapOn(SPoint tile);
+    bool issueUnitOrder(SPoint worldPosition);
     void resetScenario(SPoint pos);
     //@}
 

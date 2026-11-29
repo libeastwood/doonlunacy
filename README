@@ -38,7 +38,8 @@ and mission, then select Start. Left-click a unit to select it and right-click
 an empty tile to move it or a visible enemy to attack it. Drag a selection
 box or use Shift-click to select several units. A group move spreads them
 across nearby open tiles. Left-click the radar to center the camera on that
-part of the map. Armed opponents engage nearby hostile units. A skirmish
+part of the map. Right-click it to move or attack with your selected units.
+Armed opponents engage nearby hostile units. A skirmish
 ends when one team loses its units
 and structures. Use Restart to play the same scenario again, or Escape to
 return to the menu.
