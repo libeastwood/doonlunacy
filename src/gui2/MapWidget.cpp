@@ -18,7 +18,7 @@ MapWidget::MapWidget()
     m_view = SPoint(0, 0);
     m_speed = SPoint(0, 0);
     m_mouseButtonDown = false;
-    m_modPressed = KMOD_NONE; 
+    m_modPressed = static_cast<KeyModifiers>(0);
 
 }
 
@@ -77,12 +77,12 @@ bool MapWidget::handleMotion(SPoint p)
     return false;
 }
 
-bool MapWidget::handleKeyDown(SDL_keysym* key)
+bool MapWidget::handleKeyDown(KeyInput* key)
 {
     m_modPressed = key->mod;
     switch (key->sym)
     {
-        case SDLK_PRINT:
+        case PrintScreenKey:
             if (GameMan::Instance()->GetMap())
                 GameMan::Instance()->TakeMapScreenshot();
             return true;
@@ -94,7 +94,7 @@ bool MapWidget::handleKeyDown(SDL_keysym* key)
     }
 }
 
-bool MapWidget::handleKeyUp(SDL_keysym* key)
+bool MapWidget::handleKeyUp(KeyInput* key)
 {
     m_modPressed = key->mod;    
     return true;
@@ -147,7 +147,7 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     ObjectPtr target = map->getCell(tile)->getObject();
     if (button == SDL_BUTTON_LEFT)
     {
-        const bool extend = m_modPressed & KMOD_SHIFT;
+        const bool extend = m_modPressed & KeyModShift;
         m_mouseButtonDown = true;
         m_selectStart = m_selectEnd = p;
         if (!extend)
@@ -174,7 +174,7 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
         if (!enabled())
             return true;
 
-        const bool forceAttack = m_modPressed & KMOD_CTRL;
+        const bool forceAttack = m_modPressed & KeyModCtrl;
         const bool visibleEnemy = target &&
             target->getOwner().getTeam() != game->LocalPlayer().getTeam() &&
             map->getCell(tile)->isExplored(game->LocalPlayer().getPlayerNumber());

@@ -84,7 +84,7 @@ bool Container::handleButtonUp(uint8_t button, SPoint p)
     return false;
 }
 
-bool Container::handleKeyDown(SDL_keysym *key)
+bool Container::handleKeyDown(KeyInput *key)
 {
     if (!m_visible) return false;
     WidgetList::iterator it;
@@ -98,7 +98,7 @@ bool Container::handleKeyDown(SDL_keysym *key)
     return false;
 }
 
-bool Container::handleKeyUp(SDL_keysym *key)
+bool Container::handleKeyUp(KeyInput *key)
 {
     if (!m_visible) return false;
     WidgetList::iterator it;

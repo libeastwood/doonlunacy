@@ -13,7 +13,11 @@
 #include "Definitions.h"
 #include <string>
 #include <eastwood/FntFile.h>
+#ifdef DOONLUNACY_USE_SDL3PP
+#include "sdl3/Surface.h"
+#else
 #include "sdl/Surface.h"
+#endif
 
 #include "Colours.h"
 #include "Point.h"
@@ -45,12 +49,16 @@ class Image : protected doonlunacy::sdl::Surface
 	/*!
 	  @warning Do not pass nullptr parameter !
 	  */
+#ifndef DOONLUNACY_USE_SDL3PP
 	Image(const SDL_Surface *surface);
+#endif
 
 	Image(const eastwood::Surface &surface);
 
 	Image() : doonlunacy::sdl::Surface(), m_origPal(0), m_tmpPal(0) { }
+#ifndef DOONLUNACY_USE_SDL3PP
 	Image &operator=(const SDL_Surface *surface);
+#endif
 	Image(const Image& image) :
 		doonlunacy::sdl::Surface(image), m_origPal(image.m_origPal), m_tmpPal(image.m_tmpPal) {}
 
@@ -179,9 +187,15 @@ class Image : protected doonlunacy::sdl::Surface
 	  @note If you need to disable colorkey, think twice about your 
 	  code...            
 	  */
-	void setColorKey(int color = 0, int flags = SDL_SRCCOLORKEY | SDL_RLEACCEL) throw() {
+#ifdef DOONLUNACY_USE_SDL3PP
+        void setColorKey(int color = 0) noexcept {
+            SDL_SetSurfaceColorKey(getSurface(), true, color);
+        }
+#else
+        void setColorKey(int color = 0, int flags = SDL_SRCCOLORKEY | SDL_RLEACCEL) throw() {
 	    SDL_SetColorKey(getSurface(), flags, color);
 	}
+#endif
 
 	//@}
 
@@ -278,7 +292,11 @@ class Image : protected doonlunacy::sdl::Surface
 	//@{
 
 	void fillRect(uint32_t color, Rect dstRect = Rect()) throw() {
-	    SDL_FillRect(getSurface(), !dstRect ? nullptr : &dstRect, color);
+#ifdef DOONLUNACY_USE_SDL3PP
+            SDL_FillSurfaceRect(getSurface(), !dstRect ? nullptr : &dstRect, color);
+#else
+            SDL_FillRect(getSurface(), !dstRect ? nullptr : &dstRect, color);
+#endif
 	}
 
 	void fillRectVGradient(uint32_t color1, uint32_t color2, const Rect& dstRect);
@@ -295,10 +313,16 @@ class Image : protected doonlunacy::sdl::Surface
 	  @param firstcolor
 	  @param ncolors
 	  */
-	bool setPalette(const eastwood::Palette &palette, int firstColor = 0, int flags = (SDL_LOGPAL|SDL_PHYSPAL)) {
+#ifdef DOONLUNACY_USE_SDL3PP
+        bool setPalette(const eastwood::Palette& palette, int firstColor = 0) {
+            return doonlunacy::sdl::Surface::setPalette(palette, firstColor);
+        }
+#else
+        bool setPalette(const eastwood::Palette &palette, int firstColor = 0, int flags = (SDL_LOGPAL|SDL_PHYSPAL)) {
 	    eastwood::Palette colors(palette);
 	    return doonlunacy::sdl::Surface::setPalette(colors, firstColor, flags);
 	}
+#endif
 
 	//! Remap colors of surface
 	/*!
@@ -409,12 +433,18 @@ class Image : protected doonlunacy::sdl::Surface
 	void flipH();
 	void flipV();
 
-	int flip() throw() {
-	    return SDL_Flip(getSurface());
-	};
+#ifndef DOONLUNACY_USE_SDL3PP
+        int flip() throw() {
+            return SDL_Flip(getSurface());
+        }
+#endif
 
 	int saveBMP(std::string filename) throw() {
-	    return SDL_SaveBMP(getSurface(), filename.c_str());
+#ifdef DOONLUNACY_USE_SDL3PP
+            return SDL_SaveBMP(getSurface(), filename.c_str()) ? 0 : -1;
+#else
+            return SDL_SaveBMP(getSurface(), filename.c_str());
+#endif
 	}
 
 	void renderText(std::string text, eastwood::FntFile* font, int x, int y, uint8_t color);
@@ -424,7 +454,11 @@ class Image : protected doonlunacy::sdl::Surface
 	}
 
 	inline int lockSurface() throw() {
-	    return SDL_LockSurface(getSurface());
+#ifdef DOONLUNACY_USE_SDL3PP
+            return SDL_LockSurface(getSurface()) ? 0 : -1;
+#else
+            return SDL_LockSurface(getSurface());
+#endif
 	}
 
 	inline void unlockSurface() throw() {

@@ -1,7 +1,7 @@
 #ifndef DUNE_RECT_H
 #define DUNE_RECT_H
 
-#include <SDL.h>
+#include "PlatformSDL.h"
 
 #include "Point.h"
 

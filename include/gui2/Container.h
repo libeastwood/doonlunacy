@@ -17,8 +17,8 @@ class Container: public Widget
         virtual bool handleButtonDown(uint8_t button, SPoint p);
         virtual bool handleButtonUp(uint8_t button, SPoint p);
 
-        virtual bool handleKeyDown(SDL_keysym* key);
-        virtual bool handleKeyUp(SDL_keysym* key);
+        virtual bool handleKeyDown(KeyInput* key);
+        virtual bool handleKeyUp(KeyInput* key);
 
         virtual void addChild(Widget* child);
         virtual void deleteChild(Widget* child);

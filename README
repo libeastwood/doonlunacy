@@ -40,6 +40,42 @@ engage nearby hostile units. A skirmish ends when one team loses its units
 and structures. Use Restart to play the same scenario again, or Escape to
 return to the menu.
 
+SDL3pp game build
+-----------------
+
+Configure a separate build directory with `-DDOONLUNACY_USE_SDL3PP=ON`.
+This build requires SDL 3.4+, SDL3pp 0.12+, SDL_mixer 3.2+, a C++23
+compiler, and the same Python, Boost and libeastwood packages as the
+standard build. Add private SDL installation prefixes to CMAKE_PREFIX_PATH.
+
+    cmake -S . -B build-sdl3-game -DDOONLUNACY_USE_SDL3PP=ON
+    cmake --build build-sdl3-game --parallel
+    ./build-sdl3-game/src/doonlunacy --demo
+
+The SDL3pp build accepts MIDI files in the music playlists. Place a MIDI
+file in a game resource directory (for example, SOUND/SONG.MID in your
+data directory) and use a playlist entry such as ("SOUND:SONG.MID", 0)
+in python/music.py. A SOUND directory replaces SOUND.PAK, so include the
+original sound resources there as well. To use GUS patches, install an
+SDL_mixer build with TiMidity enabled and set TIMIDITY_CFG to the path of
+your patch set's TiMidity configuration before launching the game.
+
+SDL3pp graphics preview
+-----------------------
+
+The preview opens a Westwood CPS image with its embedded palette or a
+separate PAL file. It uses the same indexed surfaces as the game. Resize
+the window to scale the image, or press Escape to exit.
+
+Use an installed libeastwood, SDL 3.4 or newer, SDL3pp 0.12 or newer, and
+a C++23 compiler. If SDL3 and SDL3pp are installed in a private prefix,
+include it in CMAKE_PREFIX_PATH.
+
+    cmake -S . -B build-sdl3 -DDOONLUNACY_SDL3PP_PREVIEW=ON
+    cmake --build build-sdl3 --parallel
+    ctest --test-dir build-sdl3 --output-on-failure
+    ./build-sdl3/src/sdl3/doonlunacy-sdl3-preview TITLE.CPS IBM.PAL
+
 Westwood Dune II demo
 ---------------------
 

@@ -1,10 +1,19 @@
 #include <boost/python.hpp>
 #include <assert.h>
 
-#include <SDL.h>
+#include "PlatformSDL.h"
+#ifdef DOONLUNACY_USE_SDL3PP
+#include "sdl3/IndexedVideo.h"
+#include <SDL3pp/SDL3pp_events.h>
+#include <SDL3pp/SDL3pp_init.h>
+#include <SDL3pp/SDL3pp_mouse.h>
+#include <algorithm>
+#include <limits>
+#else
 #include <SDL_mixer.h>
-#include <stdexcept>
 #include "sdl/Palette.h"
+#endif
+#include <stdexcept>
 
 #include "Application.h"
 #include "Colours.h"
@@ -46,14 +55,22 @@ Application::~Application()
     FontManager::Destroy();
     DataCache::Destroy();
     ResMan::Destroy();
+#ifdef DOONLUNACY_USE_SDL3PP
+    m_window.reset();
+    SDL::Quit();
+#else
     Mix_CloseAudio();
     SDL_Quit();
+#endif
 }
 
 void Application::Init()
 {
     InitSettings();
 
+#ifdef DOONLUNACY_USE_SDL3PP
+    SDL::Init(SDL::INIT_VIDEO | SDL::INIT_AUDIO);
+#else
     uint32_t flags = SDL_INIT_AUDIO | \
                    SDL_INIT_TIMER | \
                    SDL_INIT_VIDEO | \
@@ -68,6 +85,7 @@ void Application::Init()
     SDL_WM_SetCaption("Doon Lunacy", "paks/DUNE2.ICO");
 
     InitAudio();
+#endif
     //InitNet();
 
     // force font manager to be loaded 
@@ -130,6 +148,7 @@ void Application::InitSettings()
     strcpy(settings.localPlayerName, "Player");
 }
 
+#ifndef DOONLUNACY_USE_SDL3PP
 void Application::InitAudio()
 {
 
@@ -144,6 +163,8 @@ void Application::InitAudio()
         LOG(LV_INFO, "Application", "Allocated %d channels.\n", Mix_AllocateChannels(16)); 
     };
 }
+
+#endif
 
 void Application::InitNet()
 {
@@ -171,12 +192,17 @@ void Application::SetPalette()
     palette[205].b = 153;
     
     LOG(LV_INFO, "Application", "Setting palette %d colors", palette.size());
+#ifdef DOONLUNACY_USE_SDL3PP
+    if (!m_screen->setPalette(palette))
+        throw std::runtime_error("Could not set the game palette");
+#else
     SDL_Surface* display = SDL_GetVideoSurface();
     doonlunacy::sdl::Palette displayColors(palette);
     if (!m_screen->setPalette(palette) ||
         (display->format->palette &&
          !SDL_SetPalette(display, SDL_LOGPAL | SDL_PHYSPAL, displayColors, 0, palette.size())))
         throw std::runtime_error("Could not set the game palette");
+#endif
     m_currentPalette = palette;
 
 }
@@ -186,6 +212,23 @@ void Application::InitVideo()
     Settings* set = Settings::Instance();
     UPoint resolution = set->GetResolution();
     
+#ifdef DOONLUNACY_USE_SDL3PP
+    if (!m_window) {
+        m_window.emplace("Doon Lunacy", SDL::Point{resolution.x, resolution.y}, SDL::WINDOW_RESIZABLE);
+        SDL::HideCursor();
+    }
+    const bool fullscreen = set->GetFullScreen();
+    if (fullscreen != bool(m_window->GetFlags() & SDL::WINDOW_FULLSCREEN))
+        m_window->SetFullscreen(fullscreen);
+    const auto windowSize = m_window->GetSize();
+    if (!fullscreen && (windowSize.x != resolution.x || windowSize.y != resolution.y))
+        m_window->SetSize({resolution.x, resolution.y});
+
+    m_screen = std::make_shared<Image>(
+        eastwood::Surface(resolution.x, resolution.y, 8, m_currentPalette));
+    if (m_currentPalette)
+        SetPalette();
+#else
     int videoFlags = SDL_HWPALETTE | SDL_RESIZABLE;
     if (set->GetDoubleBuffered())
         videoFlags |= SDL_HWSURFACE | SDL_DOUBLEBUF;
@@ -205,6 +248,7 @@ void Application::InitVideo()
         SetPalette();
 
     SDL_ShowCursor(SDL_DISABLE);
+#endif
 
     m_rootWidget->setSize(resolution);
     m_rootWidget->setPosition(UPoint(0, 0));
@@ -227,12 +271,14 @@ void Application::LoadData()
 
 void Application::Die()
 {
+#ifdef DOONLUNACY_USE_SDL3PP
+    m_running = false;
+#else
     FontManager::Destroy();
-    //TTF_Quit();
     Mix_CloseAudio();
-    //SDLNet_Quit();
     SDL_Quit();
     exit(EXIT_SUCCESS);
+#endif
 }
 
 void Application::Run()
@@ -258,12 +304,11 @@ void Application::Run()
 
     while (m_running)
     {
-        m_screen->fillRect(m_clearColor);
-
         HandleEvents();
         if (!m_running)
             break;
 
+        m_screen->fillRect(m_clearColor);
         SoundPlayer::Instance()->releaseFinishedSounds();
         
         then = now;
@@ -297,9 +342,13 @@ void Application::Run()
             SDL_FillRect(m_screen->getSurface(), &pdest, i);
         }    
 #endif
+#ifdef DOONLUNACY_USE_SDL3PP
+        doonlunacy::sdl3::presentFrame(*m_window, m_screen->getSurface());
+#else
         SDL_Surface* display = SDL_GetVideoSurface();
         SDL_BlitSurface(m_screen->getSurface(), nullptr, display, nullptr);
         SDL_Flip(display);
+#endif
 
         fps_frames ++;
 
@@ -317,8 +366,81 @@ void Application::Run()
     LOG(LV_INFO, "Application", "done");
 }
 
+#ifdef DOONLUNACY_USE_SDL3PP
+SDL_Point gameResolution()
+{
+    const auto size = Settings::Instance()->GetResolution();
+    return {size.x, size.y};
+}
+
+SPoint Application::windowPoint(float x, float y) const
+{
+    const auto frame = gameResolution();
+    const auto viewport = doonlunacy::sdl3::frameViewport(frame, m_window->GetSize());
+    const auto scaledX = (x - viewport.x) * frame.x / viewport.w;
+    const auto scaledY = (y - viewport.y) * frame.y / viewport.h;
+    return SPoint(std::clamp(static_cast<int>(scaledX), 0, frame.x - 1),
+                  std::clamp(static_cast<int>(scaledY), 0, frame.y - 1));
+}
+#endif
+
 void Application::HandleEvents()
 {
+#ifdef DOONLUNACY_USE_SDL3PP
+    while (m_running) {
+        const auto event = SDL::PollEvent();
+        if (!event)
+            break;
+        switch (event->type) {
+        case SDL::EVENT_QUIT:
+        case SDL::EVENT_WINDOW_CLOSE_REQUESTED:
+            m_running = false;
+            break;
+        case SDL::EVENT_WINDOW_RESIZED: {
+            auto* settings = Settings::Instance();
+            const int width = event->window.data1;
+            const int height = event->window.data2;
+            const auto resolution = settings->GetResolution();
+            if (!settings->GetFullScreen() && width > 0 && height > 0 &&
+                width <= std::numeric_limits<int16_t>::max() &&
+                height <= std::numeric_limits<int16_t>::max() &&
+                (width != resolution.x || height != resolution.y))
+                settings->SetResolution(UPoint(width, height));
+            break;
+        }
+        case SDL::EVENT_MOUSE_MOTION: {
+            const auto point = windowPoint(event->motion.x, event->motion.y);
+            m_cursorX = point.x;
+            m_cursorY = point.y;
+            m_rootWidget->handleMotion(point);
+            break;
+        }
+        case SDL::EVENT_MOUSE_BUTTON_DOWN:
+            ++gpaloff;
+            m_rootWidget->handleButtonDown(event->button.button,
+                                          windowPoint(event->button.x, event->button.y));
+            break;
+        case SDL::EVENT_MOUSE_BUTTON_UP:
+            m_rootWidget->handleButtonUp(event->button.button,
+                                        windowPoint(event->button.x, event->button.y));
+            break;
+        case SDL::EVENT_KEY_DOWN:
+        case SDL::EVENT_KEY_UP: {
+            KeyInput key{event->key.key, event->key.mod};
+            if (event->type == SDL::EVENT_KEY_UP)
+                m_rootWidget->handleKeyUp(&key);
+            else if (!event->key.repeat) {
+                if (key.sym == SDLK_F11)
+                    Settings::Instance()->ToggleFullscreen();
+                m_rootWidget->handleKeyDown(&key);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+#else
     SDL_Event event;
 
     while (m_running && SDL_PollEvent(&event))
@@ -358,6 +480,7 @@ void Application::HandleEvents()
                 break;
         }
     }
+#endif
 }
 
 void Application::BlitCursor()

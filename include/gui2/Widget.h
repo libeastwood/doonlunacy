@@ -48,16 +48,16 @@ class Widget : public Rect
 
 		/*!
 			called when a key is pressed
-			@param key SDL_keysym object. 
+			@param key KeyInput object.
 			@return true if the event was handled 
 		*/
-        virtual bool handleKeyDown(SDL_keysym* key) { return false; }
+        virtual bool handleKeyDown(KeyInput* key) { return false; }
 		/*!
 			called when a key is released
-			@param key SDL_keysym object
+			@param key KeyInput object
 			@return true if the event was handled 
 		*/
-        virtual bool handleKeyUp(SDL_keysym* key) { return false; }
+        virtual bool handleKeyUp(KeyInput* key) { return false; }
 		//@}
         
 		//! @name Widget properties

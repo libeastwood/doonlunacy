@@ -4,7 +4,7 @@
 #include <bitset>
 #include <vector>
 #include <algorithm>
-#include <SDL.h>
+#include "PlatformSDL.h"
 
 #include "ValMatrix.h"
 #include "Point.h"
@@ -157,7 +157,7 @@ static uint16_t SeedRand() {
 	uint8_t old_carry;
 
 	// little endian is more useful for this algorithm
-	Seed = SDL_SwapLE32(Seed);
+	Seed = swapLittleEndian32(Seed);
 	uint8_t* pSeed = (uint8_t*) &Seed;
 	
 	// shift right
@@ -197,7 +197,7 @@ static uint16_t SeedRand() {
 	a = pSeed[0] ^ pSeed[1];
 
 	// convert back to native endianess
-	Seed = SDL_SwapLE32(Seed);
+	Seed = swapLittleEndian32(Seed);
 
 	return ((uint16_t) a);
 

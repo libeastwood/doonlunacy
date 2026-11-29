@@ -5,8 +5,14 @@
 #include <cstdint>
 #include <memory>
 #include <map>
-#include <SDL.h>
+#include "PlatformSDL.h"
+#ifdef DOONLUNACY_USE_SDL3PP
+#include <eastwood/Sound.h>
+using GameSound = eastwood::Sound;
+#else
 #include "sdl/Mixer/Sound.h"
+using GameSound = doonlunacy::sdl::mixer::Sound;
+#endif
 
 using std::swap;
 
@@ -27,7 +33,7 @@ typedef std::shared_ptr<const Image> ConstImagePtr;
         
 */
 
-typedef std::shared_ptr<doonlunacy::sdl::mixer::Sound> SoundPtr;
+typedef std::shared_ptr<GameSound> SoundPtr;
 
 typedef std::shared_ptr<ObjectClass> ObjectPtr;
 typedef std::pair<uint32_t, ObjectPtr> ObjectPair;
