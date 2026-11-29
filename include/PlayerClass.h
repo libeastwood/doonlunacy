@@ -35,6 +35,7 @@ class PlayerClass
 	inline int getHouse() const noexcept { return m_house; }
 	inline int getTeam() const noexcept { return m_team; }
         int getCredits() const noexcept { return m_credits; }
+        int getStoredSpice() const noexcept { return m_storedSpice; }
         void addCredits(int amount) noexcept;
         bool spendCredits(int cost) noexcept;
 
@@ -61,6 +62,7 @@ class PlayerClass
 	    m_team,
 	    m_mapPlayerNum;
         int m_credits;
+        int m_storedSpice = 0;
     //! Name of player
     std::string m_name;
    

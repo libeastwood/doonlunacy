@@ -6,7 +6,7 @@ class GraphicButton;
 class AnimationLabel;
 class MentatInfoMenuState : public MentatMenuState {
 public:
-	MentatInfoMenuState(HOUSETYPE newHouse);
+	MentatInfoMenuState(HOUSETYPE newHouse, const std::string& message = {});
 	
 	virtual const char* GetName() { return "MentatInfoMenuState"; }
 		

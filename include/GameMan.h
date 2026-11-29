@@ -3,6 +3,7 @@
 
 #include <map>
 
+#include "Campaign.h"
 #include "MapGenerator.h"
 #include "MapClass.h"
 #include "PlayerClass.h"
@@ -17,7 +18,6 @@
 
 extern uint8_t lookDist[11];
 
-enum class SkirmishOutcome { Ongoing, Victory, Defeat, Draw };
 
 class GameMan : public Singleton<GameMan>
 {
@@ -34,6 +34,8 @@ class GameMan : public Singleton<GameMan>
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
                       bool computerOpponents = false, bool campaign = false);
     SkirmishOutcome getSkirmishOutcome() const;
+    SkirmishOutcome getCampaignOutcome() const;
+    const CampaignObjective& campaignObjective() const { return m_objective; }
     
     void AddPlayer(HOUSETYPE House, bool ai, int team, int credits = DEFAULT_STARTINGCREDITS);
     ObjectPtr createObject(std::string itemName, const PlayerClass& Owner);
@@ -69,6 +71,8 @@ class GameMan : public Singleton<GameMan>
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
     bool m_campaign = false;
+    CampaignObjective m_objective;
+    float m_elapsed = 0;
     bool m_localStartedWithUnits = false;
     std::vector<PlayerClass> m_players;
     ObjectTypeMap m_objects;

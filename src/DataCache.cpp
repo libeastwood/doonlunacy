@@ -109,7 +109,8 @@ song DataCache::getMusic(MUSICTYPE musicType, uint16_t ID)
 }
 
 std::string	DataCache::getBriefingText(uint16_t mission, eastwood::MissionType textType, HOUSETYPE house) {
-    if (house >= BriefingStrings.size() || !BriefingStrings[house])
+    if (house >= BriefingStrings.size() || !BriefingStrings[house] ||
+        mission * 4u + textType >= BriefingStrings[house]->size())
         return {};
     return BriefingStrings[house]->getString(mission, textType);
 }

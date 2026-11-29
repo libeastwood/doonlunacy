@@ -29,6 +29,9 @@ class SkirmishGameState : public GameMenuState {
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
+        int m_scenarioNumber = 1;
+        int m_shownSpice = -1;
+        bool m_briefingPending = false;
         bool m_trackOutcome = false;
         bool m_paused = false;
         bool m_restartRequested = false;
