@@ -229,13 +229,12 @@ void SkirmishGameState::draw()
     m_radarFrame->addChild(m_radar);
 
     m_pauseButton = new BoringButton("Pause");
-    m_pauseButton->setSize(SPoint(112, 24));
-    m_pauseButton->setPosition(SPoint(16, 8));
+    m_pauseButton->setSize(SPoint(82, 24));
     m_pauseButton->onClick.connect([this] {
         m_paused = !m_paused;
         updateHud();
     });
-    m_sideBarFrame->addChild(m_pauseButton);
+    m_topFrame->addChild(m_pauseButton);
 
     m_restartButton = new BoringButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));
@@ -252,6 +251,7 @@ void SkirmishGameState::resize()
 
     const UPoint resolution = set->GetResolution();
     const UPoint position(0, m_topFrame->getSize().y);
+    m_pauseButton->setPosition(SPoint(resolution.x - 94, position.y - 26));
     const MapClass* map = GameMan::Instance()->GetMap();
     const int width = std::max(0, static_cast<int>(resolution.x) - m_sideBarFrame->getSize().x);
     const int height = std::max(0, static_cast<int>(resolution.y) - position.y);
