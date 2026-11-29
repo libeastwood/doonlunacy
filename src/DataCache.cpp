@@ -60,12 +60,13 @@ void DataCache::Init(){
     ResMan::Instance()->addRes("VOC");
     ResMan::Instance()->addRes("XTRE");
 
-    data = ResMan::Instance()->getFile("ENGLISH:TEXTA.ENG");	
-    BriefingStrings[0] = std::make_unique<eastwood::StringFile>(data);
-    data = ResMan::Instance()->getFile("ENGLISH:TEXTO.ENG");
-    BriefingStrings[1] = std::make_unique<eastwood::StringFile>(data);
-    data = ResMan::Instance()->getFile("ENGLISH:TEXTH.ENG");
-    BriefingStrings[2] = std::make_unique<eastwood::StringFile>(data);
+    const char* briefingFiles[] = {"ENGLISH:TEXTA.ENG", "ENGLISH:TEXTO.ENG", "ENGLISH:TEXTH.ENG"};
+    for (size_t house = 0; house < BriefingStrings.size(); ++house)
+    {
+        if (ResMan::Instance()->exists(briefingFiles[house]))
+            BriefingStrings[house] = std::make_unique<eastwood::StringFile>(
+                ResMan::Instance()->getFile(briefingFiles[house]));
+    }
 }
 
 python::object DataCache::loadPyObject(std::string moduleName, std::string objectName) {
@@ -109,7 +110,9 @@ song DataCache::getMusic(MUSICTYPE musicType, uint16_t ID)
 }
 
 std::string	DataCache::getBriefingText(uint16_t mission, eastwood::MissionType textType, HOUSETYPE house) {
-    return BriefingStrings[house]->getString(mission,textType);
+    if (house >= BriefingStrings.size() || !BriefingStrings[house])
+        return {};
+    return BriefingStrings[house]->getString(mission, textType);
 }
 
 std::string	DataCache::getIntroString(uint16_t i){

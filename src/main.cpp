@@ -1,23 +1,42 @@
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 
 #include <eastwood/Exception.h>
 
 #include "Application.h"
 #include "Settings.h"
+#include "ResMan.h"
 #include "states/MainMenu.h"
+#include "states/SkirmishGame.h"
 #include "states/CutSceneState2.h"
 
-int main()
+int main(int argc, char* argv[])
 {
     int result = EXIT_SUCCESS;
     try
     {
-        Application::Instance()->Init();
-        Application::Instance()->RootState()->PushState(new MainMenuState());
-        if (Settings::Instance()->GetPlayIntro())
-            Application::Instance()->RootState()->PushState(new CutSceneState("intro"));
-        Application::Instance()->Run();
+        const bool forceDemo = argc == 2 && std::string(argv[1]) == "--demo";
+        if (argc > 1 && !forceDemo)
+            throw std::invalid_argument("Usage: doonlunacy [--demo]");
+
+        auto* app = Application::Instance();
+        app->Init();
+        auto* root = app->RootState();
+        const bool hasDemo = SkirmishGameState::hasDemoScenario();
+        if (forceDemo && !hasDemo)
+            throw std::runtime_error("The demo scenario SCENA999.INI is missing from DUNE.PAK");
+
+        if (hasDemo && (forceDemo || !ResMan::Instance()->exists("SCENARIO:SCENA001.INI")))
+            root->PushState(new SkirmishGameState());
+        else
+        {
+            root->PushState(new MainMenuState());
+            if (Settings::Instance()->GetPlayIntro())
+                root->PushState(new CutSceneState("intro"));
+        }
+        app->Run();
     }
     catch (const boost::python::error_already_set&)
     {

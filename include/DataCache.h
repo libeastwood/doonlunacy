@@ -2,6 +2,7 @@
 #define DUNE_DATACACHE_H
 
 
+#include <array>
 #include "Definitions.h"
 #include <eastwood/StringFile.h>
 #include <eastwood/Palette.h>
@@ -100,7 +101,7 @@ class DataCache : public Singleton<DataCache>
     private:
 		std::map<std::string, eastwood::Palette> m_palette;
 
-		std::unique_ptr<eastwood::StringFile> BriefingStrings[3];
+		std::array<std::unique_ptr<eastwood::StringFile>, 3> BriefingStrings;
 		std::unique_ptr<eastwood::StringFile> IntroStrings;
 		std::unique_ptr<eastwood::StringFile> CreditsStrings;
 		std::map<std::string, std::unique_ptr<GameData>> m_gameData;

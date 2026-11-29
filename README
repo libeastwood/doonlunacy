@@ -37,6 +37,15 @@ engage nearby hostile units. A skirmish ends when one team loses its units
 and structures. Use Restart to play the same scenario again, or Escape to
 return to the menu.
 
+Westwood Dune II demo
+---------------------
+
+Set data_dir to the directory containing the demo PAK files. Doon Lunacy
+opens the demo map from DUNE.PAK automatically when the retail scenario is
+missing. To select the demo explicitly, run ./build/src/doonlunacy --demo.
+The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
+Press Escape to exit.
+
 Historical notes from the Dune Legacy README
 -------------------------------------------
 

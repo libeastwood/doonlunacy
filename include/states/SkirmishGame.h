@@ -10,6 +10,8 @@ class BoringButton;
 class SkirmishGameState : public GameMenuState {
     public:
 	SkirmishGameState(HOUSETYPE house, int level);
+        SkirmishGameState();
+        static bool hasDemoScenario();
 
 	int Execute(float dt) override;
 	virtual const char* GetName() { return "SkirmishGameState"; }
@@ -22,7 +24,7 @@ class SkirmishGameState : public GameMenuState {
         bool loadScenario();
         void showOutcome();
 
-        int m_level;
+        std::string m_scenario;
         bool m_trackOutcome = false;
         bool m_restartRequested = false;
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;

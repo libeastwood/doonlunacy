@@ -12,7 +12,7 @@ class GraphicButton;
 class GraphicsLabel;
 class GameMenuState : public MenuBaseState {
     public:
-        GameMenuState(HOUSETYPE house);
+        GameMenuState(HOUSETYPE house, bool demo = false);
         ~GameMenuState();
 
         virtual int Execute(float dt);
@@ -33,6 +33,7 @@ class GameMenuState : public MenuBaseState {
 		      *m_creditsCounterLabel,
 		      *m_messageLabel;
 	HOUSETYPE m_house;
+        bool m_demo;
 };
 
 #endif // DUNE_STATES_GAMEMENU_H

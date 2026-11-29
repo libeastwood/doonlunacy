@@ -4,24 +4,39 @@
 #include <cstdio>
 
 #include "Settings.h"
+#include "ResMan.h"
 #include "gui2/Button.h"
 #include "gui2/Frame.h"
 #include "gui2/Label.h"
 
-SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level)
-    : GameMenuState(house), m_level(level)
-{
+namespace {
+constexpr const char* demoScenario = "DUNE:SCENA999.INI";
 }
 
-bool SkirmishGameState::loadScenario()
+SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level)
+    : GameMenuState(house)
 {
     static const char houseCodes[] = {'A', 'O', 'H', 'S', 'F', 'M'};
     char mission[32];
     std::snprintf(mission, sizeof(mission), "SCENARIO:SCEN%c%03d.INI",
-                  houseCodes[m_house], m_level);
+                  houseCodes[m_house], level);
+    m_scenario = mission;
+}
 
+SkirmishGameState::SkirmishGameState()
+    : GameMenuState(HOUSE_ATREIDES, true), m_scenario(demoScenario)
+{
+}
+
+bool SkirmishGameState::hasDemoScenario()
+{
+    return ResMan::Instance()->exists(demoScenario);
+}
+
+bool SkirmishGameState::loadScenario()
+{
     auto* game = GameMan::Instance();
-    if (!game->LoadScenario(mission, m_house, true))
+    if (!game->LoadScenario(m_scenario, m_house, true))
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.
@@ -62,7 +77,7 @@ int SkirmishGameState::Execute(float dt)
 
 void SkirmishGameState::showOutcome()
 {
-    const char* caption = "";
+    const char* caption = m_demo ? "Dune II demo" : "";
     switch (m_outcome)
     {
         case SkirmishOutcome::Victory: caption = "Victory"; break;
@@ -89,6 +104,7 @@ void SkirmishGameState::draw()
     m_restartButton->setVisible(false);
     m_restartButton->onClick.connect([this] { m_restartRequested = true; });
     m_radarFrame->addChild(m_restartButton);
+    showOutcome();
 }
 
 void SkirmishGameState::resize()
