@@ -151,6 +151,7 @@ bool SkirmishGameState::loadScenario()
     // Maps with only one side can still serve as practice or editor maps.
     m_trackOutcome = game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
     m_outcome = SkirmishOutcome::Ongoing;
+    m_paused = false;
     return true;
 }
 
@@ -165,12 +166,13 @@ int SkirmishGameState::Execute(float dt)
         if (!loadScenario())
             return -1;
         m_mapWidget->resetScenario(GameMan::Instance()->getTacticalPos());
-        showOutcome();
+        updateHud();
     }
 
-    if (m_outcome != SkirmishOutcome::Ongoing)
+    if (m_paused || m_outcome != SkirmishOutcome::Ongoing)
     {
-        GameMan::Instance()->Update(dt, false);
+        if (!m_paused)
+            GameMan::Instance()->Update(dt, false);
         const int result = MenuBaseState::Execute(dt);
         m_mapWidget->updateCamera(dt);
         return result;
@@ -182,7 +184,7 @@ int SkirmishGameState::Execute(float dt)
     {
         m_outcome = GameMan::Instance()->getSkirmishOutcome();
         if (m_outcome != SkirmishOutcome::Ongoing)
-            showOutcome();
+            updateHud();
     }
     return result;
 }
@@ -194,7 +196,7 @@ void SkirmishGameState::JustMadeInactive()
     MenuBaseState::JustMadeInactive();
 }
 
-void SkirmishGameState::showOutcome()
+void SkirmishGameState::updateHud()
 {
     const char* caption = m_demo ? "Dune II demo" : "";
     switch (m_outcome)
@@ -202,13 +204,19 @@ void SkirmishGameState::showOutcome()
         case SkirmishOutcome::Victory: caption = "Victory"; break;
         case SkirmishOutcome::Defeat: caption = "Defeat"; break;
         case SkirmishOutcome::Draw: caption = "Draw"; break;
-        case SkirmishOutcome::Ongoing: break;
+        case SkirmishOutcome::Ongoing:
+            if (m_paused)
+                caption = "Paused";
+            break;
     }
     const bool finished = m_outcome != SkirmishOutcome::Ongoing;
     m_messageLabel->setLabel(caption);
+    m_pauseButton->setCaption(m_paused ? "Resume" : "Pause");
+    m_pauseButton->setVisible(!finished);
     m_restartButton->setVisible(finished);
     m_radar->setVisible(!finished);
     m_mapWidget->setEnabled(!finished);
+    m_mapWidget->setOrdersEnabled(!m_paused);
 }
 
 void SkirmishGameState::draw()
@@ -220,13 +228,22 @@ void SkirmishGameState::draw()
     m_radar = new Radar(*m_mapWidget);
     m_radarFrame->addChild(m_radar);
 
+    m_pauseButton = new BoringButton("Pause");
+    m_pauseButton->setSize(SPoint(112, 24));
+    m_pauseButton->setPosition(SPoint(16, 8));
+    m_pauseButton->onClick.connect([this] {
+        m_paused = !m_paused;
+        updateHud();
+    });
+    m_sideBarFrame->addChild(m_pauseButton);
+
     m_restartButton = new BoringButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));
     m_restartButton->setPosition(SPoint(16, 16));
     m_restartButton->setVisible(false);
     m_restartButton->onClick.connect([this] { m_restartRequested = true; });
     m_radarFrame->addChild(m_restartButton);
-    showOutcome();
+    updateHud();
 }
 
 void SkirmishGameState::resize()

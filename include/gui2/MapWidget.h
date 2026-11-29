@@ -46,6 +46,7 @@ class MapWidget : public Widget {
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
+    void setOrdersEnabled(bool enabled) { m_ordersEnabled = enabled; }
     void resetScenario(SPoint pos);
     //@}
 
@@ -55,6 +56,7 @@ class MapWidget : public Widget {
     void useControlGroup(std::size_t index, bool save);
   
     bool m_mouseButtonDown;
+    bool m_ordersEnabled = true;
     KeyModifiers m_modPressed;
     SPoint m_selectStart;
     SPoint m_selectEnd;

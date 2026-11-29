@@ -147,7 +147,7 @@ bool MapWidget::handleKeyDown(KeyInput* key)
     switch (key->sym)
     {
         case SDLK_S:
-            if (enabled()) {
+            if (enabled() && m_ordersEnabled) {
                 pruneSelection();
                 for (const auto& [id, object] : m_selectedList)
                     if (object->getStatus(STATUS_CONTROLLABLE) && object->hasAttribute(OBJECT_UNIT))
@@ -296,7 +296,7 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     const SPoint tile = worldPosition / BLOCKSIZE;
     if (!map || !map->cellExists(tile))
         return false;
-    if (!enabled())
+    if (!enabled() || !m_ordersEnabled)
         return true;
 
     pruneSelection();
