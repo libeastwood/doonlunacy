@@ -67,7 +67,7 @@ intro.append(scene)
 scene = CutsceneClass()
 scene.filename = "INTRO:INTRO3.WSA"  
 scene.fps = 5.4
-fade_in = True
+scene.fadeIn = True
 scene.fadeOut = True
 scene.hold = 35
 scene.text = [(0, 4), (33, 5)]
@@ -80,7 +80,7 @@ intro.append(scene)
 scene = CutsceneClass()
 scene.filename = "INTRO:INTRO9.WSA"
 scene.fps = 5.4
-fade_in = True
+scene.fadeIn = True
 scene.fadeOut = True
 scene.hold = 2
 scene.text = [(0, 6), (32, 7)]
@@ -128,7 +128,7 @@ scene.sound = {
 intro.append(scene)
 
 scene = CutsceneClass()
-fade_in = True
+scene.fadeIn = True
 scene.fps = 5.8
 scene.hold = 38
 scene.text = [(0, 13)]
@@ -202,7 +202,7 @@ scene = CutsceneClass()
 scene.filename = "INTRO:INTRO8C.WSA"
 scene.fps = 6.4
 scene.fadeOut = True
-continuation = True
+scene.continuation = True
 scene.sound = {
         16 : (Sound_ExplosionSmall()),
         25 : (Sound_ExplosionMedium())

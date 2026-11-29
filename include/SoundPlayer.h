@@ -51,6 +51,7 @@ class SoundPlayer : public Singleton<SoundPlayer>
     
     
     
+    void stopSound(int channel);
     void stopMusic();
     void releaseFinishedSounds();
 

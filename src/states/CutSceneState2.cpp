@@ -1,291 +1,304 @@
-#include <boost/bind.hpp>
-#include "Definitions.h"
-
-#include <eastwood/CpsFile.h>
-#include <eastwood/WsaFile.h>
-
 #include "states/CutSceneState2.h"
 
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
+
+#include <eastwood/CpsFile.h>
+#include <eastwood/Exception.h>
+#include <eastwood/WsaFile.h>
+
+#include "Application.h"
 #include "DataCache.h"
 #include "FontManager.h"
 #include "GameData.h"
 #include "Gfx.h"
 #include "PythonObjects.h"
 #include "ResMan.h"
-#include "SoundPlayer.h"
+#include "Settings.h"
 #include "Sfx.h"
-
+#include "SoundPlayer.h"
 #include "gui2/Button.h"
 #include "gui2/Frame.h"
-#include "gui2/Label.h"
 
-// ------------------------------------------------------------------
-// CutSceneState
+namespace {
 
-CutSceneState::CutSceneState(std::string scene) : m_scene(scene)
+class SkipButton : public TransparentButton
 {
-    UPoint resolution = set->GetResolution();
+public:
+    using TransparentButton::TransparentButton;
 
-    try  {
-	python::object cutscenes = python::import("cutscenes");
-	m_scenes = getPyObjectVector<python::object>(cutscenes.attr("intro"));
-    }
-    catch(python::error_already_set const &) {
-	LOG(LV_FATAL, "CutSceneState", "Error loading data: %s", m_scene.c_str());
-	PyErr_Print();
-	exit(EXIT_FAILURE);
-    }
-    auto background = std::make_shared<Image>(resolution);
-    m_backgroundFrame->changeBackground(background);
-    m_sceneFrame = NULL;
-    m_curScene = 0;
-    m_drawMenu = true;
-    m_font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
-    m_loop = NULL;
-    TransparentButton *m_skipButton = new TransparentButton(resolution);
-    m_skipButton->setSize(resolution);
-    m_skipButton->setPosition(UPoint(0,0));
-    m_skipButton->onClick.connect(
-            boost::bind(&CutSceneState::skipCutScene, this) );
-    m_backgroundFrame->addChild(m_skipButton);
-
-}
-
-CutSceneState::~CutSceneState()
-{
-    if(m_loop)
-	delete m_loop;
-}
-
-void CutSceneState::skipCutScene()
-{
-    LOG(LV_INFO, "CutSceneState", "Skipping cutscene: '%S'", &(ConstString)m_scene);
-
-    m_curScene = -1;
-}
-
-void CutSceneState::loadScene(int scene)
-{
-    UPoint resolution = set->GetResolution();
-    if (m_sceneFrame)
+private:
+    bool handleKeyDown(KeyInput* key) override
     {
-        m_backgroundFrame->deleteChild(m_sceneFrame);
-        delete m_sceneFrame;
-        m_sceneFrame = nullptr;
+        if (key->sym != SDLK_ESCAPE)
+            return false;
+        onClick();
+        return true;
     }
-    m_sceneFrame = new Frame(std::make_shared<Image>(resolution));
-    m_backgroundFrame->addChild(m_sceneFrame);
-    m_animFrame = new Frame();
-    m_sceneFrame->addChild(m_animFrame);
-    m_textFrame = new Frame(std::make_shared<Image>(UPoint(300,50).getScaled()));
-    m_sceneFrame->addChild(m_textFrame);
-    std::string filename, palettefile;
-    delete m_loop;
-    m_loop = NULL;
-    int song,
-	loopAnimFrames = 0;
-    float fps;
-    bool continuation;
-    m_sounds.clear();
-    m_textStrings.clear();
+};
 
-    try     {
-	python::object curScene = m_scenes[scene];
-	getPyObject<std::string>(curScene.attr("palette"), &palettefile);
-	getPyObject(curScene.attr("hold"), &m_hold);
-	getPyObject(curScene.attr("textColor"), &m_textColor);
-	getPyObject(curScene.attr("continuation"), &continuation);
-	getPyObject(curScene.attr("fps"), &fps);
-	getPyObject(curScene.attr("fadeIn"), &m_fadeIn);
-	getPyObject(curScene.attr("fadeOut"), &m_fadeOut);
-	getPyObject(curScene.attr("textFadeIn"), &m_textFadeIn);
-
-	if(getPyObject(curScene.attr("song"), &song))
-	    SoundPlayer::Instance()->playMusic(MUSIC_INTRO, song);
-
-	Rect rectLoop;
-	if(getPyObject(curScene.attr("loop"), &rectLoop)) {
-	    m_loop = new loop;
-	    m_loop->loopAt = rectLoop.x;
-	    m_loop->rewindTo = rectLoop.y;
-	    m_loop->loops = rectLoop.w;
-	    m_loop->wait = rectLoop.h;
-	    loopAnimFrames = (m_loop->loopAt - m_loop->rewindTo) * m_loop->loops + m_loop->wait;
-	}
-
-	if(!nonePyObject(curScene.attr("text"))) {
-	    std::vector<python::object> textStrings = getPyObjectVector<python::object>(curScene.attr("text"));
-	    for (int i = textStrings.size()-1; i >= 0; i--) {
-		int time = python::extract<int>(textStrings[i][0]);
-		std::string text;
-		if(getPyObjectType(textStrings[i][1], 0) == "int")
-		    text = DataCache::Instance()->getIntroString(python::extract<int>(textStrings[i][1]));
-		else
-		    text = python::extract<std::string>(textStrings[i][1]);
-		m_textStrings[time] = text;
-	    }
-	}
-	if(!nonePyObject(curScene.attr("sound"))) {
-	    python::dict sounds = python::extract<python::dict>(curScene.attr("sound"));
-	    python::list keys = sounds.keys();
-	    keys.sort();
-	    while(keys) {
-		int time = python::extract<int>(keys.pop());
-		std::string type = getPyObjectType(sounds[time], 0);
-		SoundPtr snd;
-		if(type == "tuple") {
-		    python::tuple soundObj = python::extract<python::tuple>(sounds[time]);
-		    snd.reset(new GameSound());
-		    for(int i = 0; i < python::len(soundObj); i++) {
-			std::string sound = getPyObjectType((soundObj[i]), 0);
-			SoundPtr tmp = DataCache::Instance()->getGameData(sound)->getSound();
-			snd = concatSound(snd, tmp);
-		    }
-		}
-		else
-		    snd = DataCache::Instance()->getGameData(type)->getSound();
-
-		m_sounds[time] = snd;
-	    }
-	}
-	m_textPosition = python::extract<SPoint>(curScene.attr("textPosition"));
-	m_textFrame->setPosition(m_textPosition.getScaled() + SPoint(0, m_backgroundFrame->getSize().y /2 - m_textFrame->getSize().y/2));
-
-	m_animPosition = python::extract<SPoint>(curScene.attr("animPosition"));
-
-	m_animLabel = new AnimationLabel();
-	if(!getPyObject(curScene.attr("filename"), &filename))
-	    m_animLabel->addFrame(std::make_shared<Image>(UPoint(1,1)), true);
-	else {
-	    eastwood::IStream &data = ResMan::Instance()->getFile(filename);
-	    if(filename.substr(filename.length()-3, 3) == "CPS") {
-		eastwood::CpsFile cpsfile(data);
-		m_animLabel->addFrame(std::make_shared<Image>(cpsfile.getSurface()), true);
-	    }
-	    else {
-		eastwood::WsaFile wsafile(data, DataCache::Instance()->getPalette(palettefile), eastwood::Surface());
-		std::vector<ImagePtr> wsaFrames;
-		for(uint32_t i = 0; i < wsafile.size(); i++)
-		    wsaFrames.emplace_back(std::make_shared<Image>(wsafile.getSurface(i)));
-
-		for(uint32_t i = 0; i < wsaFrames.size() + loopAnimFrames; i++)
-		    if(i < wsaFrames.size())
-		    {
-			m_animLabel->addFrame(wsaFrames[i], true);
-			if(m_loop && (int)i == m_loop->loopAt && m_loop->loops > -1)
-			{
-			    if(m_loop->wait > 0)
-				m_animLabel->addPause(m_loop->wait), m_loop->wait=0;
-			    i = m_loop->rewindTo, m_loop->loops--;
-			}
-		    }
-		m_lastFrame = wsaFrames.back();
-	    }
-	}
-	m_animLabel->addPause(m_hold);
-
-	m_animLabel->setFrameRate(fps);
-
-	SPoint pos = (m_backgroundFrame->getSize() /2) - m_animLabel->getSize()/2 + m_animPosition.getScaled();
-	// Don't allow picture picture to be placed outside of screen
-	if(pos.x < 0) pos.x = 0;
-	if(pos.y < 0) pos.y = 0;
-	m_animLabel->setPosition(pos);
-
-	m_sceneFrame->addChild(m_animLabel);
-
-    }
-    catch(python::error_already_set const &) {
-	LOG(LV_FATAL, "CutSceneState", "Error loading data: %s", m_scene.c_str());
-	PyErr_Print();
-	exit(EXIT_FAILURE);
-    }
-    m_sceneStart = SDL_GetTicks();
-    m_framePlayed.resize(m_animLabel->getNumFrames());
-    m_framePlayed.reset();
+UPoint scaledSize(UPoint size)
+{
+    const auto scaled = size.getScaled();
+    return {std::max<int>(scaled.x, 1), std::max<int>(scaled.y, 1)};
 }
 
-int CutSceneState::Execute(float ft)
+void appendFrames(std::vector<ImagePtr>& timeline, const std::vector<ImagePtr>& frames,
+                  const Rect& loop, int hold)
 {
-    MenuBaseState::Execute(ft);
+    for (int i = 0; i < static_cast<int>(frames.size()); ++i) {
+        timeline.push_back(frames[i]);
+        if (i != loop.x)
+            continue;
 
-    uint32_t curFrame;
-
-    if(m_curScene == -1)
-	return -1;
-
-    if(m_drawMenu)
-    {
-	loadScene(m_curScene);
-	m_drawMenu = false;
+        timeline.insert(timeline.end(), loop.h, frames[i]);
+        for (int repeat = 0; repeat < loop.w; ++repeat)
+            timeline.insert(timeline.end(), frames.begin() + loop.y, frames.begin() + i + 1);
     }
-    curFrame = m_animLabel->getCurFrame();
+    timeline.insert(timeline.end(), hold, frames.back());
+}
 
-    if(curFrame == 0 && m_fadeIn)
-	m_fadeIn = m_backgroundFrame->fadeInChildren();
+}
 
-    if(curFrame == m_animLabel->getNumFrames() - 1)
-    {
-	if(m_fadeOut)
-	    m_fadeOut = m_backgroundFrame->fadeOutChildren();
-	else
-	{
-	    LOG(LV_INFO, "CutSceneState", "Scene %d playtime: %f s", m_curScene, (SDL_GetTicks()- m_sceneStart)/1000.f);
-	    m_curScene++;
-	    if(m_loop != NULL)
-	    {
-		delete m_loop;
-		m_loop = NULL;
-	    }
-	    if(m_curScene == (int)m_scenes.size())
-		return -1;
-	    m_drawMenu = true;
-	}
+CutSceneState::CutSceneState(std::string scene)
+{
+    const auto definitions = python::import("cutscenes");
+    scenes_ = getPyObjectVector<python::object>(definitions.attr(scene.c_str()));
+    font_ = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
+
+    picture_ = new Frame();
+    subtitles_ = new Frame();
+    skip_ = new SkipButton(set->GetResolution());
+    skip_->onClick.connect([this] { skipped_ = true; });
+    m_backgroundFrame->addChild(skip_);
+    m_backgroundFrame->addChild(picture_);
+    m_backgroundFrame->addChild(subtitles_);
+    updateLayout();
+}
+
+void CutSceneState::JustMadeInactive()
+{
+    auto* sound = SoundPlayer::Instance();
+    sound->stopSound(0);
+    sound->stopMusic();
+    Application::Instance()->SetPalette();
+    MenuBaseState::JustMadeInactive();
+}
+
+void CutSceneState::loadScene()
+{
+    const auto& scene = scenes_[sceneIndex_];
+    const auto fps = python::extract<double>(scene.attr("fps"))();
+    const auto hold = python::extract<int>(scene.attr("hold"))();
+    if (!std::isfinite(fps) || fps <= 0 || hold < 0)
+        throw std::runtime_error("Invalid cutscene frame rate or hold time");
+    frameDuration_ = 1.0 / fps;
+    pictureOffset_ = python::extract<SPoint>(scene.attr("animPosition"));
+    textOffset_ = python::extract<SPoint>(scene.attr("textPosition"));
+    textColor_ = python::extract<unsigned int>(scene.attr("textColor"));
+    fadeIn_ = python::extract<bool>(scene.attr("fadeIn"));
+    fadeOut_ = python::extract<bool>(scene.attr("fadeOut"));
+
+    std::vector<ImagePtr> images;
+    std::string filename;
+    if (!getPyObject(scene.attr("filename"), &filename)) {
+        const auto palette = python::extract<std::string>(scene.attr("palette"))();
+        auto image = std::make_shared<Image>(UPoint(1, 1));
+        image->setPalette(DataCache::Instance()->getPalette(palette));
+        image->fillRect(0);
+        images.push_back(std::move(image));
+    } else if (filename.ends_with(".CPS")) {
+        auto& data = ResMan::Instance()->getFile(filename);
+        eastwood::CpsFile cps(data);
+        images.push_back(std::make_shared<Image>(cps.getSurface()));
+    } else {
+        const auto palette = python::extract<std::string>(scene.attr("palette"))();
+        const bool continuation = python::extract<bool>(scene.attr("continuation"));
+        // A second lookup in the same PAK would replace the open animation stream.
+        const auto colors = DataCache::Instance()->getPalette(palette);
+        auto& data = ResMan::Instance()->getFile(filename);
+        try {
+            eastwood::WsaFile wsa(data, colors, continuation ? lastFrame_ : eastwood::Surface());
+            for (uint32_t i = 0; i < wsa.size(); ++i) {
+                auto frame = wsa.getSurface(i);
+                images.push_back(std::make_shared<Image>(frame));
+                if (i + 1 == wsa.size())
+                    lastFrame_ = std::move(frame);
+            }
+        } catch (const eastwood::Exception& error) {
+            throw std::runtime_error(filename + ": " + error.getMessage().c_str());
+        }
+    }
+    if (images.empty())
+        throw std::runtime_error("Cutscene has no frames: " + filename);
+
+    Rect loop(-1, 0, 0, 0);
+    if (getPyObject(scene.attr("loop"), &loop)) {
+        if (loop.y < 0 || loop.y > loop.x)
+            throw std::runtime_error("Invalid cutscene loop: " + filename);
+        // Some animations have fewer frames in the Westwood demo.
+        const int last = static_cast<int>(images.size()) - 1;
+        loop.x = std::min<int>(loop.x, last);
+        loop.y = std::min<int>(loop.y, last);
+    }
+    frames_.clear();
+    appendFrames(frames_, images, loop, hold);
+    frameIndex_ = 0;
+    displayedFrame_.reset();
+    scaledFrame_.reset();
+    subtitle_.clear();
+    text_.clear();
+    sounds_.clear();
+
+    if (!nonePyObject(scene.attr("text"))) {
+        const auto captions = getPyObjectVector<python::object>(scene.attr("text"));
+        for (const auto& entry : captions) {
+            const auto frame = python::extract<std::size_t>(entry[0])();
+            const auto value = entry[1];
+            python::extract<int> index(value);
+            text_[frame] = index.check()
+                ? DataCache::Instance()->getIntroString(index())
+                : python::extract<std::string>(value)();
+        }
+    }
+    if (set->GetSound() && !nonePyObject(scene.attr("sound"))) {
+        const auto cues = python::extract<python::dict>(scene.attr("sound"))();
+        const auto keys = cues.keys();
+        for (int i = 0; i < python::len(keys); ++i) {
+            const auto key = keys[i];
+            const auto frame = python::extract<std::size_t>(key)();
+            const python::object value = cues[key];
+            SoundPtr sound = std::make_shared<GameSound>();
+            if (PyTuple_Check(value.ptr())) {
+                for (int j = 0; j < python::len(value); ++j)
+                    sound = concatSound(sound, DataCache::Instance()
+                        ->getGameData(getPyObjectType(value[j], 0))->getSound());
+            } else {
+                sound = DataCache::Instance()->getGameData(getPyObjectType(value, 0))->getSound();
+            }
+            sounds_[frame] = std::move(sound);
+        }
     }
 
-    if((m_textStrings.find(curFrame + 2) != m_textStrings.end()) ||
-	    (!m_fadeOut && curFrame == m_animLabel->getNumFrames() - 2))
-	m_textFrame->fadeOut(10);
-
-
-    if(!m_framePlayed[curFrame]) {
-	if(m_textStrings.find(curFrame) != m_textStrings.end()) {
-	    auto tmp = std::make_shared<Image>(UPoint(420, 45));
-	    tmp->setColorKey();
-	    std::string text = m_textStrings[curFrame];
-	    uint8_t numLines = 0;
-	    int linebreak = text.find("\n",0)+ 1;
-	    std::string thisLine;
-	    // This is a bit hairy and needs to be cleaned up a bit..
-	    uint16_t textw, texth;
-
-	    while(text.substr(0, linebreak-1).length() > 0){
-		thisLine = text.substr(0, linebreak-1);
-		if(linebreak != -1)
-		    thisLine += " ";
-
-		m_font->extents(thisLine, textw, texth);
-
-		//tmp->renderText(thisLine, m_font, tmp->getSize().x/2 - textw/2, 10+(numLines++*20) - texth/2, m_textColor);
-
-		if(linebreak == -1 || text == text.substr(linebreak, text.length()-linebreak))
-		    break;
-		text = text.substr(linebreak, text.length()-linebreak);
-		linebreak = text.find("\n",0);
-	    }
-	    //FIXME: Really lame, need to figure out how to change font size in a sane way..
-	    tmp = tmp->getResized(UPoint(320, 50).getScaled());
-	    m_textFrame->changeBackground(tmp);
-
-	    m_textFadeIn = true;
-	}
-	if(m_sounds.find(curFrame) != m_sounds.end())
-	    SoundPlayer::Instance()->playSound(m_sounds[curFrame]);
+    std::size_t frameCount = frames_.size();
+    if (!text_.empty())
+        frameCount = std::max(frameCount, text_.rbegin()->first + static_cast<std::size_t>(std::ceil(fps * 2)));
+    for (const auto& [frame, sound] : sounds_) {
+        if (sound && sound->size() && sound->frequency() && sound->channels()) {
+            const double seconds = sound->size() /
+                (2.0 * sound->channels() * sound->frequency());
+            frameCount = std::max(frameCount, frame + static_cast<std::size_t>(std::ceil(fps * seconds)));
+        }
     }
-    if(m_textFadeIn)
-	m_textFadeIn = m_textFrame->fadeIn(10);
+    frames_.resize(frameCount, frames_.back());
 
+    int song;
+    if (getPyObject(scene.attr("song"), &song))
+        SoundPlayer::Instance()->playMusic(MUSIC_INTRO, song);
+    enterFrame();
+    subtitles_->setVisible(!subtitle_.empty());
+}
 
-    m_framePlayed[curFrame] = true;
+void CutSceneState::enterFrame()
+{
+    if (const auto entry = text_.find(frameIndex_); entry != text_.end()) {
+        subtitle_ = entry->second;
+        updateLayout();
+    }
+    if (const auto entry = sounds_.find(frameIndex_); entry != sounds_.end())
+        SoundPlayer::Instance()->playSound(entry->second, 0);
+}
+
+void CutSceneState::updateLayout()
+{
+    resolution_ = set->GetResolution();
+    m_container->setSize(resolution_);
+    if (m_backgroundFrame->getSize() != resolution_) {
+        const auto background = std::make_shared<Image>(resolution_);
+        background->fillRect(0);
+        m_backgroundFrame->changeBackground(background);
+        skip_->setSize(resolution_);
+        displayedFrame_.reset();
+    }
+
+    subtitles_->setVisible(!subtitle_.empty());
+    if (subtitle_.empty())
+        return;
+    auto text = std::make_shared<Image>(UPoint(320, 50));
+    text->setPalette(DataCache::Instance()->getPalette("INTRO:INTRO.PAL"));
+    text->fillRect(0);
+    text->setColorKey();
+    std::istringstream lines(subtitle_);
+    std::string line;
+    int y = 0;
+    while (std::getline(lines, line)) {
+        uint16_t width, height;
+        font_->extents(line, width, height);
+        text->renderText(line, font_, (320 - width) / 2, y, textColor_);
+        y += height;
+    }
+    auto scaled = text->getResized(scaledSize(text->getSize()));
+    subtitles_->changeBackground(scaled);
+    const auto offset = textOffset_.getScaled();
+    subtitles_->setPosition(SPoint(offset.x, (resolution_.y - scaled->getSize().y) / 2 + offset.y));
+}
+
+void CutSceneState::updatePicture()
+{
+    const auto& frame = frames_[frameIndex_];
+    if (frame != displayedFrame_) {
+        displayedFrame_ = frame;
+        scaledFrame_ = frame->getResized(scaledSize(frame->getSize()));
+        const auto offset = pictureOffset_.getScaled();
+        const auto size = scaledFrame_->getSize();
+        picture_->setPosition(SPoint(std::max(0, (resolution_.x - size.x) / 2 + offset.x),
+                                     std::max(0, (resolution_.y - size.y) / 2 + offset.y)));
+    }
+    const double position = frameIndex_ * frameDuration_ + elapsed_;
+    const double remaining = frames_.size() * frameDuration_ - position;
+    constexpr double fadeDuration = 0.4;
+    const double fade = std::min(fadeIn_ ? position / fadeDuration : 1.0,
+                                 fadeOut_ ? remaining / fadeDuration : 1.0);
+    auto palette = scaledFrame_->getPalette();
+    auto image = scaledFrame_;
+    if (fade < 1.0) {
+        for (uint16_t i = 0; i < palette.size(); ++i) {
+            auto& color = palette[i];
+            color.r = static_cast<uint8_t>(color.r * fade);
+            color.g = static_cast<uint8_t>(color.g * fade);
+            color.b = static_cast<uint8_t>(color.b * fade);
+        }
+        image = scaledFrame_->getCopy();
+        image->setPalette(palette);
+    }
+    Application::Instance()->Screen().setPalette(palette);
+    picture_->changeBackground(image);
+}
+
+int CutSceneState::Execute(float dt)
+{
+    if (skipped_ || scenes_.empty())
+        return -1;
+
+    if (frames_.empty())
+        loadScene();
+    else
+        elapsed_ += dt;
+
+    while (elapsed_ >= frameDuration_) {
+        elapsed_ -= frameDuration_;
+        if (++frameIndex_ == frames_.size()) {
+            if (++sceneIndex_ == scenes_.size())
+                return -1;
+            loadScene();
+        } else {
+            enterFrame();
+        }
+    }
+    if (resolution_ != set->GetResolution())
+        updateLayout();
+    updatePicture();
     return 0;
 }

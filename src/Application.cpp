@@ -41,8 +41,8 @@ Application::~Application()
     if (m_settingsLoaded)
         Settings::Instance()->save();
 
-    SoundPlayer::Destroy();
     delete m_rootState;
+    SoundPlayer::Destroy();
     delete m_rootWidget;
     m_cursor.reset();
     m_screen.reset();

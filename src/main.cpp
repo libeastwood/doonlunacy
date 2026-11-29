@@ -33,11 +33,9 @@ int main(int argc, char* argv[])
         if (hasDemo && (forceDemo || !ResMan::Instance()->exists("SCENARIO:SCENA001.INI")))
             root->PushState(new SkirmishGameState());
         else
-        {
             root->PushState(new MainMenuState());
-            if (Settings::Instance()->GetPlayIntro())
-                root->PushState(new CutSceneState("intro"));
-        }
+        if (!forceDemo && Settings::Instance()->GetPlayIntro())
+            root->PushState(new CutSceneState("intro"));
         app->Run();
     }
     catch (const boost::python::error_already_set&)
