@@ -31,6 +31,7 @@ class Widget : public Rect
 			@return true if the event was handled
 		*/
         virtual bool handleMotion(SPoint p);
+        virtual void cancelInput() {}
 		/*!
 			called when a mouse button is pressed 
 			@param button button number. You can use SDL button constants.

@@ -14,6 +14,7 @@ class SkirmishGameState : public GameMenuState {
         static bool hasDemoScenario();
 
 	int Execute(float dt) override;
+        void JustMadeInactive() override;
 	virtual const char* GetName() { return "SkirmishGameState"; }
 
     protected:

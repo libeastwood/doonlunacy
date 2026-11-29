@@ -171,10 +171,13 @@ int SkirmishGameState::Execute(float dt)
     if (m_outcome != SkirmishOutcome::Ongoing)
     {
         GameMan::Instance()->Update(dt, false);
-        return MenuBaseState::Execute(dt);
+        const int result = MenuBaseState::Execute(dt);
+        m_mapWidget->updateCamera(dt);
+        return result;
     }
 
     const int result = GameMenuState::Execute(dt);
+    m_mapWidget->updateCamera(dt);
     if (m_trackOutcome)
     {
         m_outcome = GameMan::Instance()->getSkirmishOutcome();
@@ -182,6 +185,13 @@ int SkirmishGameState::Execute(float dt)
             showOutcome();
     }
     return result;
+}
+
+void SkirmishGameState::JustMadeInactive()
+{
+    if (!m_drawMenu)
+        m_mapWidget->cancelInput();
+    MenuBaseState::JustMadeInactive();
 }
 
 void SkirmishGameState::showOutcome()

@@ -281,6 +281,10 @@ void Application::HandleEvents()
                 settings->SetResolution(UPoint(width, height));
             break;
         }
+        case SDL::EVENT_WINDOW_FOCUS_LOST:
+        case SDL::EVENT_WINDOW_MOUSE_LEAVE:
+            m_rootWidget->cancelInput();
+            break;
         case SDL::EVENT_MOUSE_MOTION: {
             const auto point = windowPoint(event->motion.x, event->motion.y);
             m_cursorX = point.x;
