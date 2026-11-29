@@ -18,7 +18,6 @@
 #include <eastwood/PalFile.h>
 #include <eastwood/StringFile.h>
 #include <eastwood/VocFile.h>
-#include <eastwood/SDL/Surface.h>
 
 #include <string>
 

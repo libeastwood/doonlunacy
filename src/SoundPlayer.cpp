@@ -35,7 +35,7 @@ SoundPlayer::~SoundPlayer()
 void SoundPlayer::changeEmuOpl(EMUOPL oplType)
 {
     stopMusic();
-    m_player = std::make_unique<eastwood::SDL::Mixer::Player>();
+    m_player = std::make_unique<doonlunacy::sdl::mixer::Player>();
 }
 
 void SoundPlayer::VoiceChunkFinishedCallback(int channel)
