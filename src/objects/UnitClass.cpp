@@ -390,6 +390,13 @@ bool UnitClass::orderAttack(const ObjectPtr& target)
     return true;
 }
 
+void UnitClass::stop()
+{
+    // A unit in transit already reserves the next tile. Finish that step.
+    const auto tile = getStatus(STATUS_MOVING) ? m_nextSpot : getPosition();
+    setDestination(tile * BLOCKSIZE + BLOCKSIZE / 2);
+}
+
 bool UnitClass::targeting()
 {
     if (m_trackingTarget)
@@ -397,8 +404,7 @@ bool UnitClass::targeting()
         const auto target = m_target.lock();
         if (!canAttack(target) || !GameMan::Instance()->getObject(target->getObjectID()))
         {
-            const SPoint stop = getStatus(STATUS_MOVING) ? m_nextSpot : getPosition();
-            setDestination(stop * BLOCKSIZE + BLOCKSIZE / 2);
+            stop();
         }
         else
         {
