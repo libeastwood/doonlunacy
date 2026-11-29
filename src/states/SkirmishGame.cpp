@@ -173,7 +173,7 @@ bool SkirmishGameState::hasDemoScenario()
 bool SkirmishGameState::loadScenario()
 {
     auto* game = GameMan::Instance();
-    if (!game->LoadScenario(m_scenario, m_house, true))
+    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign))
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.

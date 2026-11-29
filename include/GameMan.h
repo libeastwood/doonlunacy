@@ -32,7 +32,7 @@ class GameMan : public Singleton<GameMan>
     void Init();
     void Clear();
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
-                      bool computerOpponents = false);
+                      bool computerOpponents = false, bool campaign = false);
     SkirmishOutcome getSkirmishOutcome() const;
     
     void AddPlayer(HOUSETYPE House, bool ai, int team, int credits = DEFAULT_STARTINGCREDITS);
@@ -49,7 +49,7 @@ class GameMan : public Singleton<GameMan>
     MapClass * GetMap() const noexcept { return m_map; }
     const std::vector<PlayerClass>& GetPlayers() { return m_players; }
     inline bool playerExists(uint8_t i) { return i < m_players.size(); }
-    const PlayerClass& GetPlayer(int i) { return m_players[i]; }
+    PlayerClass& GetPlayer(int i) { return m_players[i]; }
     inline ObjectTypeMap::const_iterator getObjectsBegin() { return m_objects.begin(); }
     inline ObjectTypeMap::const_iterator getObjectsEnd() { return m_objects.end(); }
     ObjectPtr getObject(uint32_t objectID);
@@ -68,6 +68,7 @@ class GameMan : public Singleton<GameMan>
 
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
+    bool m_campaign = false;
     bool m_localStartedWithUnits = false;
     std::vector<PlayerClass> m_players;
     ObjectTypeMap m_objects;

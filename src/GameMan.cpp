@@ -14,6 +14,7 @@
 #include "PythonObjects.h"
 
 #include "objects/BuilderClass.h"
+#include "objects/Harvester.h"
 #include "objects/StructureClass.h"
 #include "objects/RefineryClass.h"
 #include "objects/AirUnit.h"
@@ -156,6 +157,8 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 
     if(objectClass == "AirUnit")
 	newObject.reset(new AirUnit(Owner, itemName));
+    else if (m_campaign && objectClass == "GroundUnit" && itemName == "Harvester")
+        newObject.reset(new Harvester(Owner));
     else if(objectClass == "GroundUnit")
 	newObject.reset(new GroundUnit(Owner, itemName));
     else if(objectClass == "InfantryUnit")
@@ -180,7 +183,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, bool campaign)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -202,6 +205,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     std::string blooms = scenario.getStringValue("MAP", "Bloom");
 
     Clear();
+    m_campaign = campaign;
     m_tacticalPos = SPoint(tacticalPos % scenarioWidth, tacticalPos / scenarioWidth);
     m_map = MapGenerator::Instance()->createOldMap(fields, seed, blooms);
     m_localHouse = localHouse;

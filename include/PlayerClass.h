@@ -35,6 +35,7 @@ class PlayerClass
 	inline int getHouse() const noexcept { return m_house; }
 	inline int getTeam() const noexcept { return m_team; }
         int getCredits() const noexcept { return m_credits; }
+        void addCredits(int amount) noexcept;
         bool spendCredits(int cost) noexcept;
 
 	int getMapPlayerNum() const noexcept { return m_mapPlayerNum; }

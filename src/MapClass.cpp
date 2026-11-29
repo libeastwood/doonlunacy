@@ -35,6 +35,12 @@ MapClass::MapClass(UPoint size)
     }
 }
 
+MapClass::~MapClass()
+{
+    for (auto* cell : m_cells)
+        delete cell;
+}
+
 /*inline*/
 bool MapClass::cellExists(SPoint pos) 
 {
