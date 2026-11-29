@@ -1,7 +1,6 @@
 #include <string.h>
 #include <cstdlib>
 #include <cmath>
-#include <bitset>
 #include <vector>
 #include <algorithm>
 #include "PlatformSDL.h"
@@ -14,9 +13,11 @@
 static uint32_t Seed;
 
 
-// some values
-static const std::string bitStr("010011110011110000100");
-static const std::bitset<21> BoolArray(bitStr);
+static bool canGrowSpice(uint32_t terrain)
+{
+    // The intermediate terrain map uses 4 for rock and 6 for mountains.
+    return terrain != 4 && terrain != 6;
+}
 
 // some offsets
 static const int8_t OffsetArray1[]={
@@ -129,7 +130,7 @@ static void SmoothNeighbourhood(int16_t index, std::vector<uint32_t> &pMapArray)
 		if(Pos >= 64*64)
 		    continue;
 
-		if(BoolArray[pMapArray[Pos]] == 1) {
+		if(!canGrowSpice(pMapArray[Pos])) {
 		    pMapArray[index] = 8;
 		    continue;
 		} else {
@@ -141,7 +142,7 @@ static void SmoothNeighbourhood(int16_t index, std::vector<uint32_t> &pMapArray)
 	    }
 	}
     } else {
-	if(BoolArray[TileType] == 0) {
+	if(canGrowSpice(TileType)) {
 	    pMapArray[index] = 8;
 	}
     }
@@ -327,7 +328,7 @@ void createMapWithSeed(uint32_t Para_Seed,uint16_t *pResultMap)
 	point.x = SeedRand() & 0x3F;
 	index = MapArray2DToMapArray1D(point.x,point.y);
 
-	if(BoolArray[MapArray[index]] == 1) {
+	if(!canGrowSpice(MapArray[index])) {
 	    i++;
 	    continue;
 	}

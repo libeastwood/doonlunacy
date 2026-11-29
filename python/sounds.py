@@ -4,31 +4,37 @@ class YesSir(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:REPORT1.VOC"
+        self.fallbackFilename = "VOC:ZREPORT1.VOC"
 
 class Reporting(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:REPORT2.VOC"
+        self.fallbackFilename = "VOC:ZREPORT2.VOC"
 
 class Acknowledged(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:REPORT3.VOC"
+        self.fallbackFilename = "VOC:ZREPORT3.VOC"
 
 class Affirmative(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:AFFIRM.VOC"
+        self.fallbackFilename = "VOC:ZAFFIRM.VOC"
 
 class MovingOut(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:MOVEOUT.VOC"
+        self.fallbackFilename = "VOC:ZMOVEOUT.VOC"
 
 class InfantryOut(SoundClass):
     def __init__(self):
         SoundClass.__init__(self)
         self.filename = "VOC:OVEROUT.VOC"
+        self.fallbackFilename = "VOC:ZOVEROUT.VOC"
 
 class SomethingUnderTheSand(SoundClass):
     def __init__(self):
