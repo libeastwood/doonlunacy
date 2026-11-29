@@ -4,59 +4,56 @@
 #include <map>
 #include <string>
 #include <vector>
+
 #include <boost/python.hpp>
-#include <boost/dynamic_bitset.hpp>
 #include <eastwood/FntFile.h>
+#include <eastwood/Surface.h>
+
 #include "Definitions.h"
 #include "Point.h"
 #include "states/MenuBase.h"
 
-
-typedef struct {
-    int loopAt,
-	rewindTo,
-	loops,
-	wait;
-} loop;
-
-class AnimationLabel;
 class Frame;
-class CutSceneState : public MenuBaseState 
+class TransparentButton;
+
+class CutSceneState : public MenuBaseState
 {
+public:
+    explicit CutSceneState(std::string scene);
 
-    public:
-	CutSceneState(std::string path);
-	~CutSceneState();
+    const char* GetName() override { return "CutSceneState"; }
+    int Execute(float dt) override;
+    void JustMadeInactive() override;
 
-	virtual const char* GetName() { return "CutSceneState"; }
-	int Execute(float ft);
+private:
+    void loadScene();
+    void enterFrame();
+    void updateLayout();
+    void updatePicture();
 
-    private:
-	void loadScene(int scene);
-	void skipCutScene();
-	AnimationLabel *m_animLabel;
-	Frame *m_sceneFrame,
-	      *m_animFrame,
-	      *m_textFrame;
-	eastwood::FntFile *m_font;
-	ImagePtr m_lastFrame;
-	SPoint m_textPosition,
-	       m_animPosition;
-	bool m_fadeIn,
-	     m_fadeOut,
-	     m_textFadeIn;
-	loop *m_loop;
-	int m_numAnimFrames,
-		 m_totalAnimFrames,
-		 m_curScene,
-		 m_sceneStart,
-		 m_hold,
-		 m_textColor;
-	std::map<int, std::string> m_textStrings;
-	std::map<int, SoundPtr> m_sounds;
-	std::string m_scene;
-	std::vector<python::object> m_scenes;
-	boost::dynamic_bitset<> m_framePlayed;
+    Frame* picture_ = nullptr;
+    Frame* subtitles_ = nullptr;
+    TransparentButton* skip_ = nullptr;
+    eastwood::FntFile* font_ = nullptr;
+    eastwood::Surface lastFrame_;
+    std::vector<boost::python::object> scenes_;
+    std::vector<ImagePtr> frames_;
+    std::map<std::size_t, std::string> text_;
+    std::map<std::size_t, SoundPtr> sounds_;
+    std::size_t sceneIndex_ = 0;
+    std::size_t frameIndex_ = 0;
+    double elapsed_ = 0;
+    double frameDuration_ = 0;
+    UPoint resolution_{0, 0};
+    SPoint pictureOffset_;
+    SPoint textOffset_;
+    unsigned int textColor_ = 0;
+    bool fadeIn_ = false;
+    bool fadeOut_ = false;
+    bool skipped_ = false;
+    std::string subtitle_;
+    ImagePtr displayedFrame_;
+    ImagePtr scaledFrame_;
 };
 
-#endif // DUNE_STATES_CUTSCENESTATE_H
+#endif

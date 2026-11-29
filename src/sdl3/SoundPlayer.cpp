@@ -162,6 +162,15 @@ void SoundPlayer::playSound(SoundPtr sound, int channel)
     playChunk(std::move(sound), channel);
 }
 
+void SoundPlayer::stopSound(int channel)
+{
+    if (channel >= 0 && static_cast<std::size_t>(channel) < audio_->channels.size()) {
+        auto& track = audio_->channels[channel];
+        track.Stop(0);
+        track.SetAudio(nullptr);
+    }
+}
+
 void SoundPlayer::releaseFinishedSounds()
 {
     for (auto& track : audio_->channels)
