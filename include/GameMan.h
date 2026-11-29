@@ -29,7 +29,7 @@ class GameMan : public Singleton<GameMan>
     
     void Init();
     void Clear();
-    bool LoadScenario(std::string scenarioName);
+    bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES);
     
     void AddPlayer(HOUSETYPE House, bool ai, int team);
     ObjectPtr createObject(std::string itemName, const PlayerClass& Owner);
@@ -52,7 +52,7 @@ class GameMan : public Singleton<GameMan>
     uint32_t addObject(ObjectPtr object);
     void removeObject(uint32_t objectID);
     SPoint getTacticalPos() { return m_tacticalPos; }
-    const PlayerClass& LocalPlayer() { return m_players.front(); }
+    const PlayerClass& LocalPlayer() { return m_players[m_localHouse]; }
     void Update(float dt);
     //FIXME: This shouldn't be here
     bool placingMode;
@@ -61,7 +61,8 @@ class GameMan : public Singleton<GameMan>
     //void Unselect(List* objectList);
   protected:
 
-    MapClass *m_map;
+    MapClass *m_map = nullptr;
+    HOUSETYPE m_localHouse = HOUSE_ATREIDES;
     std::vector<PlayerClass> m_players;
     ObjectTypeMap m_objects;
     uint32_t m_objectIDCounter;

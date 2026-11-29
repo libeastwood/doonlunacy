@@ -102,8 +102,8 @@ void ObjectClass::assignToMap(SPoint pos)
 
     UPoint tileSize(ceil((float)w/BLOCKSIZE), ceil((float)h/BLOCKSIZE));
     // If structure is more than 1x1, be sure to assign it to all cells required
-    for (int i = pos.x; i < x + tileSize.x; i++)
-	for (int j = pos.y; j < y + tileSize.y; j++) {
+    for (int i = pos.x; i < pos.x + tileSize.x; i++)
+	for (int j = pos.y; j < pos.y + tileSize.y; j++) {
 	    SPoint temp(i,j);
 	    if (map->cellExists(temp)) {
 		map->getCell(temp)->assignObject(m_objectID);
@@ -153,7 +153,8 @@ void ObjectClass::draw(Image& dest, SPoint off, SPoint view)
     else if (m_numDeathFrames > 1)
 	doDeath(dest);
 
-    animate();
+    if (!getStatus(STATUS_DESTROYED))
+        animate();
 }
 
 void ObjectClass::drawSelectionBox(Image& dest)
@@ -232,6 +233,7 @@ bool ObjectClass::destroy()
 
 	setStatus(STATUS_DESTROYED);
 	m_frameTimer = m_frameTime;
+        m_ticks = SDL_GetTicks();
 	return true;
     }
     return false;
@@ -252,18 +254,8 @@ void ObjectClass::animate()
 
 void ObjectClass::doDeath(Image& dest)
 {
-    if(m_frameTimer <= 0) {
-	if(m_decayTime > 0) {
-	    uint32_t tick = SDL_GetTicks();
-	    if(tick > (m_ticks + 1000)) {
-		swap(m_ticks, tick);		
-		m_decayTime--;
-		m_graphic->fadeOut();
-	    }
-	}
-	else
-	    return;
-    }
+    if (m_frameTimer <= 0 && m_decayTime <= 0)
+        return;
     Rect source(w * m_curAnimFrame, 0, w, h);
     UPoint destPoint((m_drawnPos - ((m_explosionSize/2) * BLOCKSIZE)));
 
@@ -426,7 +418,7 @@ bool ObjectClass::setDestination(ConstSPoint realDestination, uint32_t status)
     	m_target.reset();
         m_destination = destination;
 	m_realDestination = realDestination;
-    	clearStatus(STATUS_MOVING | STATUS_MOVING | STATUS_DEFAULT | STATUS_ATTACKING);
+        clearStatus(STATUS_MOVING | STATUS_DEFAULT | STATUS_ATTACKING);
 	setStatus(status);
 	return true;
     }
@@ -508,6 +500,17 @@ void ObjectClass::update(float dt)
 {
     m_adjust = dt * (Settings::Instance()->GetGameSpeed() * 10);
     if(getStatus(STATUS_DESTROYED)) {
-	unassignFromMap(getPosition());
+        unassignFromMap(getPosition());
+        ObjectClass::animate();
+        if (m_frameTimer == 0 && m_decayTime > 0)
+        {
+            const uint32_t tick = SDL_GetTicks();
+            if (tick - m_ticks >= 1000)
+            {
+                m_ticks = tick;
+                --m_decayTime;
+                m_graphic->fadeOut();
+            }
+        }
     }
 }

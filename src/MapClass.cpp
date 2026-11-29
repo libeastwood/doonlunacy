@@ -486,11 +486,9 @@ int MapClass::getPosAngle(UPoint source, UPoint pos)
 
 void MapClass::removeObjectFromMap(uint32_t ObjectID)
 {
-    // TODO: This has still room for optimization..
-    for(int y = 0; y < h ; y++) 
-	for(int x = 0 ; x < w ; x++) 
-	    if(getCell(SPoint(x, y))->unassignObject(ObjectID))
-		return;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            getCell(SPoint(x, y))->unassignObject(ObjectID);
 }
 
 void MapClass::selectObjects(int playerNum, int x1, int y1, int x2, int y2, int realX, int realY, bool objectARGMode)

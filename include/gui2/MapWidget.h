@@ -43,12 +43,13 @@ class MapWidget : public Widget {
     //@}
 
   private:
+    void clearSelection();
+    void pruneSelection();
   
     bool m_mouseButtonDown;
-    SDLKey m_keyPressed;
     SDLMod m_modPressed;
-    UPoint m_selectStart;
-    UPoint m_selectEnd;
+    SPoint m_selectStart;
+    SPoint m_selectEnd;
     Rect m_selectRect;
     /*!  
      *  Scroll speed multiplied by BLOCKSIZE. E.g. m_speed equal to (1,1)
