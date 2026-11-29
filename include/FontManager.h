@@ -2,6 +2,7 @@
 #define DUNE_FONTMANAGER_H
 
 #include <map>
+#include <memory>
 
 #include "Definitions.h"
 
@@ -21,9 +22,7 @@ class FontManager : public Singleton<FontManager>
 	eastwood::FntFile* getFont(std::string fn);
 
     private:
-	std::map<std::string, eastwood::FntFile*> m_fonts;
-
-	eastwood::FntFile* loadFont(std::string fn);
+	std::map<std::string, std::unique_ptr<eastwood::FntFile>> m_fonts;
 };
 
 #endif // DUNE_FONTMANAGER_H

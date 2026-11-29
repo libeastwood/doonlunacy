@@ -40,7 +40,7 @@ void DataCache::Init(){
     // CreditsStrings = new StringFile("ENGLISH:CREDITS.ENG");
 
     data = ResMan::Instance()->getFile("ENGLISH:INTRO.ENG");
-    IntroStrings = new eastwood::StringFile(data);
+    IntroStrings = std::make_unique<eastwood::StringFile>(data);
 
     ResMan::Instance()->addRes("DUNE");
 
@@ -61,11 +61,11 @@ void DataCache::Init(){
     ResMan::Instance()->addRes("XTRE");
 
     data = ResMan::Instance()->getFile("ENGLISH:TEXTA.ENG");	
-    BriefingStrings[0] = new eastwood::StringFile(data);
+    BriefingStrings[0] = std::make_unique<eastwood::StringFile>(data);
     data = ResMan::Instance()->getFile("ENGLISH:TEXTO.ENG");
-    BriefingStrings[1] = new eastwood::StringFile(data);
+    BriefingStrings[1] = std::make_unique<eastwood::StringFile>(data);
     data = ResMan::Instance()->getFile("ENGLISH:TEXTH.ENG");
-    BriefingStrings[2] = new eastwood::StringFile(data);
+    BriefingStrings[2] = std::make_unique<eastwood::StringFile>(data);
 }
 
 python::object DataCache::loadPyObject(std::string moduleName, std::string objectName) {
@@ -88,7 +88,7 @@ eastwood::Palette DataCache::getPalette(std::string paletteFile)
 }
 
 
-song *DataCache::getMusic(MUSICTYPE musicType, uint16_t ID)
+song DataCache::getMusic(MUSICTYPE musicType, uint16_t ID)
 {
     std::string mtype;
     if(musicType == MUSIC_ATTACK)
@@ -102,15 +102,10 @@ song *DataCache::getMusic(MUSICTYPE musicType, uint16_t ID)
     else if(musicType == MUSIC_INTRO)
 	mtype = "intro";
     python::dict music = python::extract<python::dict>(python::import("music").attr("music"));
-    song * newSong = new song;
-
-    std::string filename = python::extract<std::string>(music[mtype][ID][0]);
-    int track = python::extract<int>(music[mtype][ID][1]);
-
-    newSong->filename = filename;
-    newSong->track = track;
-
-    return newSong;
+    return {
+        python::extract<std::string>(music[mtype][ID][0]),
+        python::extract<uint16_t>(music[mtype][ID][1])
+    };
 }
 
 std::string	DataCache::getBriefingText(uint16_t mission, eastwood::MissionType textType, HOUSETYPE house) {
@@ -122,26 +117,20 @@ std::string	DataCache::getIntroString(uint16_t i){
 }
 
 std::string	DataCache::getCreditsString(uint16_t i){
-    return CreditsStrings->getString(i);
+    return CreditsStrings ? CreditsStrings->getString(i) : std::string();
 }
 
-GameData * DataCache::getGameData(std::string name)
+GameData* DataCache::getGameData(std::string name)
 {
-    std::map<std::string, GameData*>::iterator gcObj = m_gameData.find(name);
-    GameData *ret;
-
-    if(gcObj == m_gameData.end()) {
-        m_gameData[name] = ret = new GameData(name);
-    }
-    else
-	ret = gcObj->second;
-
-    return ret;
+    auto& data = m_gameData[name];
+    if (!data)
+        data = std::make_unique<GameData>(name);
+    return data.get();
 }
 
 void DataCache::freeGameData()
 {
-    for(std::map<std::string, GameData*>::const_iterator iter = m_gameData.begin(); iter != m_gameData.end(); iter++)
+    for(auto iter = m_gameData.begin(); iter != m_gameData.end(); iter++)
         iter->second->freeIfUnique();
 }
 

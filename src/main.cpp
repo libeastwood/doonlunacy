@@ -17,6 +17,7 @@ namespace boost {
 
 int main()
 {
+    int result = EXIT_SUCCESS;
     try
     {
         Application::Instance()->Init();
@@ -24,18 +25,18 @@ int main()
         if (Settings::Instance()->GetPlayIntro())
             Application::Instance()->RootState()->PushState(new CutSceneState("intro"));
         Application::Instance()->Run();
-        Application::Destroy();
-        Settings::Destroy();
     }
     catch (const boost::python::error_already_set&)
     {
         PyErr_Print();
-        return EXIT_FAILURE;
+        result = EXIT_FAILURE;
     }
     catch (const std::exception& error)
     {
         std::cerr << "Doon Lunacy: " << error.what() << '\n';
-        return EXIT_FAILURE;
+        result = EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
+    Application::Destroy();
+    Settings::Destroy();
+    return result;
 }

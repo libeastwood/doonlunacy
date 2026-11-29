@@ -17,139 +17,103 @@
 #include "Sfx.h"
 
 SoundPlayer::SoundPlayer()
+    : m_channelSounds(Mix_AllocateChannels(-1))
 {
+    Settings* settings = Settings::Instance();
+    Mix_Volume(-1, settings->m_sfxVolume);
 
-    Settings * set = Settings::Instance();
-    Mix_Volume(-1, set->m_sfxVolume);
-
-    m_musicChannel = Mix_ReserveChannels(1);
-    Mix_Volume(m_musicChannel, set->m_musicVolume);
-
-    m_player = NULL;
-    m_currentSong = new song;
+    const int reserved = Mix_ReserveChannels(1);
+    Mix_Volume(reserved, settings->m_musicVolume);
 }
 
 SoundPlayer::~SoundPlayer()
 {
     stopMusic();
-    free(m_currentSong);
-
-    if (m_player) delete m_player;
+    Mix_HaltChannel(-1);
 }
 
-// Functionality disabled for now, might add other opl emulators to library later..
 void SoundPlayer::changeEmuOpl(EMUOPL oplType)
 {
-/*    int freq, channels;
-    uint16_t format;
-*/
-    if (Mix_GetMusicHookData())
-        stopMusic();
-
-/*    Mix_QuerySpec(&freq, &format, &channels);
-
-    if (m_opl)
-        delete m_opl;
-*/
-    if (m_player)
-        delete m_player;
-
-/*    switch (oplType)
-    {
-
-        case C_EMUOPL:
-            m_opl = new CEmuopl(freq, true, true);
-            break;
-
-        case CT_EMUOPL:
-            m_opl = new CTemuopl(freq, true, true);
-            break;
-
-        case CK_EMUOPL:
-            m_opl = new CKemuopl(freq, true, true);
-            break;
-
-        case CREAL_EMUOPL:
-            m_opl = new CRealopl();
-            break;
-
-        case CANAL_EMUOPL:
-            m_opl = new CAnalopl();
-            break;
-
-    }
-
-    m_player = new AdlibPlayer(m_opl);
-    */
-    m_player = new eastwood::SDL::Mixer::Player();
+    stopMusic();
+    m_player = std::make_unique<eastwood::SDL::Mixer::Player>();
 }
 
 void SoundPlayer::VoiceChunkFinishedCallback(int channel)
 {
-// if(channel == m_voiceChannel) {
-//  PlayingVoiceATM = false;
-// }
+}
+
+int SoundPlayer::playChunk(SoundPtr sound, int channel)
+{
+    if (!Settings::Instance()->GetSound() || !sound)
+        return -1;
+
+    const int active = Mix_PlayChannel(channel, *sound, 0);
+    if (active >= 0)
+        m_channelSounds[active] = std::move(sound);
+
+    return active;
+}
+
+void SoundPlayer::releaseFinishedSounds()
+{
+    for (std::size_t channel = 0; channel < m_channelSounds.size(); ++channel)
+        if (m_channelSounds[channel] && !Mix_Playing(static_cast<int>(channel)))
+            m_channelSounds[channel].reset();
 }
 
 void SoundPlayer::playSound(std::string soundID, int volume)
 {
-    if (Settings::Instance()->m_soundOn)
-    {
-        SoundPtr tmp = DataCache::Instance()->getGameData(soundID)->getSound();
+    Settings* settings = Settings::Instance();
+    if (!settings->GetSound())
+        return;
 
-        int channel = Mix_PlayChannel(-1, *tmp.get(), 0);
-
-        if (channel != -1)
-            Mix_Volume(channel, (volume*Settings::Instance()->m_sfxVolume) / MIX_MAX_VOLUME);
-    }
+    const int channel = playChunk(DataCache::Instance()->getGameData(soundID)->getSound(), -1);
+    if (channel >= 0)
+        Mix_Volume(channel, (volume * settings->m_sfxVolume) / MIX_MAX_VOLUME);
 }
 
 void SoundPlayer::playMusic(MUSICTYPE musicType, uint16_t cacheTrackNum)
 {
-    song * songfile = DataCache::Instance()->getMusic(musicType, cacheTrackNum);
-    playMusic(songfile->filename, songfile->track);
+    if (Settings::Instance()->GetMusic())
+    {
+        const song next = DataCache::Instance()->getMusic(musicType, cacheTrackNum);
+        playMusic(next.filename, next.track);
+    }
 }
 
 void SoundPlayer::playMusic(std::string filename, uint16_t trackNum)
 {
-    if (Settings::Instance()->m_musicOn)
+    if (Settings::Instance()->GetMusic())
     {
-	m_currentSong->filename = filename;
-	m_currentSong->track = trackNum;
         changeEmuOpl(Settings::Instance()->GetEmuOpl());
         m_player->load(ResMan::Instance()->getFile(filename));
         m_player->rewind(trackNum);
+        m_currentSong.filename = std::move(filename);
+        m_currentSong.track = trackNum;
 
-        Mix_HookMusic(m_player->callback, m_player);
+        Mix_HookMusic(m_player->callback, m_player.get());
     }
 }
 
-song *SoundPlayer::getCurrentSong()
+song* SoundPlayer::getCurrentSong()
 {
-    if(!Mix_GetMusicHookData())
-	    return NULL;
-    return m_currentSong;
+    return Mix_GetMusicHookData() ? &m_currentSong : nullptr;
 }
 
 void SoundPlayer::stopMusic()
 {
-    Mix_HookMusic(NULL, NULL);
+    Mix_HookMusic(nullptr, nullptr);
 }
 
 void SoundPlayer::playSound(std::string soundID)
 {
-    if (Settings::Instance()->m_soundOn)
-    {
-        SoundPtr tmp = DataCache::Instance()->getGameData(soundID)->getSound();
-
-        Mix_PlayChannel(-1, *tmp.get(), 0);
-    }
+    if (Settings::Instance()->GetSound())
+        playChunk(DataCache::Instance()->getGameData(soundID)->getSound(), -1);
 }
 
 void SoundPlayer::playSound(SoundPtr sound, int channel)
 {
-    if (Settings::Instance()->m_soundOn)
-        Mix_PlayChannel(channel, *sound.get(), 0);
+    playChunk(std::move(sound), channel);
 }
 
 //FIXME:Remove this eventually and reuse all useful functions

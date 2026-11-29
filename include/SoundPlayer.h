@@ -1,6 +1,7 @@
 #ifndef SOUNDPLAYER_H_INCLUDED
 #define SOUNDPLAYER_H_INCLUDED
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -58,31 +59,17 @@ class SoundPlayer : public Singleton<SoundPlayer>
     
     
     void stopMusic();
+    void releaseFinishedSounds();
     
     void VoiceChunkFinishedCallback(int channel);
     
   private:
-	/*! used to play/pause playing of music
-	 *  so in order to listen to music both m_musicOn && m_musicPlay have to 
-	 *  be true
-	 */
-	bool m_musicPlay;
-	
-	/*!
-		the function plays a sound with a given volume
-		@param soundID id of a sound to be played
-		@param volume sound will be played with this volume
-	*/
-	void playSound(std::string soundID, int volume);
-	
-	
-	int m_musicChannel;
+    int playChunk(SoundPtr sound, int channel);
+    void playSound(std::string soundID, int volume);
 
-	//! type of currently played music
-	MUSICTYPE m_currentMusicType;
-	song *m_currentSong;
-
-	eastwood::SDL::Mixer::Player *m_player;
+    song m_currentSong;
+    std::unique_ptr<eastwood::SDL::Mixer::Player> m_player;
+    std::vector<SoundPtr> m_channelSounds;
 };
 
 #endif //SOUNDPLAYER_H_INCLUDED
