@@ -1,7 +1,7 @@
-PROJECT(DOONLUNACY)
+cmake_minimum_required(VERSION 3.16)
+PROJECT(DOONLUNACY LANGUAGES CXX)
 SET( PACKAGE "doonlunacy" )
 SET( CMAKE_MODULE_PATH ${DOONLUNACY_SOURCE_DIR}/cmake/modules )
-cmake_minimum_required(VERSION 2.6)
 
 
 SET(VERSION "0.96-tp1")
@@ -57,28 +57,20 @@ FIND_PACKAGE(LibEastwood REQUIRED)
 IF ( NOT LIBEASTWOOD_FOUND)
   MESSAGE( FATAL_ERROR " libeastwood-devel not found" )
 ELSE ( NOT LIBEASTWOOD_FOUND)
-  INCLUDE_DIRECTORIES(${LIBEASTWOOD_INCLUDE_DIR})
+  INCLUDE_DIRECTORIES(${LIBEASTWOOD_INCLUDE_DIRS})
+  LINK_DIRECTORIES(${LIBEASTWOOD_LIBRARY_DIRS})
 ENDIF( NOT LIBEASTWOOD_FOUND)
 
+FIND_PACKAGE(Python3 REQUIRED COMPONENTS Interpreter Development)
 SET(Boost_USE_MULTITHREADED ON)
-FIND_PACKAGE(Boost COMPONENTS signals python system filesystem REQUIRED)
-IF (Boost_FOUND)
-  MESSAGE( STATUS "boost found: includes in ${Boost_INCLUDE_DIRS}, library in ${Boost_LIBRARY_DIRS}")
-  INCLUDE_DIRECTORIES(${Boost_INCLUDE_DIRS})
-  LINK_DIRECTORIES(${Boost_LIBRARY_DIRS})
-ENDIF(Boost_FOUND)
-
-FIND_PACKAGE(PythonLibs REQUIRED)
-IF (PYTHONLIBS_FOUND)
-  MESSAGE( STATUS "python found: includes in ${PYTHON_LIBRARY}")
-  INCLUDE_DIRECTORIES(${PYTHON_INCLUDE_PATH})
-ENDIF(PYTHONLIBS_FOUND)
+FIND_PACKAGE(Boost REQUIRED COMPONENTS filesystem python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR})
 
 SET( DOONLUNACY_GAME_PYTHON
   python/AnimationClass.py
   python/CutsceneClass.py
   python/GameDataClass.py
   python/ObjectClass.py
+  python/PlayerSideClass.py
   python/SoundClass.py
   python/StructureClass.py
   python/UnitClass.py
@@ -89,6 +81,7 @@ SET( DOONLUNACY_GAME_PYTHON
   python/gamedata.py
   python/music.py
   python/objects.py
+  python/playersides.py
   python/settings.py
   python/sounds.py
   python/structures.py

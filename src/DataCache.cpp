@@ -69,14 +69,12 @@ void DataCache::Init(){
 }
 
 python::object DataCache::loadPyObject(std::string moduleName, std::string objectName) {
-    python::object main = python::import("__main__").attr("__dict__");
-    python::object module = python::import((python::str)moduleName).attr("__dict__");
-    python::dict objects = python::extract<python::dict>(module["objects"]);
+    python::object module = python::import(moduleName.c_str());
+    python::dict objects = python::extract<python::dict>(module.attr("objects"));
+    if (objects.has_key(objectName))
+        return objects[objectName]();
 
-    if(objects.has_key(objectName))
-	return python::eval(((std::string)python::extract<std::string>(objects[objectName].attr("__name__")) + "()").c_str(), main, module);
-
-    return python::eval(((std::string)objectName + "()").c_str(), main, module);
+    return module.attr(objectName.c_str())();
 }
 
 eastwood::Palette DataCache::getPalette(std::string paletteFile)

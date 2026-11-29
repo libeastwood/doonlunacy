@@ -17,14 +17,6 @@
 GameMenuState::GameMenuState(HOUSETYPE house)
 {
     m_house = house;
-
-    m_topFrame = new Frame();
-    m_messageLabel = new GraphicsLabel(ImagePtr());
-    m_sideBarFrame = new Frame();
-    m_radarFrame = new Frame();
-
-
-
 }
 
 
@@ -35,6 +27,11 @@ GameMenuState::~GameMenuState()
 
 void GameMenuState::draw()
 {
+    m_topFrame = new Frame();
+    m_messageLabel = new GraphicsLabel(ImagePtr());
+    m_sideBarFrame = new Frame();
+    m_radarFrame = new Frame();
+
     m_backgroundFrame->addChild(m_topFrame);
 
     m_topFrame->addChild(m_messageLabel);

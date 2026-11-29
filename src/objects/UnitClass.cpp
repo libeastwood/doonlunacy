@@ -138,47 +138,34 @@ void UnitClass::draw(Image& dest, SPoint off, SPoint view)
 /*virtual*/
 void UnitClass::move()
 {
-    MapClass* map = m_owner->getMap();
-    // if(!m_moving && getRandomInt(0,40) == 0)
-    //TODO:Not implemented yet.
-    if (getStatus(STATUS_MOVING)) {
-	m_oldPosition = getPosition();
+    if (getStatus(STATUS_MOVING))
+    {
+        const PointFloat destination = PointFloat(m_nextSpot) * BLOCKSIZE + BLOCKSIZE / 2;
+        PointFloat step = m_speed * m_adjust;
+        if (getStatus(STATUS_BADLYDAMAGED) && !hasAttribute(OBJECT_AIRUNIT))
+            step /= 2;
 
-	if (!getStatus(STATUS_BADLYDAMAGED) || hasAttribute(OBJECT_AIRUNIT))
-	    m_realPosition += m_speed * m_adjust;
-	else
-	    m_realPosition += (m_speed / 2) * m_adjust;
+        m_realPosition += step;
 
-	// if vehicle is half way out of old cell
+        const PointFloat origin = PointFloat(getPosition()) * BLOCKSIZE + BLOCKSIZE / 2;
+        if (origin.distance(m_realPosition) >= origin.distance(destination) / 2)
+            unassignFromMap(getPosition());
 
-	if ((abs(x*BLOCKSIZE - (int)m_realPosition.x + BLOCKSIZE / 2) > BLOCKSIZE / 2)
-		|| (abs(y*BLOCKSIZE - (int)m_realPosition.y + BLOCKSIZE / 2) > BLOCKSIZE / 2))
-	{
-	    unassignFromMap(m_oldPosition); //let something else go in
-
-	    // if vehicle is out of old cell
-
-	    if ((abs(x*BLOCKSIZE - (int)m_realPosition.x + BLOCKSIZE / 2) > BLOCKSIZE)
-		    || (abs(y*BLOCKSIZE - (int)m_realPosition.y + BLOCKSIZE / 2) > BLOCKSIZE))
-	    {
-		Rect::setPosition(m_nextSpot);
-
-                if (getPosition() == m_destination)
-                    setStatus(STATUS_FORCED);
-
-		clearStatus(STATUS_MOVING);
-
-                setStatus(STATUS_JUSTSTOPPEDMOVING);
-
-                map->viewMap(m_owner->getTeam(), getPosition(), getViewRange() );
-            }
+        if ((m_realPosition.x - destination.x) * step.x +
+            (m_realPosition.y - destination.y) * step.y >= 0 &&
+            (step.x != 0 || step.y != 0))
+        {
+            m_realPosition = destination;
+            Rect::setPosition(m_nextSpot);
+            if (getPosition() == m_destination)
+                setStatus(STATUS_FORCED);
+            clearStatus(STATUS_MOVING);
+            setStatus(STATUS_JUSTSTOPPEDMOVING);
+            m_owner->getMap()->viewMap(m_owner->getTeam(), getPosition(), getViewRange());
         }
     }
-
     else
-    {
         clearStatus(STATUS_JUSTSTOPPEDMOVING);
-    }
 
     checkPos();
 }
@@ -198,8 +185,7 @@ void UnitClass::navigate()
                     {
                         m_checkTimer = 100;
 
-                        if (!AStarSearch() && (++m_noCloserPointCount >= 3)
-                                && getPosition() != m_oldPosition)
+                        if (!AStarSearch() && (++m_noCloserPointCount >= 3))
                         { //try searching for a path a number of times then give up
 /*                            if (m_target && m_targetFriendly
                                     && (m_target->getObjectName() != "Repair Yard")
@@ -284,13 +270,22 @@ void UnitClass::playSelectSound() {
 /*virtual*/
 bool UnitClass::setDestination(ConstSPoint realDestination, uint32_t status)
 {
-    if(ObjectClass::setDestination(realDestination, status)) {
-    	m_pathList.clear();
-    	if(m_guardPoint != m_destination && (getStatus(STATUS_CONTROLLABLE & STATUS_MOVING)))
-    	    playConfirmSound();
-	return true;
-    }
-    return false;
+    const bool moving = getStatus(STATUS_MOVING);
+    if (!ObjectClass::setDestination(realDestination, status))
+        return false;
+
+    m_pathList.clear();
+    m_checkTimer = 0;
+    m_noCloserPointCount = 0;
+    if (moving)
+        setStatus(STATUS_MOVING);
+    else
+        clearStatus(STATUS_NEXTSPOTFOUND);
+
+    if (m_guardPoint != m_destination && getStatus(STATUS_CONTROLLABLE) && status != STATUS_NONE)
+        playConfirmSound();
+
+    return true;
 }
 
 void UnitClass::setGuardPoint(UPoint newGuardPoint)
@@ -305,7 +300,7 @@ void UnitClass::setPosition(SPoint pos)
 {
     ObjectClass::setPosition(pos);
     if (m_owner->getMap()->cellExists(pos))
-        m_realPosition = getCentrePoint();
+        m_realPosition = PointFloat(pos) * BLOCKSIZE + BLOCKSIZE / 2;
 
     clearStatus(STATUS_MOVING);
 
@@ -514,6 +509,9 @@ void UnitClass::turn()
 void UnitClass::update(float dt)
 {
     ObjectClass::update(dt);
+    if (m_checkTimer > 0)
+        --m_checkTimer;
+
     if (!getStatus(STATUS_DESTROYED))
     {
 	if (getStatus(STATUS_ACTIVE))
@@ -731,12 +729,11 @@ bool UnitClass::AStarSearch()
             {
                 depth = std::max(abs(node->x - checkedPoint.x), abs(node->y - checkedPoint.y));
 
-                if (++map->depthCheckCount[depth] >= map->depthCheckMax[checkedPoint.x][checkedPoint.y][depth])
-                    break; //we have searched a whole square around destination, it cant be reached
-
-                visitedList.push_front(node); //so know which ones to reset to unvisited
-
+                visitedList.push_front(node);
                 node->m_visited = true;
+
+                if (++map->depthCheckCount[depth] >= map->depthCheckMax[checkedPoint.x][checkedPoint.y][depth])
+                    break; // All cells at this distance have been searched.
 
                 numNodesChecked++;
 

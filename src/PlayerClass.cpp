@@ -181,24 +181,20 @@ ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::str
 
 ObjectPtr PlayerClass::placeUnit(std::string itemName, UPoint itemPos)
 {
-    ObjectPtr newUnit;
-    if (GameMan::Instance()->GetMap()->cellExists(itemPos))
-	newUnit = createUnit(itemName);
+    if (!GameMan::Instance()->GetMap()->cellExists(itemPos))
+        return {};
 
-    if (newUnit)
+    ObjectPtr object = createUnit(itemName);
+    auto unit = std::dynamic_pointer_cast<UnitClass>(object);
+    if (unit && unit->canPass(itemPos))
     {
-	UnitClass *unit = (UnitClass*)newUnit.get();
-	if (unit->canPass(itemPos))
-	    unit->deploy(itemPos);
-	else
-	{
-	    newUnit->setVisible(false);
-	    newUnit->destroy();
-	    newUnit.reset();
-	}
+        unit->deploy(itemPos);
+        return unit;
     }
 
-    return newUnit;
+    if (object)
+        GameMan::Instance()->removeObject(object->getObjectID());
+    return {};
 }
 
 void PlayerClass::update()

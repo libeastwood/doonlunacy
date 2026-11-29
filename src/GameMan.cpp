@@ -1,4 +1,3 @@
-#include <stack>
 #include "Definitions.h"
 #include <eastwood/IniFile.h>
 #include <eastwood/IStream.h>
@@ -67,10 +66,10 @@ void GameMan::Init()
 
 void GameMan::Clear()
 {
-    m_players.clear();
     m_objects.clear();
-
     delete m_map;
+    m_map = nullptr;
+    m_players.clear();
 }
 
 ObjectPtr GameMan::getObject(uint32_t objectID) {
@@ -98,10 +97,17 @@ uint32_t GameMan::addObject(ObjectPtr object) {
     return objectID;
 }
 
-void GameMan::removeObject(uint32_t objectID) {
-    for(ObjectTypeMap::const_iterator iter = getObjectsBegin(); iter != getObjectsEnd(); iter++)
-	if(((ObjectMap)iter->second).erase(objectID))
-	    return;
+void GameMan::removeObject(uint32_t objectID)
+{
+    for (auto& group : m_objects)
+    {
+        if (group.second.erase(objectID))
+        {
+            if (m_map)
+                m_map->removeObjectFromMap(objectID);
+            return;
+        }
+    }
 }
 
 ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
@@ -134,48 +140,49 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     else
 	LOG(LV_ERROR, "GameMan", "createObject: item %s, %s unknown type!", itemName.c_str(), objectClass.c_str());
 
-    addObject(newObject);
+    if (newObject)
+        addObject(newObject);
 
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse)
 {
-    eastwood::IniFile *myInifile = new eastwood::IniFile(ResMan::Instance()->getFile(scenarioName));
-
-    int tacticalPos = myInifile->getIntValue("BASIC", "TacticalPos", 0);
-    m_tacticalPos = SPoint(tacticalPos % 64, tacticalPos / 64);
-
-    int SeedNum = myInifile->getIntValue("MAP", "Seed", -1);
-
-    if (SeedNum == -1)
+    auto* resources = ResMan::Instance();
+    if (!resources->exists(scenarioName))
     {
-	LOG(LV_ERROR, "GameMan", "Cannot find Seednum in %s!", scenarioName.c_str());
-	delete m_map;
-	return false;
+        LOG(LV_ERROR, "GameMan", "Cannot find scenario %s", scenarioName.c_str());
+        return false;
     }
 
-    std::string FieldString = myInifile->getStringValue("MAP", "Field");
-    std::string BloomString = myInifile->getStringValue("MAP", "Bloom");
+    eastwood::IniFile scenario(resources->getFile(scenarioName));
+    int seed = scenario.getIntValue("MAP", "Seed", -1);
+    if (seed == -1)
+    {
+        LOG(LV_ERROR, "GameMan", "Cannot find seed in %s", scenarioName.c_str());
+        return false;
+    }
 
-    m_map = MapGenerator::Instance()->createOldMap(FieldString, SeedNum, BloomString);
-    // now set up all the players
+    int tacticalPos = scenario.getIntValue("BASIC", "TacticalPos", 0);
+    std::string fields = scenario.getStringValue("MAP", "Field");
+    std::string blooms = scenario.getStringValue("MAP", "Bloom");
 
-    AddPlayer(HOUSE_ATREIDES, false, 1);
-    AddPlayer(HOUSE_ORDOS, false, 2);
-    AddPlayer(HOUSE_HARKONNEN, false, 2);
-    AddPlayer(HOUSE_SARDAUKAR, false, 2);
-    AddPlayer(HOUSE_FREMEN, false, 2);
-    AddPlayer(HOUSE_MERCENARY, false, 2);
+    Clear();
+    m_tacticalPos = SPoint(tacticalPos % 64, tacticalPos / 64);
+    m_map = MapGenerator::Instance()->createOldMap(fields, seed, blooms);
+    m_localHouse = localHouse;
+    m_players.reserve(NUM_HOUSES);
+    for (int house = 0; house < NUM_HOUSES; ++house)
+        AddPlayer(static_cast<HOUSETYPE>(house), false, house == localHouse ? 1 : 2);
 
     eastwood::IniFile::KeyListHandle myListHandle;
 
-    myListHandle = myInifile->KeyList_Open("UNITS");
+    myListHandle = scenario.KeyList_Open("UNITS");
 
-    while (!myInifile->KeyList_EOF(myListHandle))
+    while (!scenario.KeyList_EOF(myListHandle))
     {
-	std::string tmpkey = myInifile->KeyList_GetNextKey(&myListHandle);
-	std::string tmp = myInifile->getStringValue("UNITS", tmpkey);
+	std::string tmpkey = scenario.KeyList_GetNextKey(&myListHandle);
+	std::string tmp = scenario.getStringValue("UNITS", tmpkey);
 	std::string HouseStr, UnitStr;
 	int health, pos;
 	sScanf(tmp, "%S,%S,%d,%d", &HouseStr, &UnitStr, &health, &pos);
@@ -211,15 +218,15 @@ bool GameMan::LoadScenario(std::string scenarioName)
 	    LOG(LV_WARNING, "GameMan", "LoadScenario: This file is not a valid unit entry: %d. (invalid unit position)", pos);
     }
 
-    myInifile->KeyList_Close(&myListHandle);
+    scenario.KeyList_Close(&myListHandle);
 
 
-    myListHandle = myInifile->KeyList_Open("STRUCTURES");
+    myListHandle = scenario.KeyList_Open("STRUCTURES");
 
-    while (!myInifile->KeyList_EOF(myListHandle))
+    while (!scenario.KeyList_EOF(myListHandle))
     {
-	std::string tmpkey = myInifile->KeyList_GetNextKey(&myListHandle);
-	std::string tmp = myInifile->getStringValue("STRUCTURES", tmpkey);
+	std::string tmpkey = scenario.KeyList_GetNextKey(&myListHandle);
+	std::string tmp = scenario.getStringValue("STRUCTURES", tmpkey);
 
 	if (tmpkey.find("GEN") == 0)
 	{
@@ -305,7 +312,7 @@ bool GameMan::LoadScenario(std::string scenarioName)
 	}
     }
 
-    myInifile->KeyList_Close(&myListHandle);
+    scenario.KeyList_Close(&myListHandle);
     return true;
 }
 
@@ -339,22 +346,24 @@ void GameMan::TakeMapScreenshot(std::string filename)
    */
 void GameMan::Update(float dt)
 {
-    for(ObjectTypeMap::const_iterator objTypeMap = m_objects.begin(); objTypeMap != m_objects.end(); objTypeMap++)
+    // Projectiles created during an update start ticking on the next frame.
+    const uint32_t lastObject = m_objectIDCounter;
+    for (auto& group : m_objects)
     {
-	ObjectMap ObjMap = (*objTypeMap).second;
-	std::stack<uint32_t> eraseStack;
-	for(ObjectMap::const_iterator objMap = ObjMap.begin(); objMap != ObjMap.end(); objMap++)
-	{
-	    ObjectPtr object = objMap->second;
-	    if (object->clearObject())
-		eraseStack.push(objMap->first);
-	    else
-		object->update(dt);
-	}
-	while(!eraseStack.empty())
-	{
-	    ObjMap.erase(eraseStack.top());
-	    eraseStack.pop();
-	}
+        auto& objects = group.second;
+        for (auto object = objects.begin(); object != objects.end() && object->first <= lastObject;)
+        {
+            if (object->second->clearObject())
+            {
+                if (m_map)
+                    m_map->removeObjectFromMap(object->first);
+                object = objects.erase(object);
+            }
+            else
+            {
+                object->second->update(dt);
+                ++object;
+            }
+        }
     }
 }

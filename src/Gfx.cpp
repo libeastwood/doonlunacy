@@ -18,8 +18,6 @@
 Image::Image(const eastwood::SDL::Surface &surface) :
     eastwood::SDL::Surface(surface), m_origPal(0), m_tmpPal(0)
 {
-    //FIXME: Why is this required??
-    _surface->pixels = *this;
 }
 
 Image::Image(const SDL_Surface *surface) : eastwood::SDL::Surface(surface), m_origPal(0), m_tmpPal(0) {
@@ -356,7 +354,7 @@ void Image::flipH() {
 		for(int j = 0; j < _height/2; j++) {
 		    uint8_t *top = (uint8_t *)*this + j*_pitch + i*_Bpp,
 			  *bottom = (uint8_t *)*this + (_height-j-1)*_pitch + i*_Bpp;
-		    swap(*top, *bottom);
+		    std::swap(*top, *bottom);
 		}
 	}
 	if (mustLock())
@@ -371,7 +369,7 @@ void Image::flipV() {
 		for(int i = 0; i < _width/2; i++) {
 		    uint8_t *left = (uint8_t *)*this + j*_pitch + i*_Bpp,
 			  *right = (uint8_t *)*this + j*_pitch + (_width-i-1)*_Bpp;
-		    swap(*left, *right);
+		    std::swap(*left, *right);
 		}
 	}
 	if (mustLock())
@@ -508,7 +506,7 @@ ImagePtr Image::getResized(const UPoint& size)
     resized->setPalette(_palette);
 
     // copy colorkey (not sure what happens ;-) )
-    resized->setColorKey(_surface->format->colorkey, (_surface->flags & SDL_SRCCOLORKEY) | (_surface->flags & SDL_RLEACCEL));
+    resized->setColorKey(getSurface()->format->colorkey, (getSurface()->flags & SDL_SRCCOLORKEY) | (getSurface()->flags & SDL_RLEACCEL));
 
     if (resized->mustLock())
 	resized->lockSurface();

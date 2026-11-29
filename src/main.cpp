@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <iostream>
+
 #include "Application.h"
 #include "Settings.h"
 #include "states/MainMenu.h"
@@ -12,15 +15,27 @@ namespace boost {
 
 }
 
-int main(int argc, char *argv[])
+int main()
 {
-    Application::Instance()->Init();
-    Application::Instance()->RootState()->PushState( new MainMenuState() );
-    if(Settings::Instance()->GetPlayIntro())
-	    Application::Instance()->RootState()->PushState( new CutSceneState("intro") );
-    Application::Instance()->Run();
-    Application::Destroy();
-    Settings::Destroy();
-
-    return 0;
+    try
+    {
+        Application::Instance()->Init();
+        Application::Instance()->RootState()->PushState(new MainMenuState());
+        if (Settings::Instance()->GetPlayIntro())
+            Application::Instance()->RootState()->PushState(new CutSceneState("intro"));
+        Application::Instance()->Run();
+        Application::Destroy();
+        Settings::Destroy();
+    }
+    catch (const boost::python::error_already_set&)
+    {
+        PyErr_Print();
+        return EXIT_FAILURE;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Doon Lunacy: " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }

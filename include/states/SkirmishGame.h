@@ -9,6 +9,7 @@ class SkirmishGameState : public GameMenuState {
     public:
 	SkirmishGameState(HOUSETYPE house, int level);
 
+	int Execute(float dt) override;
 	virtual const char* GetName() { return "SkirmishGameState"; }
 
     protected:

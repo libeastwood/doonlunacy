@@ -32,7 +32,7 @@ class GameDataMod(GameData):
         self.fillrect = None
 
 def normal_row(row):
-    for i in xrange(0,len(row)):
+    for i in range(0,len(row)):
         row[i] |= TILE_NORMAL
     return row
 

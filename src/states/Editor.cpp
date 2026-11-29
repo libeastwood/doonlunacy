@@ -36,6 +36,7 @@ void EditorState::draw()
 {
     m_backgroundFrame->addChild(m_mapWidget);
 
+    GameMan::Instance()->LoadScenario("SCENARIO:SCENA001.INI", m_house);
     GameMenuState::draw();
 
 }
@@ -52,5 +53,4 @@ void EditorState::resize()
     mapSize += BLOCKSIZE;
 
     m_mapWidget->setSize(mapSize);
-    GameMan::Instance()->LoadScenario("SCENARIO:SCENA001.INI");
 }

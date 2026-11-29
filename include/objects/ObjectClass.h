@@ -228,8 +228,7 @@ class ObjectClass : protected Rect
     uint32_t m_objectID;
 
     SPoint m_destination,
-	   m_realDestination,
-           m_oldPosition;
+	   m_realDestination;
 
     /*!
      *  Position on the screen where an object will be drawn. It depends on

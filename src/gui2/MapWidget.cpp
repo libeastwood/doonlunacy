@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <stack>
 
 #include "Application.h"
@@ -17,12 +18,8 @@ MapWidget::MapWidget()
     m_view = SPoint(0, 0);
     m_speed = SPoint(0, 0);
     m_mouseButtonDown = false;
-    m_keyPressed = SDLK_UNKNOWN;
     m_modPressed = KMOD_NONE; 
-    /*new WeaponClass(NULL, "Large Rocket", UPoint(50,200), UPoint(498, 372), false);
-    new WeaponClass(NULL, "Large Rocket", UPoint(200,50), UPoint(498, 392), false);
-    new WeaponClass(NULL, "Large Rocket", UPoint(400,400), UPoint(498, 412), false);
-    new WeaponClass(NULL, "Large Rocket", UPoint(200,400), UPoint(498, 422), false);*/
+
 }
 
 MapWidget::~MapWidget()
@@ -33,6 +30,9 @@ bool MapWidget::handleMotion(SPoint p)
 {
     MapClass* m_map = GameMan::Instance()->GetMap();
     
+    if (!m_map)
+        return false;
+
     if (m_mouseButtonDown)
     {
         m_selectEnd = p;
@@ -79,12 +79,12 @@ bool MapWidget::handleMotion(SPoint p)
 
 bool MapWidget::handleKeyDown(SDL_keysym* key)
 {
-    m_keyPressed = key->sym;
     m_modPressed = key->mod;
     switch (key->sym)
     {
         case SDLK_PRINT:
-            GameMan::Instance()->TakeMapScreenshot();
+            if (GameMan::Instance()->GetMap())
+                GameMan::Instance()->TakeMapScreenshot();
             return true;
         case SDLK_ESCAPE:
             Application::Instance()->RootState()->PopState();
@@ -96,189 +96,166 @@ bool MapWidget::handleKeyDown(SDL_keysym* key)
 
 bool MapWidget::handleKeyUp(SDL_keysym* key)
 {
-    m_keyPressed = SDLK_UNKNOWN;
     m_modPressed = key->mod;    
     return true;
 }
 
+void MapWidget::clearSelection()
+{
+    for (auto& entry : m_selectedList)
+        entry.second->clearStatus(STATUS_SELECTED);
+    m_selectedList.clear();
+}
+
+void MapWidget::pruneSelection()
+{
+    GameMan* game = GameMan::Instance();
+    for (auto entry = m_selectedList.begin(); entry != m_selectedList.end();)
+    {
+        if (entry->second->getStatus(STATUS_DESTROYED) || !game->getObject(entry->first))
+        {
+            entry->second->clearStatus(STATUS_SELECTED);
+            entry = m_selectedList.erase(entry);
+        }
+        else
+            ++entry;
+    }
+}
+
 bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
 {
-    //FIXME: This is a bit lame way to get coordinates for selection on map
-    //       relative to the menu..
-    UPoint realPos((p - getPosition()) + (m_view * BLOCKSIZE));
-    UPoint pos(realPos/BLOCKSIZE);
-    GameMan* gman = GameMan::Instance();
-    MapClass* m_map = gman->GetMap();
-    ObjectPtr tmp;
+    if (!contains(p))
+        return false;
 
-    switch (button)
+    GameMan* game = GameMan::Instance();
+    MapClass* map = game->GetMap();
+    const SPoint worldPosition = p - getPosition() + m_view * BLOCKSIZE;
+    const SPoint tile = worldPosition / BLOCKSIZE;
+    if (!map || !map->cellExists(tile))
+        return false;
+
+    pruneSelection();
+    ObjectPtr target = map->getCell(tile)->getObject();
+    if (button == SDL_BUTTON_LEFT)
     {
-        case SDL_BUTTON_LEFT:
+        const bool extend = m_modPressed & KMOD_SHIFT;
+        m_mouseButtonDown = true;
+        m_selectStart = m_selectEnd = p;
+        if (!extend)
+            clearSelection();
 
-            m_mouseButtonDown = true;
-            m_selectStart = p;
-
-            if (m_map->cellExists(pos))
+        if (target && !target->getStatus(STATUS_DESTROYED))
+        {
+            const uint32_t id = target->getObjectID();
+            if (extend && m_selectedList.erase(id))
+                target->clearStatus(STATUS_SELECTED);
+            else if (m_selectedList.empty() ||
+                     (target->getOwner() == game->LocalPlayer() &&
+                      m_selectedList.begin()->second->getOwner() == game->LocalPlayer()))
             {
-                tmp = m_map->getCell(pos)->getObject();
-                LOG(LV_INFO, "MapWidget", "%S [%S]", &((ConstString)pos), &((ConstString)realPos));
-
-
-                if (!m_selectedList.empty())
-                    m_selectedList.begin()->second->setStatus(STATUS_SELECTED);
-
-		if(m_keyPressed != SDLK_LSHIFT)
-		    m_selectedList.clear();
-
-		if (tmp)
-		{
-		    if(m_keyPressed == SDLK_LSHIFT && m_selectedList.find(tmp->getObjectID()) != m_selectedList.end())
-			m_selectedList.erase(tmp->getObjectID());
-		    else
-			if(m_selectedList.empty() || (!m_selectedList.empty()
-				    && (*m_selectedList.begin()->second).getOwner() == GameMan::Instance()->LocalPlayer()
-				    && tmp->getOwner() == GameMan::Instance()->LocalPlayer())) {
-			    m_selectedList[tmp->getObjectID()] = tmp;
-			    tmp->setStatus(STATUS_SELECTED);
-			    LOG(LV_INFO, "MapWidget", "Selected %S", &((ConstString)*tmp));
-			}
-		}
-	    }
-
-            return true;
-
-            break; //SDL_BUTTON_LEFT
-
-        case SDL_BUTTON_RIGHT:
-
-            if (!m_selectedList.empty())
-            {
-		uint32_t status = STATUS_NONE;
-		ObjectPtr targetObj;
-		if(m_keyPressed == SDLK_LCTRL || ((targetObj = m_map->getCell(pos)->getObject()) && targetObj->getOwner() != GameMan::Instance()->LocalPlayer()))
-		    status |= STATUS_ATTACKING;
-		if(m_keyPressed != SDLK_LCTRL)
-		    status |= STATUS_DEFAULT;
-
-		for(ObjectMap::const_iterator unit = m_selectedList.begin(); unit != m_selectedList.end(); unit++)
-    		    if ((*unit).second->getStatus(STATUS_CONTROLLABLE) && (*unit).second->hasAttribute(OBJECT_UNIT))
-    			    ((UnitClass*)((*unit).second).get())->setDestination(realPos, status);
+                m_selectedList.emplace(id, target);
+                target->setStatus(STATUS_SELECTED);
             }
-
-            return true;
-
-            break;
-
-        default:
-            return false;
-            break;
-
+        }
+        return true;
     }
+
+    if (button == SDL_BUTTON_RIGHT)
+    {
+        const bool forceAttack = m_modPressed & KMOD_CTRL;
+        uint32_t status = forceAttack ? STATUS_ATTACKING : STATUS_DEFAULT;
+        if (target && target->getOwner() != game->LocalPlayer())
+            status |= STATUS_ATTACKING;
+
+        for (const auto& entry : m_selectedList)
+        {
+            const ObjectPtr& selected = entry.second;
+            if (selected->getStatus(STATUS_CONTROLLABLE) && selected->hasAttribute(OBJECT_UNIT))
+                static_cast<UnitClass&>(*selected).setDestination(worldPosition, status);
+        }
+        return true;
+    }
+
     return false;
 }
 
 bool MapWidget::handleButtonUp(uint8_t button, SPoint p)
 {
-    GameMan* gman = GameMan::Instance();
-    MapClass* m_map = gman->GetMap();
+    if (button != SDL_BUTTON_LEFT || !m_mouseButtonDown)
+        return false;
 
-    UPoint start(m_view + ((m_selectStart - getPosition()) / BLOCKSIZE));
-    UPoint end(m_view + ((m_selectEnd - getPosition()) / BLOCKSIZE));
+    m_mouseButtonDown = false;
+    if (p == m_selectStart)
+        return true;
 
-    if(start > end)
-	swap(start, end);
+    GameMan* game = GameMan::Instance();
+    MapClass* map = game->GetMap();
+    if (!map)
+        return true;
 
-    UPoint pos;
-    switch (button)
+    pruneSelection();
+    if (!m_selectedList.empty() && m_selectedList.begin()->second->getOwner() != game->LocalPlayer())
+        clearSelection();
+
+    const SPoint origin = getPosition();
+    const SPoint end(std::max<int>(x, std::min<int>(p.x, x + w - 1)),
+                     std::max<int>(y, std::min<int>(p.y, y + h - 1)));
+    const SPoint startTile = m_view + (m_selectStart - origin) / BLOCKSIZE;
+    const SPoint endTile = m_view + (end - origin) / BLOCKSIZE;
+    for (int tileX = std::min(startTile.x, endTile.x); tileX <= std::max(startTile.x, endTile.x); ++tileX)
     {
-	case SDL_BUTTON_LEFT:
-	    if(m_selectedList.empty() || m_selectedList.begin()->second->getOwner() == GameMan::Instance()->LocalPlayer())
-		for(pos.x = start.x; pos.x <= end.x; pos.x++)
-		    for(pos.y = start.y; pos.y <= end.y; pos.y++) {
-			if (m_map->cellExists(pos)) {
-			    ObjectPtr tmp = m_map->getCell(pos)->getObject();
-			    LOG(LV_DEBUG, "MapWidget", "multi: %S", &((ConstString)pos));
-			    if(tmp) {
-				if(tmp->getOwner() == GameMan::Instance()->LocalPlayer() && tmp->hasAttribute(OBJECT_UNIT)) {
-				    m_selectedList[tmp->getObjectID()] = tmp;
-				    tmp->setStatus(STATUS_SELECTED);
-				    LOG(LV_INFO, "MapWidget", "Selected %S", &((ConstString)*tmp));
-				}
-			    }
-			}
-		    }
-            m_selectRect = Rect(0,0,0,0);
-            m_selectEnd = UPoint(0,0);
-            m_selectStart = UPoint(0,0);
-            m_mouseButtonDown = false;
-            return true;
-        default:
-            return false;
+        for (int tileY = std::min(startTile.y, endTile.y); tileY <= std::max(startTile.y, endTile.y); ++tileY)
+        {
+            if (!map->cellExists(tileX, tileY))
+                continue;
+            ObjectPtr unit = map->getCell(SPoint(tileX, tileY))->getObject();
+            if (unit && unit->hasAttribute(OBJECT_UNIT) &&
+                unit->getStatus(STATUS_CONTROLLABLE) && !unit->getStatus(STATUS_DESTROYED) &&
+                m_selectedList.emplace(unit->getObjectID(), unit).second)
+                unit->setStatus(STATUS_SELECTED);
+        }
     }
-
-    return false;
+    return true;
 }
 
 void MapWidget::draw(Image& dest, SPoint off)
 {
     GameMan* gman = GameMan::Instance();
     MapClass* m_map = gman->GetMap();
-    // We have to be sure we're not trying to draw cell with coordinates below zero or above mapsize
-    TerrainClass* cell;
+    if (!m_map)
+        return;
 
-    assert (m_map != NULL);
-
+    pruneSelection();
+    const int columns = std::min<int>(m_map->w, (w + BLOCKSIZE - 1) / BLOCKSIZE);
+    const int rows = std::min<int>(m_map->h, (h + BLOCKSIZE - 1) / BLOCKSIZE);
     m_view += m_speed;
+    m_view.x = std::max(0, std::min<int>(m_view.x, m_map->w - columns));
+    m_view.y = std::max(0, std::min<int>(m_view.y, m_map->h - rows));
 
-    if (m_view.x < 0)
-    {
-        m_view.x = 0;
-        m_speed.x = 0;
-    }
+    for (int i = 0; i < columns; ++i)
+        for (int j = 0; j < rows; ++j)
+            m_map->getCell(SPoint(i + m_view.x, j + m_view.y))
+                ->draw(dest, SPoint(off.x + x + BLOCKSIZE * i, off.y + y + BLOCKSIZE * j));
 
-    if (m_view.x > m_map->w - w / BLOCKSIZE)
-    {
-        m_view.x = m_map->w - w / BLOCKSIZE;
-        m_speed.x = 0;
-    }
-
-    if (m_view.y < 0)
-    {
-        m_view.y = 0;
-        m_speed.y = 0;
-    }
-
-    if (m_view.y > m_map->h - h / BLOCKSIZE)
-    {
-        m_view.y = m_map->h - h / BLOCKSIZE;
-        m_speed.y = 0;
-    }
-
-    //FIXME:This needs to be optimised. Why to redraw the whole map all the time? It takes a lot of CPU
-    for (int i = 0; i < w / BLOCKSIZE; i++)
-        for (int j = 0; j < h / BLOCKSIZE; j++)
-        {
-            cell = m_map->getCell(UPoint(i + m_view.x, j + m_view.y));
-            cell->draw(dest, SPoint(off.x + x + BLOCKSIZE*i, off.y + y + BLOCKSIZE*j));
-        }
-
-    std::stack<ObjectMap> attributeKeys;
+    std::stack<const ObjectMap*> attributeKeys;
     for(ObjectTypeMap::const_iterator objTypeMap = GameMan::Instance()->getObjectsBegin(); objTypeMap != GameMan::Instance()->getObjectsEnd(); objTypeMap++) {
 	uint32_t attribute = objTypeMap->first;
 	if(attribute & OBJECT_WEAPON || attribute & OBJECT_AIRUNIT) {
-	    attributeKeys.push((*objTypeMap).second);
+	    attributeKeys.push(&objTypeMap->second);
 	    continue;
 	}
 	for(ObjectMap::const_iterator objMap = (*objTypeMap).second.begin(); objMap != (*objTypeMap).second.end(); objMap++) {
 	    ObjectPtr object = objMap->second;
-	    if(m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
+	    if(m_map->cellExists(object->getPosition()) &&
+           m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
 		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
 	}
     }
     while(!attributeKeys.empty()) {
-	for(ObjectMap::const_iterator objMap = attributeKeys.top().begin(); objMap != attributeKeys.top().end(); objMap++) {
+	for(ObjectMap::const_iterator objMap = attributeKeys.top()->begin(); objMap != attributeKeys.top()->end(); objMap++) {
 	    ObjectPtr object = objMap->second;
-	    if(m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
+	    if(m_map->cellExists(object->getPosition()) &&
+           m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
     		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
 	}
 	attributeKeys.pop();
@@ -289,7 +266,7 @@ void MapWidget::draw(Image& dest, SPoint off)
 	    (*iter).second->drawSelectionBox(dest);
 
 
-    if (m_mouseButtonDown && m_selectEnd!= UPoint(0,0))
+    if (m_mouseButtonDown && m_selectEnd != m_selectStart)
     {
         if (m_selectStart.x < m_selectEnd.x)
         {

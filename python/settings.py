@@ -6,8 +6,7 @@ def printconf(name, dictionary, level = 0):
 	tab = "    "
 	rightshift = tab * level
 	dictkeys = []
-	keys = dictionary.keys()
-	keys.sort()
+	keys = sorted(dictionary)
 	for key in keys:
 		if type(dictionary[key]) == type(dict()):
 			dictkeys.append(key)

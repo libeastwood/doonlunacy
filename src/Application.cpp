@@ -3,6 +3,7 @@
 
 #include <SDL.h>
 #include <SDL_mixer.h>
+#include <stdexcept>
 #include <eastwood/SDL/Surface.h>
 
 #include "Application.h"
@@ -58,10 +59,7 @@ void Application::Init()
                    SDL_INIT_NOPARACHUTE ;
     
     if (SDL_Init(flags) < 0)
-    {
-	LOG(LV_ERROR, "Application", "ERROR: Couldn't initialise SDL: %s", SDL_GetError());
-	//Die();
-    }
+        throw std::runtime_error(std::string("Could not initialize SDL: ") + SDL_GetError());
 
     SDL_EnableUNICODE(1);
 
@@ -137,9 +135,7 @@ void Application::InitAudio()
 
     if ( Mix_OpenAudio(22050, MIX_DEFAULT_FORMAT, 2, 4096) < 0 )
     {
-        LOG(LV_ERROR, "Application","Warning: Couldn't set 22050 Hz 16-bit audio\n"
-                       "- Reason: %s",SDL_GetError());
-        Die();
+        throw std::runtime_error(std::string("Could not initialize audio: ") + Mix_GetError());
     }
     else
     {
@@ -173,7 +169,12 @@ void Application::SetPalette()
     palette[205].b = 153;
     
     LOG(LV_INFO, "Application", "Setting palette %d colors", palette.size());
-    assert( m_screen->setPalette(palette) == true );
+    SDL_Surface* display = SDL_GetVideoSurface();
+    eastwood::SDL::Palette displayColors(palette);
+    if (!m_screen->setPalette(palette) ||
+        (display->format->palette &&
+         !SDL_SetPalette(display, SDL_LOGPAL | SDL_PHYSPAL, displayColors, 0, palette.size())))
+        throw std::runtime_error("Could not set the game palette");
     m_currentPalette = palette;
 
 }
@@ -192,11 +193,8 @@ void Application::InitVideo()
 
     SDL_Surface *surface = SDL_SetVideoMode(resolution.x, resolution.y, 8, videoFlags);
     
-    if(!surface) {
-        LOG(LV_ERROR, "Application", "Couldn't set video mode: %s", SDL_GetError());
-        Die();
-    } else
-	surface->flags |= SDL_PREALLOC;
+    if (!surface)
+        throw std::runtime_error(std::string("Could not set video mode: ") + SDL_GetError());
 
     *m_screen = surface;
     
@@ -295,7 +293,9 @@ void Application::Run()
             SDL_FillRect(m_screen->getSurface(), &pdest, i);
         }    
 #endif
-	m_screen->flip();
+        SDL_Surface* display = SDL_GetVideoSurface();
+        SDL_BlitSurface(m_screen->getSurface(), nullptr, display, nullptr);
+        SDL_Flip(display);
 
         fps_frames ++;
 
