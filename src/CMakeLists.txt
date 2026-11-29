@@ -50,7 +50,6 @@ SET( DOONLUNACY_BASE_SRCS
   objects/UnitClass.cpp
   objects/WeaponClass.cpp
   GameMan.cpp
-  PriorityQ.cpp
   #ObjectTree.cpp
   #ObjectPointer.cpp
 )

@@ -1,4 +1,7 @@
 #include <math.h>
+#include <limits>
+#include <queue>
+#include <tuple>
 
 #include "Definitions.h"
 #include "GameData.h"
@@ -565,179 +568,78 @@ if (!m_destroyed)
 }
 #endif 
 
-/* search algorithmns */
-void UnitClass::nodePushSuccesors(PriorityQ* open, TerrainClass* parent_node)
-{
-    int dx1, dy1, dx2, dy2;
-    float cost,
-      	  cross,
-      	  heuristic,
-      	  f;
-    
-    MapClass* map = m_owner->getMap();
-
-    UPoint  checkedPoint = m_destination,
-                           tempLocation;
-    TerrainClass* node;
-
-    //push a node for each direction we could go
-
-    for (int angle = 0; angle <= 7; angle++) //going from angle 0 to 7 inc
-    {
-        tempLocation  = map->getMapPos(angle, UPoint(parent_node->x, parent_node->y));
-
-        if (canPass(tempLocation))
-        {
-            node = map->getCell(tempLocation);
-            cost = parent_node->m_cost;
-
-            if ((x != parent_node->x) && (tempLocation.y != parent_node->y))
-                cost += DIAGONALCOST * (hasAttribute(OBJECT_AIRUNIT) ? 1.0 : (float)node->getDifficulty()); //add diagonal movement cost
-            else
-                cost += (hasAttribute(OBJECT_AIRUNIT) ? 1.0 : (float)node->getDifficulty());
-
-            /*if (parent_node->parent) //add cost of turning time
-            {
-             int posAngle = map->getPosAngle(parent_node->parent->getLocation(), parent_node->getLocation());
-             if (posAngle != angle)
-              cost += (1.0/turnSpeed * (float)min(abs(angle - posAngle), NUM_ANGLES - max(angle, posAngle) + min(angle, posAngle)))/((float)BLOCKSIZE);
-            }*/
-
-            dx1 = tempLocation.x - checkedPoint.x;
-
-            dy1 = tempLocation.y - checkedPoint.y;
-
-            dx2 = x - checkedPoint.x;
-
-            dy2 = y - checkedPoint.y;
-
-            cross = (float)(dx1 * dy2 - dx2 * dy1);
-
-            if ( cross < 0 )
-                cross = -cross;
-
-            heuristic = blockDistance(tempLocation, checkedPoint);// + cross*0.1;//01;
-
-            f = cost + heuristic;
-
-            if (node->m_visited) //if we have already looked at this node before
-                if (node->m_f <= f) //if got here with shorter travel time before
-                    continue;
-
-            TerrainClass* tempNode;
-
-            if ((tempNode = open->find(tempLocation)))
-            {
-                if (tempNode->m_f <= f)
-                    continue;
-
-                open->removeNodeWithKey(tempLocation);
-            }
-
-            node->m_cost = cost;
-
-            node->m_heuristic = heuristic;
-            node->m_f = f;
-            node->m_parent = parent_node;
-            open->push_back(node);
-        }
-    }
-}
-
 bool UnitClass::AStarSearch()
 {
-    MapClass* map = m_owner->getMap();
-    int numNodesChecked = 0;
-    const UPoint checkedPoint = m_destination;
+    auto* map = m_owner->getMap();
+    const SPoint start = getPosition();
+    const SPoint goal = m_destination;
+    if (!map->cellExists(start) || !map->cellExists(goal) || start == goal)
+        return false;
 
-    TerrainClass *node = map->getCell(getPosition());//initialise the current node the object is on
+    const float initialDistance = blockDistance(start, goal);
+    if (initialDistance <= DIAGONALCOST && !canPass(goal))
+        return false;
 
-    node->m_f = node->m_heuristic = blockDistance(getPosition(), checkedPoint);
+    struct Node {
+        float cost = std::numeric_limits<float>::infinity();
+        int parent = -1;
+    };
+    using Candidate = std::tuple<float, float, int, float>;
 
-    /*for (int i=0; i<max(map->sizeX, map->sizeY)-1; i++)
-     if (map->depthCheckCount[i] != 0) //very very bad if this happens, check if its in visited list and being reset to not visited
-      selected = true;*/
+    const auto index = [map](SPoint tile) { return tile.y * map->w + tile.x; };
+    const auto tile = [map](int id) { return SPoint(id % map->w, id / map->w); };
+    const int startIndex = index(start);
 
-    //if the unit is not directly next to its dest, or it is and the dest is unblocked
-    if ((node->m_heuristic > 1.5) || canPass(checkedPoint))
-    {
-        float smallestHeuristic = node->m_heuristic;
-        PriorityQ open(map->w*map->h);
-        std::list<TerrainClass*> visitedList;
-        TerrainClass *bestDest = NULL; //if we dont find path to destination, we will head here instead
+    std::vector<Node> nodes(map->w * map->h);
+    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>> open;
+    nodes[startIndex].cost = 0;
+    open.emplace(initialDistance, initialDistance, startIndex, 0.0f);
 
-        node->m_parent = NULL;
-        node->m_cost = 0.0;
-        open.push_back(node);
+    int bestIndex = startIndex;
+    float bestDistance = initialDistance;
+    int expanded = 0;
+    const int searchLimit = Settings::Instance()->GetMaxSearchPath();
+    const bool airUnit = hasAttribute(OBJECT_AIRUNIT);
 
-        //short maxDepth = max(map->sizeX, map->sizeY),
-        short   depth;
+    while (!open.empty()) {
+        const auto [estimate, distance, current, cost] = open.top();
+        open.pop();
+        if (cost != nodes[current].cost)
+            continue;
 
-        while (!open.empty())
-        {
-            //take the closest node to target out of the queue
-            node = open.pop_front();
-
-            if (node->m_heuristic < smallestHeuristic)
-            {
-                smallestHeuristic = node->m_heuristic;
-                bestDest = node;
-
-                if (node->m_heuristic == 0.0)   //if the distance from this node to dest is zero, ie this is the dest node
-                    break; //ive found my dest!
-            }
-
-            if (numNodesChecked < Settings::Instance()->GetMaxSearchPath())
-                nodePushSuccesors(&open, node);
-
-            if (!node->m_visited)
-            {
-                depth = std::max(abs(node->x - checkedPoint.x), abs(node->y - checkedPoint.y));
-
-                visitedList.push_front(node);
-                node->m_visited = true;
-
-                if (++map->depthCheckCount[depth] >= map->depthCheckMax[checkedPoint.x][checkedPoint.y][depth])
-                    break; // All cells at this distance have been searched.
-
-                numNodesChecked++;
-
-                //if (debug) //see all spots checked
-                // owner->placeUnit(Unit_Carryall, node->location.x, node->location.y);
-            }
+        if (distance < bestDistance ||
+            (bestIndex != startIndex && distance == bestDistance && cost < nodes[bestIndex].cost)) {
+            bestDistance = distance;
+            bestIndex = current;
+            if (distance == 0)
+                break;
         }
 
-        while (!visitedList.empty())
-        {
-            node = visitedList.front();
-            visitedList.pop_front();
-            node->m_visited = false;
-            depth = std::max(abs(node->x - checkedPoint.x), abs(node->y - checkedPoint.y));
-            map->depthCheckCount[depth] = 0;
-        }
+        if (expanded >= searchLimit)
+            continue;
+        ++expanded;
+        const auto from = tile(current);
+        for (int direction = 0; direction < NUM_ANGLES; ++direction) {
+            const auto next = map->getMapPos(direction, from);
+            if (!canPass(next))
+                continue;
 
-        //go to closest point to dest if is one
+            const bool diagonal = next.x != from.x && next.y != from.y;
+            const float difficulty = airUnit ? 1.0f : map->getCell(next)->getDifficulty();
+            const float nextCost = cost + (diagonal ? DIAGONALCOST : 1.0f) * difficulty;
+            const int nextIndex = index(next);
+            auto& node = nodes[nextIndex];
+            if (nextCost >= node.cost)
+                continue;
+            node = {nextCost, current};
 
-        if (bestDest != NULL)
-        {
-            node = bestDest;
-
-            while (node->m_parent != NULL)
-            {
-                m_nextSpot = UPoint(node->x, node->y);
-                m_pathList.emplace_front(UPoint(node->x, node->y));
-                //if (debug) //see final path
-                //getOwner()->placeUnit(Unit_Carryall, nextSpot.x, nextSpot.y);
-                node = node->m_parent;
-            }
-
-            //LOG(LV_INFO, "UnitClass", "%s at %d,%d to %d, %d: %d", getObjectName().c_str(), x, y, m_destination.x, m_destination.y, numNodesChecked);
-
-            return true;
+            const float remaining = blockDistance(next, goal);
+            open.emplace(nextCost + remaining, remaining, nextIndex, nextCost);
         }
     }
 
-    //no closer point found
-    return false;
-}
+    for (int current = bestIndex; current != startIndex; current = nodes[current].parent)
+        m_pathList.emplace_front(tile(current));
 
+    return bestIndex != startIndex;
+}

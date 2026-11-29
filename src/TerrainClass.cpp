@@ -21,7 +21,6 @@ TerrainClass::TerrainClass() : UPoint(0,0)
     m_hideTile = Terrain_HiddenFull;
     m_img = DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage();
     m_hiddenImg = DataCache::Instance()->getGameData("ObjPic_Terrain_Hidden")->getImage();
-    m_visited = false;
 
     for (int i = 0; i < MAX_PLAYERS; i++)
     	m_explored[i] = false;

@@ -143,21 +143,6 @@ class TerrainClass  : public UPoint
 
 	inline void setFogTile(int newTile) { m_fogTile = newTile; }
 	//@}
-	//! @name Path searching variables
-	//@{ 
-	//! True if A* has already checked the node
-	bool m_visited;
-
-	float //! cost to get here from original location
-	    m_cost,       
-	    //! cost + heuristic
-	    m_f,          
-	    //! estimate for how much it will cost to get from here to dest
-	    m_heuristic;  
-
-	//! This variable is used in A* search algorithm for path finding.
-	TerrainClass*  m_parent;
-	//@}
 
 	void clearDamage();
 	/*!
