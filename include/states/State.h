@@ -5,6 +5,7 @@
 #include "DataCache.h"
 
 #include <list>
+#include <memory>
 
 // fwd dec
 class Settings;
@@ -68,7 +69,7 @@ class State
 */
 class StateMachine : public State
 {
-    typedef std::list<State*> StateList;
+    using StateList = std::list<std::unique_ptr<State>>;
 
     public:
 		//! @name Constructors & Destructor
@@ -92,12 +93,13 @@ class StateMachine : public State
 		/*! 
 		Return the current child state
 		*/
-        State* GetCurrentState() { return *(m_stateStack.begin()); };
+        State* GetCurrentState() { return m_stateStack.empty() ? nullptr : m_stateStack.front().get(); }
 
         int Execute(float dt);
 
     private:
         StateList m_stateStack;
+        StateList m_retiredStates;
 };
 
 #endif // DUNE_STATE_H

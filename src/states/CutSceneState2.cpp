@@ -67,8 +67,12 @@ void CutSceneState::skipCutScene()
 void CutSceneState::loadScene(int scene)
 {
     UPoint resolution = set->GetResolution();
-    if(m_sceneFrame != nullptr)
-	m_backgroundFrame->deleteChild(m_sceneFrame);
+    if (m_sceneFrame)
+    {
+        m_backgroundFrame->deleteChild(m_sceneFrame);
+        delete m_sceneFrame;
+        m_sceneFrame = nullptr;
+    }
     m_sceneFrame = new Frame(std::make_shared<Image>(resolution));
     m_backgroundFrame->addChild(m_sceneFrame);
     m_animFrame = new Frame();
@@ -76,8 +80,7 @@ void CutSceneState::loadScene(int scene)
     m_textFrame = new Frame(std::make_shared<Image>(UPoint(300,50).getScaled()));
     m_sceneFrame->addChild(m_textFrame);
     std::string filename, palettefile;
-    if(m_loop)
-	free(m_loop);
+    delete m_loop;
     m_loop = NULL;
     int song,
 	loopAnimFrames = 0;
@@ -199,6 +202,7 @@ void CutSceneState::loadScene(int scene)
     }
     m_sceneStart = SDL_GetTicks();
     m_framePlayed.resize(m_animLabel->getNumFrames());
+    m_framePlayed.reset();
 }
 
 int CutSceneState::Execute(float ft)

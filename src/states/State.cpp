@@ -53,17 +53,17 @@ StateMachine::StateMachine()
 
 StateMachine::~StateMachine()
 {
+    if (State* state = GetCurrentState())
+        state->JustMadeInactive();
 }
 
 void StateMachine::PushState(State* state)
 {
-    if (!m_stateStack.empty())
-    {
-        GetCurrentState()->JustMadeInactive();
-    };
-    
-    m_stateStack.push_front(state);
+    std::unique_ptr<State> next(state);
+    if (State* current = GetCurrentState())
+        current->JustMadeInactive();
 
+    m_stateStack.push_front(std::move(next));
     state->SetParent(this);
     state->JustMadeActive();
 }
@@ -71,40 +71,32 @@ void StateMachine::PushState(State* state)
 void StateMachine::PopState()
 {
     State* state = GetCurrentState();
-    assert(state != NULL);
+    if (!state)
+        return;
 
     state->JustMadeInactive();
-    
-    m_stateStack.pop_front();    
 
-    delete state;
-    
-    if (m_stateStack.empty())
-    {
-        if (mp_parent != NULL)
-        {
-            mp_parent->PopState();
-        };
-    }
-    else
-    {
-        GetCurrentState()->JustMadeActive();
-    };
+    // A widget can pop its own state from a click handler. Detach its
+    // container immediately and keep it alive until the event has returned.
+    m_retiredStates.splice(m_retiredStates.end(), m_stateStack, m_stateStack.begin());
+
+    if (State* current = GetCurrentState())
+        current->JustMadeActive();
+    else if (mp_parent)
+        mp_parent->PopState();
 }
 
 int StateMachine::Execute(float dt)
 {
+    m_retiredStates.clear();
     DataCache::Instance()->freeGameData();
-    // can probably do without this line as pop takes care of it 
-    if (m_stateStack.empty()) return -1;
+    State* state = GetCurrentState();
+    if (!state)
+        return -1;
 
-    GetCurrentState()->playMusic();
-
-    if ( GetCurrentState()->Execute(dt) == -1)
-    {
+    state->playMusic();
+    if (state->Execute(dt) == -1 && GetCurrentState() == state)
         PopState();
-    };
-
 
     return 0;
 }

@@ -6,6 +6,12 @@ Widget::Widget() : Rect(0, 0, 0, 0), m_enabled(true), m_visible(true), m_parent(
 {
 }
 
+Widget::~Widget()
+{
+    if (m_focusedWidget == this)
+        m_focusedWidget = nullptr;
+}
+
 bool Widget::handleMotion(SPoint p)
 {
 	if (contains(p)) return true;
