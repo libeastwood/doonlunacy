@@ -144,9 +144,11 @@ ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::str
     }
 
     if (structure) {
-	SPoint size(structure->getSize());
-	for(int i=0;i<size.x;i++)
-	    for(int j=0;j<size.y;j++) {
+	const auto size = structure->getSize();
+	const int width = (size.x + BLOCKSIZE - 1) / BLOCKSIZE;
+	const int height = (size.y + BLOCKSIZE - 1) / BLOCKSIZE;
+	for(int i=0;i<width;i++)
+	    for(int j=0;j<height;j++) {
 		//sprintf(temp, "clear x: %d, y: %d", xPos + i, yPos + j);
 		//currentGame->AddToNewsTicker(temp);
 

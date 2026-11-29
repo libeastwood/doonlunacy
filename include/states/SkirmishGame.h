@@ -9,7 +9,8 @@ class BoringButton;
 
 class SkirmishGameState : public GameMenuState {
     public:
-	SkirmishGameState(HOUSETYPE house, int level);
+        enum class Mode { Skirmish, Campaign };
+	SkirmishGameState(HOUSETYPE house, int level, Mode mode = Mode::Skirmish);
         SkirmishGameState();
         static bool hasDemoScenario();
 
@@ -27,6 +28,7 @@ class SkirmishGameState : public GameMenuState {
         void updateProductionButton();
 
         std::string m_scenario;
+        Mode m_mode = Mode::Skirmish;
         bool m_trackOutcome = false;
         bool m_paused = false;
         bool m_restartRequested = false;

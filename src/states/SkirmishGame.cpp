@@ -150,8 +150,8 @@ private:
 
 }
 
-SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level)
-    : GameMenuState(house)
+SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level, Mode mode)
+    : GameMenuState(house), m_mode(mode)
 {
     static const char houseCodes[] = {'A', 'O', 'H', 'S', 'F', 'M'};
     char mission[32];
@@ -246,14 +246,15 @@ void SkirmishGameState::updateHud()
     m_restartButton->setVisible(finished);
     m_radar->setVisible(!finished);
     m_mapWidget->setEnabled(!finished);
-    m_mapWidget->setOrdersEnabled(!m_paused);
+    m_mapWidget->setOrdersEnabled(!finished && !m_paused);
 }
 
 void SkirmishGameState::updateProductionButton()
 {
     const auto builder = m_mapWidget->getSelectedBuilder();
     const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
-    if (!recipe || m_outcome != SkirmishOutcome::Ongoing)
+    const bool construction = m_mode == Mode::Campaign && builder && builder->getObjectName() == "Const Yard";
+    if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
     {
         m_productionButton->cancelInput();
         m_productionButton->setVisible(false);
@@ -261,18 +262,30 @@ void SkirmishGameState::updateProductionButton()
     }
 
     std::string caption;
-    if (builder->isExitBlocked())
+    bool available = false;
+    if (construction) {
+        available = builder->canBuildRefinery() && !m_mapWidget->isPlacingRefinery();
+        if (m_mapWidget->isPlacingRefinery())
+            caption = "Place on rock";
+        else if (available)
+            caption = "Refinery " + std::to_string(BuilderClass::refineryCost);
+        else
+            caption = "Need " + std::to_string(BuilderClass::refineryCost) + " cr";
+    }
+    else if (builder->isExitBlocked())
         caption = "Exit blocked";
     else if (builder->isProducingUnit())
         caption = "Training...";
     else if (!builder->canProduceUnit())
         caption = "Need " + std::to_string(recipe->cost) + " cr";
-    else
+    else {
         caption = std::string(recipe->unit) + " " + std::to_string(recipe->cost);
+        available = true;
+    }
 
     if (caption != m_productionButton->getCaption())
         m_productionButton->setCaption(caption);
-    m_productionButton->setEnabled(!m_paused && !builder->isProducingUnit() && builder->canProduceUnit());
+    m_productionButton->setEnabled(!m_paused && available);
     m_productionButton->setVisible(true);
 }
 
@@ -299,8 +312,12 @@ void SkirmishGameState::draw()
     m_productionButton->setVisible(false);
     m_productionButton->onClick.connect([this] {
         const auto builder = m_mapWidget->getSelectedBuilder();
-        if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder)
-            builder->queueUnit(GameMan::Instance()->LocalPlayer());
+        if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
+            if (m_mode == Mode::Campaign && builder->canBuildRefinery())
+                m_mapWidget->beginRefineryPlacement(builder->getObjectID());
+            else
+                builder->queueUnit(GameMan::Instance()->LocalPlayer());
+        }
         updateProductionButton();
     });
     m_topFrame->addChild(m_productionButton);

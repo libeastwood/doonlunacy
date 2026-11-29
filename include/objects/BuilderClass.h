@@ -23,6 +23,9 @@ class BuilderClass : public StructureClass
         bool queueUnit(PlayerClass& player);
         bool isProducingUnit() const { return m_producing; }
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
+        static constexpr int refineryCost = 400;
+        bool canBuildRefinery() const;
+        bool placeRefinery(PlayerClass& player, SPoint tile) const;
 
     private:
         const UnitProduction* m_recipe;
