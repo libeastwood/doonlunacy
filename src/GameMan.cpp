@@ -99,6 +99,7 @@ void GameMan::Clear()
     delete m_map;
     m_map = nullptr;
     m_players.clear();
+    m_localStartedWithUnits = false;
 }
 
 ObjectPtr GameMan::getObject(uint32_t objectID) {
@@ -259,6 +260,8 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             object->setStartingHealth(static_cast<float>(initialHealth) / fullScenarioHealth);
             if (units)
             {
+                if (player.getHouse() == m_localHouse)
+                    m_localStartedWithUnits = true;
                 const int bearing = scenarioNumber(scenarioField(entry), 0, 255, -1);
                 if (bearing >= 0)
                 {
@@ -307,31 +310,42 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
         return SkirmishOutcome::Draw;
 
     const int localTeam = m_players[m_localHouse].getTeam();
-    bool localSurvives = false;
-    bool opponentSurvives = false;
+    bool localAssetsRemain = false;
+    bool localUnitsRemain = false;
+    bool localProjectilesRemain = false;
+    bool opponentAssetsRemain = false;
     for (const auto& group : m_objects)
     {
-        if (!(group.first & (OBJECT_UNIT | OBJECT_STRUCTURE)))
-            continue;
-
         for (const auto& entry : group.second)
         {
             const ObjectPtr& object = entry.second;
             if (object->getStatus(STATUS_DESTROYED))
                 continue;
+
             if (object->getOwner().getTeam() == localTeam)
-                localSurvives = true;
+            {
+                localAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
+                localUnitsRemain |= object->hasAttribute(OBJECT_UNIT);
+                localProjectilesRemain |= object->hasAttribute(OBJECT_WEAPON);
+            }
             else
-                opponentSurvives = true;
-            if (localSurvives && opponentSurvives)
+                opponentAssetsRemain |= object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE);
+
+            if (localUnitsRemain && opponentAssetsRemain)
                 return SkirmishOutcome::Ongoing;
         }
     }
-    if (localSurvives)
-        return SkirmishOutcome::Victory;
-    if (opponentSurvives)
+
+    if (!opponentAssetsRemain)
+        return localAssetsRemain ? SkirmishOutcome::Victory : SkirmishOutcome::Draw;
+
+    // Structures cannot replace lost troops in the current skirmish rules.
+    // Finish after the last shot has resolved so it can still decide the battle.
+    if (!localAssetsRemain ||
+        (m_localStartedWithUnits && !localUnitsRemain && !localProjectilesRemain))
         return SkirmishOutcome::Defeat;
-    return SkirmishOutcome::Draw;
+
+    return SkirmishOutcome::Ongoing;
 }
 
 void GameMan::Update(float dt, bool advanceBattle)

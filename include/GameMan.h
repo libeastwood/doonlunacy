@@ -67,6 +67,7 @@ class GameMan : public Singleton<GameMan>
 
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
+    bool m_localStartedWithUnits = false;
     std::vector<PlayerClass> m_players;
     ObjectTypeMap m_objects;
     uint32_t m_objectIDCounter;

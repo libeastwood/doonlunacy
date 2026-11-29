@@ -44,7 +44,9 @@ Set data_dir to the directory containing the demo PAK files. Doon Lunacy
 opens the demo map from DUNE.PAK automatically when the retail scenario is
 missing. To select the demo explicitly, run ./build/src/doonlunacy --demo.
 The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
-Press Escape to exit.
+Press Escape to exit. If you started with units and lose them all while
+enemy forces remain, the skirmish ends in defeat after your last shot lands.
+Buildings cannot train replacement units in the current skirmish mode.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------
