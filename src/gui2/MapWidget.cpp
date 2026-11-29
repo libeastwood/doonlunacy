@@ -40,6 +40,11 @@ int tileDistanceSquared(SPoint first, SPoint second)
     return dx * dx + dy * dy;
 }
 
+bool isExplored(MapClass& map, SPoint tile, const PlayerClass& player)
+{
+    return map.cellExists(tile) && map.getCell(tile)->isExplored(player.getPlayerNumber());
+}
+
 void moveGroup(MapClass& map, SPoint destination, std::vector<UnitClass*>& units)
 {
     std::vector<SPoint> tiles;
@@ -233,11 +238,15 @@ void MapWidget::resetScenario(SPoint pos)
 void MapWidget::pruneSelection()
 {
     GameMan* game = GameMan::Instance();
+    auto* map = game->GetMap();
     for (auto entry = m_selectedList.begin(); entry != m_selectedList.end();)
     {
-        if (entry->second->getStatus(STATUS_DESTROYED) || !game->getObject(entry->first))
+        const auto& object = entry->second;
+        if (object->getStatus(STATUS_DESTROYED) || !game->getObject(entry->first) ||
+            (map && object->getOwner() != game->LocalPlayer() &&
+             !isExplored(*map, object->getPosition(), game->LocalPlayer())))
         {
-            entry->second->clearStatus(STATUS_SELECTED);
+            object->clearStatus(STATUS_SELECTED);
             entry = m_selectedList.erase(entry);
         }
         else
@@ -272,8 +281,9 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     if (!extend)
         clearSelection();
 
-    const auto target = map->getCell(tile)->getObject();
-    if (target && !target->getStatus(STATUS_DESTROYED))
+    const auto& player = game->LocalPlayer();
+    const auto target = isExplored(*map, tile, player) ? map->getCell(tile)->getObject() : ObjectPtr{};
+    if (target && !target->getStatus(STATUS_DESTROYED) && isExplored(*map, target->getPosition(), player))
     {
         const uint32_t id = target->getObjectID();
         if (extend && m_selectedList.erase(id))
@@ -306,7 +316,7 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     const bool forceAttack = m_modPressed & KeyModCtrl;
     const bool visibleEnemy = target &&
         target->getOwner().getTeam() != player.getTeam() &&
-        cell->isExplored(player.getPlayerNumber());
+        cell->isExplored(player.getPlayerNumber()) && isExplored(*map, target->getPosition(), player);
 
     std::vector<UnitClass*> movers;
     for (const auto& entry : m_selectedList)
@@ -427,6 +437,7 @@ void MapWidget::draw(Image& dest, SPoint off)
         return;
 
     pruneSelection();
+    const auto& player = gman->LocalPlayer();
     const auto view = visibleTiles();
     const int columns = view.w;
     const int rows = view.h;
@@ -445,16 +456,14 @@ void MapWidget::draw(Image& dest, SPoint off)
 	}
 	for(ObjectMap::const_iterator objMap = (*objTypeMap).second.begin(); objMap != (*objTypeMap).second.end(); objMap++) {
 	    ObjectPtr object = objMap->second;
-	    if(m_map->cellExists(object->getPosition()) &&
-           m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
+	    if (isExplored(*m_map, object->getPosition(), player))
 		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
 	}
     }
     while(!attributeKeys.empty()) {
 	for(ObjectMap::const_iterator objMap = attributeKeys.top()->begin(); objMap != attributeKeys.top()->end(); objMap++) {
 	    ObjectPtr object = objMap->second;
-	    if(m_map->cellExists(object->getPosition()) &&
-           m_map->getCell(object->getPosition())->isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
+	    if (isExplored(*m_map, object->getPosition(), player))
     		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
 	}
 	attributeKeys.pop();
