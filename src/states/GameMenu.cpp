@@ -14,6 +14,16 @@
 
 #include "states/MentatInfoMenu.h"
 
+namespace {
+class MessageLabel : public GraphicsLabel
+{
+public:
+    using GraphicsLabel::GraphicsLabel;
+    bool handleButtonDown(uint8_t, SPoint) override { return false; }
+    bool handleButtonUp(uint8_t, SPoint) override { return false; }
+};
+}
+
 GameMenuState::GameMenuState(HOUSETYPE house, bool demo)
     : m_house(house), m_demo(demo)
 {
@@ -28,7 +38,7 @@ GameMenuState::~GameMenuState()
 void GameMenuState::draw()
 {
     m_topFrame = new Frame();
-    m_messageLabel = new GraphicsLabel(ImagePtr());
+    m_messageLabel = new MessageLabel(ImagePtr());
     m_sideBarFrame = new Frame();
     m_radarFrame = new Frame();
 
