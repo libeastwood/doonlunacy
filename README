@@ -4,7 +4,7 @@ Doon Lunacy
 Linux development build
 -----------------------
 
-Doon Lunacy uses a C++14 compiler, CMake, pkg-config, SDL 1.2, SDL_mixer 1.2,
+Doon Lunacy uses a C++17 compiler, CMake, pkg-config, SDL 1.2, SDL_mixer 1.2,
 Python 3 development headers, Boost.Filesystem and Boost.Python built for the
 same Python version. Build and install libeastwood with SDL support first.
 The build was verified with libeastwood revision 670acb6.
