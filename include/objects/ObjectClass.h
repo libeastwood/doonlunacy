@@ -105,6 +105,7 @@ class ObjectClass : protected Rect
 
     void handleDamage(int16_t damage, ObjectPtr damager = ObjectPtr());
     inline int16_t getHealth() const { return m_health; }
+    void setStartingHealth(float fraction);
     void setVisible(bool status, int team = -1);
 
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);

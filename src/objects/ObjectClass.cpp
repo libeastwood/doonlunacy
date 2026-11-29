@@ -330,6 +330,15 @@ SPoint ObjectClass::getClosestCentrePoint(SPoint objectPos) const
     return getCentrePoint();
 }
 
+void ObjectClass::setStartingHealth(float fraction)
+{
+    m_health = std::max(1.0f, m_maxHealth * fraction);
+    if (fraction < HEAVILYDAMAGEDRATIO)
+        setStatus(STATUS_BADLYDAMAGED);
+    else
+        clearStatus(STATUS_BADLYDAMAGED);
+}
+
 int ObjectClass::getHealthColour() const
 {
     float healthPercent = (float)m_health / (float)m_maxHealth;
