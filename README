@@ -32,7 +32,10 @@ a separate configuration directory, for example for a test run.
 
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click
-an empty tile to move it. Press Escape to return to the menu.
+an empty tile to move it or a visible enemy to attack it. Armed opponents
+engage nearby hostile units. A skirmish ends when one team loses its units
+and structures. Use Restart to play the same scenario again, or Escape to
+return to the menu.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

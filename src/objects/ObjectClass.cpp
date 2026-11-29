@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 
 #include "GameMan.h"
@@ -112,15 +113,25 @@ void ObjectClass::assignToMap(SPoint pos)
 	}
 }
 
-bool ObjectClass::canAttack(ObjectPtr object) const
+bool ObjectClass::canAttack(const ObjectPtr& object) const
 {
-    if ( (object != NULL) && !object->getStatus(STATUS_DESTROYED) 
-	    && ( object->hasAttribute(OBJECT_STRUCTURE) || !object->hasAttribute(OBJECT_AIRUNIT) )
-	    && ( (object->getOwner().getTeam() != m_owner->getTeam() ) 
-		|| object->getObjectName() == "Sandworm") && object->isVisible(m_owner->getTeam()) ) 
-	return true;
-    else
-	return false;
+    return object && !object->getStatus(STATUS_DESTROYED) &&
+           object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
+           object->getOwner().getTeam() != m_owner->getTeam();
+}
+
+Rect ObjectClass::getCombatBounds() const
+{
+    SPoint origin = getRealPosition();
+    if (hasAttribute(OBJECT_UNIT))
+        origin -= getSize() / 2;
+    return Rect(origin, getSize());
+}
+
+SPoint ObjectClass::getCombatPosition() const
+{
+    const Rect bounds = getCombatBounds();
+    return bounds.getPosition() + getSize() / 2;
 }
 
 void ObjectClass::setDrawnPos(SPoint off, SPoint view)
@@ -229,7 +240,10 @@ bool ObjectClass::destroy()
 	//if (deathSound != NONE)
 	//	soundPlayer->playSound(deathSound);
 
-	m_graphic = DataCache::Instance()->getGameData(m_deathAnim)->getImage((m_owner == NULL) ? (HOUSETYPE)HOUSE_HARKONNEN : (HOUSETYPE)m_owner->getHouse());
+        if (m_deathAnim != "NoneType")
+            m_graphic = DataCache::Instance()->getGameData(m_deathAnim)->getImage(
+                static_cast<HOUSETYPE>(m_owner->getHouse()));
+        m_curAnimFrame = 0;
 
 	setStatus(STATUS_DESTROYED);
 	m_frameTimer = m_frameTime;
@@ -267,68 +281,30 @@ void ObjectClass::doDeath(Image& dest)
 
 ObjectPtr ObjectClass::findTarget()
 {
-    ObjectPtr	tempTarget,
-		closestTarget;
-
-    int	checkRange,
-	xPos = x,
-	yPos = y;
-
-    MapClass * map = m_owner->getMap();
-
-    float closestDistance = 1000000.0;
-
-    //searches for a target in an area like as shown below 
-    //                     *****
-    //                   *********
-    //                  *****T*****
-    //                   *********
-    //                     *****
-
-    if (m_attackMode == STANDGROUND)
-	checkRange = m_weaponRange;
-    else
-	checkRange = m_guardRange;
-
-    int xCheck = xPos - checkRange;
-
-    if (xCheck < 0)
-	xCheck = 0;
-
-    int yCheck;
-
-    while ((xCheck < m_owner->getMap()->w) && ((xCheck - xPos) <=  checkRange))
+    const SPoint origin = getPosition();
+    MapClass* map = m_owner->getMap();
+    const int range = getViewRange();
+    ObjectPtr nearest;
+    float nearestDistance = range + 1;
+    for (int x = std::max<int>(0, origin.x - range);
+         x <= std::min<int>(map->w - 1, origin.x + range); ++x)
     {
-	yCheck = (yPos - lookDist[abs(xCheck - xPos)]);
-
-	if (yCheck < 0)
-	    yCheck = 0;
-
-	while ((yCheck < m_owner->getMap()->h) && ((yCheck - yPos) <=  lookDist[abs(xCheck - xPos)]))
-	{
-	    if (map->getCell(SPoint(xCheck,yCheck))->hasAnObject())
-	    {
-		tempTarget = map->getCell(SPoint(xCheck,yCheck))->getObject();
-
-		if (((tempTarget->getObjectName() != "Wall") || (closestTarget == NULL)) && canAttack(tempTarget))
-		{
-		    float targetDistance = blockDistance( getPosition(), tempTarget->getPosition());
-		    if (targetDistance < closestDistance)
-		    {
-			closestTarget = tempTarget;
-			closestDistance = targetDistance;
-		    }
-		}
-	    }
-
-	    yCheck++;
-	}
-
-	xCheck++;
-	yCheck = yPos;
+        for (int y = std::max<int>(0, origin.y - range);
+             y <= std::min<int>(map->h - 1, origin.y + range); ++y)
+        {
+            auto* cell = map->getCell(SPoint(x, y));
+            if (!cell->isExplored(m_owner->getPlayerNumber()))
+                continue;
+            const ObjectPtr candidate = cell->getObject();
+            const float distance = origin.distance(SPoint(x, y));
+            if (distance <= range && distance < nearestDistance && canAttack(candidate))
+            {
+                nearest = candidate;
+                nearestDistance = distance;
+            }
+        }
     }
-
-    return closestTarget;
+    return nearest;
 }
 
 /* virtual */
@@ -426,30 +402,28 @@ bool ObjectClass::setDestination(ConstSPoint realDestination, uint32_t status)
     return false;
 }
 
-bool ObjectClass::attack() {
+bool ObjectClass::attack()
+{
     bool inRange = false;
-    if(getStatus(STATUS_ATTACKING)) {
-	if(m_weapons.empty())
-    	    clearStatus(STATUS_ATTACKING);
-	else {
+    GameMan* game = GameMan::Instance();
+    for (const auto& weapon : m_weapons)
+    {
+        if (!getStatus(STATUS_ATTACKING) ||
+            getCombatPosition().distance(m_realDestination) > weapon->getRange() * BLOCKSIZE)
+            continue;
 
-	    for(std::vector<WeaponPtr>::const_iterator weapon = m_weapons.begin(); weapon != m_weapons.end(); weapon++) {
-		if(getRealPosition().distance(m_realDestination) <= (*weapon)->getRange()*BLOCKSIZE) {
-		    inRange = true;
-		    if((*weapon)->loaded()) {
-			WeaponPtr missile(new WeaponClass(*(*weapon).get()));
-			GameMan::Instance()->addObject(missile);
-			missile->setShooter(GameMan::Instance()->getObject(getObjectID()));
-			missile->setDestination(m_realDestination);
-		    }
-		}
-	    }
-	    if(inRange && getStatus(STATUS_MOVING)) {
-		clearStatus(STATUS_MOVING);
-		setStatus(STATUS_JUSTSTOPPEDMOVING);
-		setStatus(STATUS_NEXTSPOTFOUND);
-	    }
-	}
+        inRange = true;
+        weapon->tickReload();
+        if (weapon->loaded())
+        {
+            auto projectile = std::make_shared<WeaponClass>(*weapon);
+            projectile->setShooter(game->getObject(getObjectID()));
+            if (projectile->setDestination(m_realDestination))
+            {
+                weapon->beginReload();
+                game->addObject(projectile);
+            }
+        }
     }
     return inRange;
 }

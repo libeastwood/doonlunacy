@@ -107,6 +107,15 @@ void MapWidget::clearSelection()
     m_selectedList.clear();
 }
 
+void MapWidget::resetScenario(SPoint pos)
+{
+    clearSelection();
+    m_mouseButtonDown = false;
+    m_speed = SPoint(0, 0);
+    setMapPosition(pos);
+    setEnabled(true);
+}
+
 void MapWidget::pruneSelection()
 {
     GameMan* game = GameMan::Instance();
@@ -162,16 +171,27 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
 
     if (button == SDL_BUTTON_RIGHT)
     {
+        if (!enabled())
+            return true;
+
         const bool forceAttack = m_modPressed & KMOD_CTRL;
-        uint32_t status = forceAttack ? STATUS_ATTACKING : STATUS_DEFAULT;
-        if (target && target->getOwner() != game->LocalPlayer())
-            status |= STATUS_ATTACKING;
+        const bool visibleEnemy = target &&
+            target->getOwner().getTeam() != game->LocalPlayer().getTeam() &&
+            map->getCell(tile)->isExplored(game->LocalPlayer().getPlayerNumber());
 
         for (const auto& entry : m_selectedList)
         {
             const ObjectPtr& selected = entry.second;
-            if (selected->getStatus(STATUS_CONTROLLABLE) && selected->hasAttribute(OBJECT_UNIT))
-                static_cast<UnitClass&>(*selected).setDestination(worldPosition, status);
+            if (!selected->getStatus(STATUS_CONTROLLABLE) || !selected->hasAttribute(OBJECT_UNIT))
+                continue;
+
+            auto& unit = static_cast<UnitClass&>(*selected);
+            if (forceAttack)
+                unit.setDestination(worldPosition, STATUS_ATTACKING);
+            else if (visibleEnemy)
+                unit.orderAttack(target);
+            else
+                unit.setDestination(worldPosition, STATUS_DEFAULT);
         }
         return true;
     }

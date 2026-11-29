@@ -9,45 +9,27 @@ class WeaponClass : public ObjectClass
     public:
 	WeaponClass(const PlayerClass& newOwner, const std::string& weaponName, uint32_t attribute = 0);
 	inline void setShooter(ObjectPtr shooter) { m_shooter = shooter; }
-	virtual void draw(Image& dest, SPoint off, SPoint view);
 	virtual void update(float dt);
 	virtual bool destroy();
 	virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
-	inline bool isDirectShot() { return (m_source == m_destination); }
+        int16_t getRange() const { return m_range; }
+        int getImpactRadius() const;
+        void tickReload() { if (m_reloadTimer > 0) --m_reloadTimer; }
+        bool loaded() const { return m_reloadTimer == 0; }
+        void beginReload() { m_reloadTimer = m_reloadTime; }
 
-	inline int16_t getRange() { return m_range; }
-	inline bool loaded() {
-	    bool reload = --m_reloadTimer == 0;
-	    if(reload)
-		m_reloadTimer = m_reloadTime;
-	    return reload;
-	}
-
-	void dealDamage(ObjectPtr object, SPoint realPos);
-
+        void dealDamage(const ObjectPtr& object, SPoint impact);
 
     private:
-	int16_t	m_damage,
-		m_damagePiercing, //from 0 for none to 10 max
-		m_damageRadius,
-		m_deathFrame,
-		m_inaccuracy,
-		m_range,
-		m_reloadTime,
-		m_reloadTimer;
+        int16_t m_damage,
+                m_damagePiercing,
+                m_damageRadius,
+                m_inaccuracy,
+                m_range;
+        int m_reloadTime;
+        int m_reloadTimer = 0;
 
-	float   m_destAngle,
-		m_angleLeft,
-		m_angleRight,
-		m_acceleration,
-		m_initialSpeed,
-		m_initialXSpeed,
-		m_initialYSpeed,
-		m_distanceTraveled;
-
-	uint32_t m_deathSound;
-
-	SPoint  m_source;
+        PointFloat m_direction;
 
 	ObjectPtr m_shooter;
 

@@ -45,16 +45,7 @@ void GameMan::AddPlayer(HOUSETYPE House, bool ai, int team)
 	exit(EXIT_FAILURE);
     }
 
-    if (ai == true)
-    {
-	//player[House] = new AiPlayerClass(House,House,House,DEFAULT_STARTINGCREDITS,InitSettings->Difficulty,team);
-	LOG(LV_WARNING, "GameMan" , "Trying to create unimplemented ai player!");
-    }
-
-    else
-    {
-	m_players.emplace_back(PlayerClass(House, House, House, DEFAULT_STARTINGCREDITS, team));
-    }
+    m_players.emplace_back(House, House, House, DEFAULT_STARTINGCREDITS, team, ai);
 
     m_players[House].assignMapPlayerNum(House);
 }
@@ -146,7 +137,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -173,7 +164,8 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse)
     m_localHouse = localHouse;
     m_players.reserve(NUM_HOUSES);
     for (int house = 0; house < NUM_HOUSES; ++house)
-        AddPlayer(static_cast<HOUSETYPE>(house), false, house == localHouse ? 1 : 2);
+        AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse,
+                  house == localHouse ? 1 : 2);
 
     eastwood::IniFile::KeyListHandle myListHandle;
 
@@ -344,7 +336,40 @@ void GameMan::TakeMapScreenshot(std::string filename)
 
    }
    */
-void GameMan::Update(float dt)
+SkirmishOutcome GameMan::getSkirmishOutcome() const
+{
+    if (m_players.empty())
+        return SkirmishOutcome::Draw;
+
+    const int localTeam = m_players[m_localHouse].getTeam();
+    bool localSurvives = false;
+    bool opponentSurvives = false;
+    for (const auto& group : m_objects)
+    {
+        if (!(group.first & (OBJECT_UNIT | OBJECT_STRUCTURE)))
+            continue;
+
+        for (const auto& entry : group.second)
+        {
+            const ObjectPtr& object = entry.second;
+            if (object->getStatus(STATUS_DESTROYED))
+                continue;
+            if (object->getOwner().getTeam() == localTeam)
+                localSurvives = true;
+            else
+                opponentSurvives = true;
+            if (localSurvives && opponentSurvives)
+                return SkirmishOutcome::Ongoing;
+        }
+    }
+    if (localSurvives)
+        return SkirmishOutcome::Victory;
+    if (opponentSurvives)
+        return SkirmishOutcome::Defeat;
+    return SkirmishOutcome::Draw;
+}
+
+void GameMan::Update(float dt, bool advanceBattle)
 {
     // Projectiles created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
@@ -355,13 +380,14 @@ void GameMan::Update(float dt)
         {
             if (object->second->clearObject())
             {
-                if (m_map)
+                if (m_map && !(group.first & OBJECT_WEAPON))
                     m_map->removeObjectFromMap(object->first);
                 object = objects.erase(object);
             }
             else
             {
-                object->second->update(dt);
+                if (advanceBattle || object->second->getStatus(STATUS_DESTROYED))
+                    object->second->update(dt);
                 ++object;
             }
         }

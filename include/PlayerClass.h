@@ -14,7 +14,7 @@ class StructureClass;
 class PlayerClass 
 {
   public:
-    PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team);
+    PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team, bool ai = false);
 	virtual ~PlayerClass();
 	
 	void assignMapPlayerNum(int newMapPlayerNum);
