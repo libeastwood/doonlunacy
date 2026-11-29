@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <limits>
+
 #include "DataCache.h"
 #include "Definitions.h"
 #include "GameMan.h"
@@ -40,6 +43,11 @@ void PlayerClass::assignMapPlayerNum(int newMapPlayerNum)
 	m_mapPlayerNum = newMapPlayerNum;
     else
 	m_mapPlayerNum = 0;
+}
+
+void PlayerClass::addCredits(int amount) noexcept
+{
+    m_credits += std::clamp(amount, 0, std::numeric_limits<int>::max() - m_credits);
 }
 
 bool PlayerClass::spendCredits(int cost) noexcept

@@ -659,6 +659,16 @@ void MapGenerator::smoothSpot(SPoint spotPos)
     }
 }
 
+void MapGenerator::refreshTerrain(SPoint tile)
+{
+    smoothSpot(tile);
+    for (int direction : {UP, DOWN, LEFT, RIGHT}) {
+        const SPoint next = m_map->getMapPos(direction, tile);
+        if (m_map->cellExists(next))
+            smoothSpot(next);
+    }
+}
+
 void MapGenerator::smoothTerrain()
 {
     int i, j;

@@ -58,6 +58,7 @@ class MapGenerator : public Singleton<MapGenerator>
     
     bool fixCell(SPoint& cellPos);
     void fixWalls(SPoint pos);
+    void refreshTerrain(SPoint tile);
 
     //@}
 

@@ -43,6 +43,7 @@ SET( DOONLUNACY_BASE_SRCS
   #structures/ConstructionYardClass.cpp
   objects/BuilderClass.cpp
   objects/AirUnit.cpp
+  objects/Harvester.cpp
   objects/GroundUnit.cpp
   objects/InfantryClass.cpp
   objects/ObjectClass.cpp

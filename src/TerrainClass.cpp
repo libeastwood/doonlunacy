@@ -32,6 +32,24 @@ TerrainClass::~TerrainClass()
 
 }
 
+void TerrainClass::setType(int type)
+{
+    m_type = type;
+    m_spice = type == Terrain_ThickSpice ? 200 : type == Terrain_Spice ? 100 : 0;
+}
+
+int TerrainClass::harvestSpice(int amount)
+{
+    const int taken = std::clamp(amount, 0, m_spice);
+    m_spice -= taken;
+    const int newType = m_spice == 0 ? Terrain_Sand : m_spice <= 100 ? Terrain_Spice : Terrain_ThickSpice;
+    if (taken > 0 && m_type != newType) {
+        m_type = newType;
+        MapGenerator::Instance()->refreshTerrain(*this);
+    }
+    return taken;
+}
+
 void TerrainClass::draw(Image& dest, SPoint pos)
 {
     if (isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))

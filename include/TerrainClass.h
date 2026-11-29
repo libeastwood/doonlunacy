@@ -102,13 +102,14 @@ class TerrainClass  : public UPoint
 	inline bool hasANonInfantryGroundObject() { return !m_assignedNonInfantryGroundObjects.empty(); }
 	inline bool hasInfantry() { return !m_assignedInfantry.empty(); }
 	*/
-	inline bool hasSpice() { return (fixDouble(m_spice) > 0.0); }
+	bool hasSpice() const { return m_spice > 0; }
+        int harvestSpice(int amount);
 
 	inline int getTile() { return m_tile; }
 	inline void setTile(int newTile) { m_tile = newTile; }
 
 	inline int getType() { return m_type; }
-	inline void setType(int newType) { m_type = newType; }
+	void setType(int newType);
 
 	bool isMountain() { return  (m_type == Terrain_Mountain); }
 
@@ -166,10 +167,10 @@ class TerrainClass  : public UPoint
 	clock_t	*m_lastAccess;
 
 	//! How difficult it is to move in this cell
-	float m_difficulty,
+	float m_difficulty;
 
 	      //! How much spice on this particular cell is left
-	      m_spice;
+	        int m_spice;
 
 	int	m_hideTile,
 		m_fogTile,
