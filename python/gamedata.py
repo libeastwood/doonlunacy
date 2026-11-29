@@ -21,6 +21,11 @@ class MapMach(GameDataConst):
         GameDataConst.__init__(self)
         self.filename = "DUNE:MAPMACH.CPS"
 
+class CampaignRegions(GameDataConst):
+    def __init__(self):
+        GameDataConst.__init__(self)
+        self.filename = "DUNE:DUNERGN.CPS"
+
 class Screen(GameDataConst):
     def __init__(self):
         GameDataConst.__init__(self)

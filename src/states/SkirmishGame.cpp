@@ -4,6 +4,9 @@
 #include <cstdio>
 
 #include "Colours.h"
+#include "states/CampaignRegionMenu.h"
+#include "states/MentatInfoMenu.h"
+#include <eastwood/StringFile.h>
 #include "Settings.h"
 #include "ResMan.h"
 #include "gui2/Button.h"
@@ -151,13 +154,9 @@ private:
 }
 
 SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level, Mode mode)
-    : GameMenuState(house), m_mode(mode)
+    : GameMenuState(house), m_scenario(campaignScenarioPath(house, level)), m_mode(mode),
+      m_scenarioNumber(level)
 {
-    static const char houseCodes[] = {'A', 'O', 'H', 'S', 'F', 'M'};
-    char mission[32];
-    std::snprintf(mission, sizeof(mission), "SCENARIO:SCEN%c%03d.INI",
-                  houseCodes[m_house], level);
-    m_scenario = mission;
 }
 
 SkirmishGameState::SkirmishGameState()
@@ -177,7 +176,9 @@ bool SkirmishGameState::loadScenario()
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.
-    m_trackOutcome = game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
+    m_briefingPending = m_mode == Mode::Campaign;
+    m_shownSpice = -1;
+    m_trackOutcome = m_mode == Mode::Campaign || game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
     m_outcome = SkirmishOutcome::Ongoing;
     m_paused = false;
     return true;
@@ -209,10 +210,25 @@ int SkirmishGameState::Execute(float dt)
 
     const int result = GameMenuState::Execute(dt);
     m_mapWidget->updateCamera(dt);
+    if (m_briefingPending) {
+        m_briefingPending = false;
+        mp_parent->PushState(new MentatInfoMenuState(m_house, DataCache::Instance()->getBriefingText(
+            campaignMission(m_scenarioNumber), eastwood::MISSION_DESCRIPTION, m_house)));
+        return result;
+    }
     if (m_trackOutcome)
     {
-        m_outcome = GameMan::Instance()->getSkirmishOutcome();
-        if (m_outcome != SkirmishOutcome::Ongoing)
+        auto* game = GameMan::Instance();
+        m_outcome = m_mode == Mode::Campaign ? game->getCampaignOutcome() : game->getSkirmishOutcome();
+        if (m_outcome != SkirmishOutcome::Ongoing) {
+            updateHud();
+            if (m_mode == Mode::Campaign) {
+                const auto text = m_outcome == SkirmishOutcome::Victory ? eastwood::MISSION_WIN : eastwood::MISSION_LOSE;
+                mp_parent->PushState(new MentatInfoMenuState(m_house, DataCache::Instance()->getBriefingText(
+                    campaignMission(m_scenarioNumber), text, m_house)));
+            }
+        } else if (m_mode == Mode::Campaign && game->campaignObjective().quota > 0 &&
+                   game->LocalPlayer().getStoredSpice() != m_shownSpice)
             updateHud();
     }
     updateProductionButton();
@@ -228,7 +244,7 @@ void SkirmishGameState::JustMadeInactive()
 
 void SkirmishGameState::updateHud()
 {
-    const char* caption = m_demo ? "Dune II demo" : "";
+    std::string caption = m_demo ? "Dune II demo" : "";
     switch (m_outcome)
     {
         case SkirmishOutcome::Victory: caption = "Victory"; break;
@@ -240,6 +256,20 @@ void SkirmishGameState::updateHud()
             break;
     }
     const bool finished = m_outcome != SkirmishOutcome::Ongoing;
+    if (m_mode == Mode::Campaign) {
+        const auto mission = campaignMission(m_scenarioNumber);
+        const auto* game = GameMan::Instance();
+        m_shownSpice = game->LocalPlayer().getStoredSpice();
+        if (!finished && !m_paused) {
+            caption = "Mission " + std::to_string(mission);
+            if (game->campaignObjective().quota > 0)
+                caption += "  Spice " + std::to_string(m_shownSpice) + "/" + std::to_string(game->campaignObjective().quota);
+        }
+        const bool won = m_outcome == SkirmishOutcome::Victory;
+        if (won && mission == 9)
+            caption = "Campaign complete";
+        m_restartButton->setCaption(won ? (mission == 9 ? "Finish" : "Choose region") : "Retry mission");
+    }
     m_messageLabel->setLabel(caption);
     m_pauseButton->setCaption(m_paused ? "Resume" : "Pause");
     m_pauseButton->setVisible(!finished);
@@ -326,7 +356,20 @@ void SkirmishGameState::draw()
     m_restartButton->setSize(SPoint(112, 24));
     m_restartButton->setPosition(SPoint(16, 16));
     m_restartButton->setVisible(false);
-    m_restartButton->onClick.connect([this] { m_restartRequested = true; });
+    m_restartButton->onClick.connect([this] {
+        if (m_mode == Mode::Campaign && m_outcome == SkirmishOutcome::Victory) {
+            const int mission = campaignMission(m_scenarioNumber);
+            if (mission == 9)
+                PopState();
+            else
+                mp_parent->PushState(new CampaignRegionMenu(m_house, mission, [this](int next) {
+                    m_scenarioNumber = next;
+                    m_scenario = campaignScenarioPath(m_house, next);
+                    m_restartRequested = true;
+                }));
+        } else
+            m_restartRequested = true;
+    });
     m_radarFrame->addChild(m_restartButton);
     updateHud();
 }

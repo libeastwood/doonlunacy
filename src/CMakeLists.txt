@@ -51,13 +51,14 @@ SET( DOONLUNACY_BASE_SRCS
   objects/RefineryClass.cpp
   objects/UnitClass.cpp
   objects/WeaponClass.cpp
+  Campaign.cpp
   GameMan.cpp
   #ObjectTree.cpp
   #ObjectPointer.cpp
 )
 
 SET( DOONLUNACY_STATE_SRCS
-  #CampaignMenu.cpp
+  states/CampaignRegionMenu.cpp
   states/Editor.cpp
   states/HouseChoiceMenu.cpp
   states/HouseChoiceInfoMenu.cpp
@@ -121,6 +122,8 @@ TARGET_COMPILE_DEFINITIONS(doonlunacy PRIVATE RELATIVE_GAME_DIR="${DOONLUNACY_RE
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 IF(BUILD_TESTING)
+  ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
+  ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE SDL3::SDL3)
   ADD_TEST(NAME map-seed COMMAND doonlunacy-map-seed-test)

@@ -206,6 +206,11 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
 
     Clear();
     m_campaign = campaign;
+    m_elapsed = 0;
+    m_objective = {scenario.getIntValue("BASIC", "WinFlags", 0),
+                   scenario.getIntValue("BASIC", "LoseFlags", 0),
+                   scenario.getIntValue(houseNames[localHouse], "Quota", 0),
+                   60.0f * scenario.getIntValue("BASIC", "TimeOut", 0)};
     m_tacticalPos = SPoint(tacticalPos % scenarioWidth, tacticalPos / scenarioWidth);
     m_map = MapGenerator::Instance()->createOldMap(fields, seed, blooms);
     m_localHouse = localHouse;
@@ -362,8 +367,29 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
     return SkirmishOutcome::Ongoing;
 }
 
+SkirmishOutcome GameMan::getCampaignOutcome() const
+{
+    bool friendlyBase = false;
+    bool enemyBase = false;
+    for (const auto& [attributes, objects] : m_objects) {
+        if (!(attributes & OBJECT_STRUCTURE))
+            continue;
+        for (const auto& [id, object] : objects) {
+            if (object->getStatus(STATUS_DESTROYED) || !countsAsCampaignBase(object->getObjectName()))
+                continue;
+            if (object->getOwner() == LocalPlayer())
+                friendlyBase = true;
+            else
+                enemyBase = true;
+        }
+    }
+    return m_objective.evaluate(friendlyBase, enemyBase, LocalPlayer().getStoredSpice(), m_elapsed);
+}
+
 void GameMan::Update(float dt, bool advanceBattle)
 {
+    if (m_campaign && advanceBattle)
+        m_elapsed += dt;
     // Objects created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
     for (auto& group : m_objects)

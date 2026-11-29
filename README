@@ -104,7 +104,10 @@ or press Escape to cancel placement. A newly built refinery deploys a
 harvester as soon as a neighboring tile is clear. Campaign harvesters seek a
 reachable spice field, collect a load and return to an owned refinery to add
 the delivery to your credits. Right-click explored spice to resume harvesting
-after a move or stop order. Campaign objectives and progression are pending.
+after a move or stop order. The spice quota counts delivered credits still in
+storage. Starting funds are available to build the base. The Mentat briefs
+and debriefs each mission. After a victory choose a region on the strategic
+map. Defeat offers a retry, and mission nine completes the house campaign.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

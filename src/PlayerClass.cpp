@@ -47,13 +47,16 @@ void PlayerClass::assignMapPlayerNum(int newMapPlayerNum)
 
 void PlayerClass::addCredits(int amount) noexcept
 {
-    m_credits += std::clamp(amount, 0, std::numeric_limits<int>::max() - m_credits);
+    const int delivered = std::clamp(amount, 0, std::numeric_limits<int>::max() - m_credits);
+    m_storedSpice += delivered;
+    m_credits += delivered;
 }
 
 bool PlayerClass::spendCredits(int cost) noexcept
 {
     if (cost < 0 || cost > m_credits)
         return false;
+    m_storedSpice -= std::min(cost, m_storedSpice);
     m_credits -= cost;
     return true;
 }
