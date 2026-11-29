@@ -15,6 +15,7 @@
 
 #include "objects/BuilderClass.h"
 #include "objects/StructureClass.h"
+#include "objects/RefineryClass.h"
 #include "objects/AirUnit.h"
 #include "objects/GroundUnit.h"
 #include "objects/InfantryClass.h"
@@ -166,6 +167,8 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 	  */
     else if(objectClass == "Builder")
 	newObject.reset(new BuilderClass(Owner, itemName));
+    else if(objectClass == "Structure" && itemName == "Refinery")
+        newObject.reset(new RefineryClass(Owner));
     else if(objectClass == "Structure")
 	newObject.reset(new StructureClass(Owner, itemName));
     else
@@ -357,7 +360,7 @@ SkirmishOutcome GameMan::getSkirmishOutcome() const
 
 void GameMan::Update(float dt, bool advanceBattle)
 {
-    // Projectiles created during an update start ticking on the next frame.
+    // Objects created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
     for (auto& group : m_objects)
     {

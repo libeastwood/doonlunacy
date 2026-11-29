@@ -100,7 +100,8 @@ Set data_dir in config.py to the directory containing the original Dune II
 Single Player, then Campaign. Select Atreides, Ordos or Harkonnen and choose
 Yes to load that house's first scenario. Select your Construction Yard to
 place a refinery for 400 credits on clear rock near the yard. Right-click
-or press Escape to cancel placement. The scenario uses Doon Lunacy's
+or press Escape to cancel placement. A newly built refinery deploys a
+harvester as soon as a neighboring tile is clear. The scenario uses Doon Lunacy's
 current battle rules. Spice harvesting, campaign objectives and progression
 are pending.
 

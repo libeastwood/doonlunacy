@@ -25,6 +25,8 @@ class StructureClass : public ObjectClass
     void setJustPlaced();
 
   protected:
+    ObjectPtr deployUnitNearby(const char* unit);
+
     int m_powerRequirement,
     
     /*!

@@ -2,6 +2,7 @@
 
 #include "MapClass.h"
 #include "objects/BuilderClass.h"
+#include "objects/RefineryClass.h"
 
 namespace {
 constexpr UnitProduction infantry{"Infantry", 100, 3};
@@ -72,11 +73,13 @@ bool BuilderClass::placeRefinery(PlayerClass& player, SPoint tile) const
     if (!reach.containsPartial(Rect(tile, UPoint(width, height))))
         return false;
 
-    const auto refinery = player.placeStructure(getObjectID(), yard, "Refinery", tile);
-    if (!refinery)
+    const auto structure = player.placeStructure(getObjectID(), yard, "Refinery", tile);
+    if (!structure)
         return false;
     player.spendCredits(refineryCost);
-    static_cast<StructureClass&>(*refinery).setJustPlaced();
+    static_cast<StructureClass&>(*structure).setJustPlaced();
+    if (auto* refinery = dynamic_cast<RefineryClass*>(structure.get()))
+        refinery->requestHarvester();
     return true;
 }
 
@@ -90,26 +93,8 @@ void BuilderClass::update(float dt)
     if (m_trainingTime > 0)
         return;
 
-    const auto& owner = getOwner();
-    auto* map = owner.getMap();
-    const auto position = getPosition();
-    const int right = position.x + (w + BLOCKSIZE - 1) / BLOCKSIZE;
-    const int bottom = position.y + (h + BLOCKSIZE - 1) / BLOCKSIZE;
-    for (int row = position.y - 1; row <= bottom; ++row)
-        for (int column = position.x - 1; column <= right; ++column)
-        {
-            if (column >= position.x && column < right && row >= position.y && row < bottom)
-                continue;
-            const SPoint tile(column, row);
-            if (!map->cellExists(tile))
-                continue;
-            auto* cell = map->getCell(tile);
-            if (!cell->isMountain() && !cell->hasAGroundObject() && owner.placeUnit(m_recipe->unit, tile))
-            {
-                m_producing = false;
-                return;
-            }
-        }
+    if (deployUnitNearby(m_recipe->unit))
+        m_producing = false;
 }
 
 // vim:ts=8:sw=4:et

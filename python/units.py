@@ -72,6 +72,16 @@ class Launcher(GroundUnit):
         self.radius = 6
         self.speed = 0.2
 
+class Harvester(GroundUnit):
+    def __init__(self):
+        GroundUnit.__init__(self)
+        self.graphic = ObjPic_Harvester()
+        self.armor = 5
+        self.health = self.maxHealth = 600
+        self.radius = 7
+        self.speed = 0.35
+        self.viewRange = 4
+
 class MCV(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
@@ -209,6 +219,7 @@ units = {
         
         'Deviator' : Deviator,
         'Devastator' : Devastator,
+        'Harvester' : Harvester,
         'MCV' : MCV,
         'Quad' : Quad,
         'Raider' : Raider,
