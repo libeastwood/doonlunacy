@@ -10,7 +10,8 @@
 //FIXME:When it's done these includes should be moved to Items.h
 #include "objects/ObjectClass.h"
 
-PlayerClass::PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team)
+PlayerClass::PlayerClass(int newPlayerNumber, int newHouse, int newColour, int newCredits, int team, bool ai)
+    : m_ai(ai)
 {
     m_mapPlayerNum = newPlayerNumber;
 

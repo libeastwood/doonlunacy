@@ -185,7 +185,8 @@ void UnitClass::navigate()
                     {
                         m_checkTimer = 100;
 
-                        if (!AStarSearch() && (++m_noCloserPointCount >= 3))
+                        if (!AStarSearch() && !getStatus(STATUS_ATTACKING) &&
+                            ++m_noCloserPointCount >= 3)
                         { //try searching for a path a number of times then give up
 /*                            if (m_target && m_targetFriendly
                                     && (m_target->getObjectName() != "Repair Yard")
@@ -239,7 +240,7 @@ void UnitClass::navigate()
             }
         }
 
-        else if (!m_target) //not moving and not wanting to go anywhere, do some random turning
+        else if (!getStatus(STATUS_ATTACKING)) // Random idle turning.
         {
             if (getRandom<uint16_t>(0, RANDOMTURNTIMER) == 0)
                 m_nextSpotAngle = getRandom<uint8_t>(0, 7); //choose a random one of the eight possible angles
@@ -270,10 +271,14 @@ void UnitClass::playSelectSound() {
 /*virtual*/
 bool UnitClass::setDestination(ConstSPoint realDestination, uint32_t status)
 {
+    if ((status & STATUS_ATTACKING) && m_weapons.empty())
+        return false;
+
     const bool moving = getStatus(STATUS_MOVING);
     if (!ObjectClass::setDestination(realDestination, status))
         return false;
 
+    m_trackingTarget = false;
     m_pathList.clear();
     m_checkTimer = 0;
     m_noCloserPointCount = 0;
@@ -308,6 +313,7 @@ void UnitClass::setPosition(SPoint pos)
     m_nextSpotAngle = m_drawnAngle;
     clearStatus(STATUS_PICKEDUP);
     m_target.reset();
+    m_trackingTarget = false;
     m_pathList.clear();
     m_noCloserPointCount = 0;
 }
@@ -370,73 +376,42 @@ void UnitClass::setSpeeds()
 
 /*virtual*/
 
-/*
-void UnitClass::setTarget(ObjectPtr newTarget)
+bool UnitClass::orderAttack(const ObjectPtr& target)
 {
-#if 0
-	if (goingToRepairYard && target && (target.getObjPointer()->getItemID() == Structure_RepairYard))
-	{
-		((RepairYardClass*)target.getObjPointer())->unBook();
-		goingToRepairYard = false;
-	}
+    if (!canAttack(target) ||
+        !setDestination(target->getCombatPosition(), STATUS_ATTACKING))
+        return false;
 
-	ObjectClass::setTarget(newTarget);
-
-	if(target
-		&& (target.getObjPointer()->getOwner() == getOwner())
-		&& (target.getObjPointer()->getItemID() == Structure_RepairYard)
-		&& (itemID != Unit_Carryall) && (itemID != Unit_Frigate)
-		&& (itemID != Unit_Ornithopter))
-	{
-		((RepairYardClass*)target.getObjPointer())->book();
-		goingToRepairYard = true;
-	}
-#endif
+    m_target = target;
+    m_trackingTarget = true;
+    return true;
 }
-*/
-void UnitClass::targeting()
+
+bool UnitClass::targeting()
 {
-    if(m_target) {
-	m_destination = m_target->getPosition();
-
+    if (m_trackingTarget)
+    {
+        const auto target = m_target.lock();
+        if (!canAttack(target) || !GameMan::Instance()->getObject(target->getObjectID()))
+        {
+            const SPoint stop = getStatus(STATUS_MOVING) ? m_nextSpot : getPosition();
+            setDestination(stop * BLOCKSIZE + BLOCKSIZE / 2);
+        }
+        else
+        {
+            const SPoint aim = target->getCombatPosition();
+            const SPoint tile = aim / BLOCKSIZE;
+            if (tile != m_destination)
+            {
+                m_pathList.clear();
+                m_checkTimer = 0;
+                clearStatus(STATUS_NEXTSPOTFOUND);
+                m_destination = tile;
+            }
+            m_realDestination = aim;
+        }
     }
-    attack();
-#if 0
-	if (!target && !moving && !forced && (attackMode != SCOUT) && (findTargetTimer == 0) && (currentGame->playerType != CLIENT))
-	{
-		target.PointTo(findTarget());
-
-		if (target && isInAttackModeRange(target.getObjPointer()))
-		{
-			netDoAttack(target.getObjPointer());
-			pathList.clearList();
-			nextSpotFound = false;
-			speedCap = NONE;
-		}
-		else
-		{
-			target.PointTo(NONE);
-
-			if (attacking && (currentGame->playerType != CLIENT))
-			{
-				StructureClass* closestStructure = (StructureClass*)findClosestTargetStructure(this);
-				if (closestStructure) {
-					COORDTYPE closestPoint = closestStructure->getClosestPoint(&location);
-					netDoCommand(NULL, &closestPoint, false);
-				} else {
-					UnitClass* closestUnit = (UnitClass*)findClosestTargetUnit(this);
-					if (closestUnit)
-						netDoCommand(NULL, closestUnit->getLocation(), false);
-				}
-			}
-		}
-
-		findTargetTimer = 100;
-	}
-
-	if (target)
-		engageTarget();
-#endif
+    return attack();
 }
 
 void UnitClass::turnLeft()
@@ -464,14 +439,9 @@ void UnitClass::turn()
 {
     if (!getStatus(STATUS_MOVING))
     {
-        int wantedAngle;
-        
-        if (m_target && (/*!m_targetFriendly || */(m_targetDistance < 1.0)) && (m_targetDistance <= m_weaponRange))
-            wantedAngle = m_targetAngle;
-        else
-            wantedAngle = m_nextSpotAngle;
+        const int wantedAngle = m_nextSpotAngle;
 
-        if (wantedAngle != -1)
+        if (wantedAngle != -1 && m_drawnAngle != wantedAngle)
         {
             if (getStatus(STATUS_JUSTSTOPPEDMOVING))
             {
@@ -511,20 +481,23 @@ void UnitClass::update(float dt)
     ObjectClass::update(dt);
     if (m_checkTimer > 0)
         --m_checkTimer;
+    if (m_findTargetTimer > 0)
+        --m_findTargetTimer;
 
-    if (!getStatus(STATUS_DESTROYED))
+    if (getStatus(STATUS_DESTROYED) || !getStatus(STATUS_ACTIVE))
+        return;
+
+    if (m_owner->isAI() && !m_weapons.empty() && !getStatus(STATUS_ATTACKING) &&
+        m_findTargetTimer == 0)
     {
-	if (getStatus(STATUS_ACTIVE))
-	{
-	    targeting();
-	    navigate();
-	    move();
-
-	    if (getStatus(STATUS_ACTIVE))
-		turn();
-	}
-
+        orderAttack(findTarget());
+        m_findTargetTimer = 12;
     }
+    if (!targeting())
+        navigate();
+    move();
+    if (getStatus(STATUS_ACTIVE))
+        turn();
 }
 
 #if 0 
@@ -630,9 +603,6 @@ void UnitClass::nodePushSuccesors(PriorityQ* open, TerrainClass* parent_node)
               cost += (1.0/turnSpeed * (float)min(abs(angle - posAngle), NUM_ANGLES - max(angle, posAngle) + min(angle, posAngle)))/((float)BLOCKSIZE);
             }*/
 
-            if (m_target)
-                checkedPoint = m_target->getClosestPoint(tempLocation);
-
             dx1 = tempLocation.x - checkedPoint.x;
 
             dy1 = tempLocation.y - checkedPoint.y;
@@ -678,14 +648,9 @@ bool UnitClass::AStarSearch()
 {
     MapClass* map = m_owner->getMap();
     int numNodesChecked = 0;
-    UPoint checkedPoint;
+    const UPoint checkedPoint = m_destination;
 
     TerrainClass *node = map->getCell(getPosition());//initialise the current node the object is on
-
-    if (m_target)
-        checkedPoint = m_target->getClosestPoint(getPosition());
-    else
-        checkedPoint = m_destination;
 
     node->m_f = node->m_heuristic = blockDistance(getPosition(), checkedPoint);
 

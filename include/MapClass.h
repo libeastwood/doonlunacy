@@ -48,7 +48,7 @@ class MapClass : public Rect
      */    
     UPoint getMapPos(int angle, UPoint source);
     //@}
-    void damage(WeaponClass *weapon, UPoint realPos);
+    void damage(WeaponClass* weapon, SPoint impact);
 
     void fixWall(SPoint pos);
     void fixWalls(SPoint pos);

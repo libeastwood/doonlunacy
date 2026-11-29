@@ -64,16 +64,14 @@ ObjectClass* TerrainClass::getDeadObject()
 */
 ObjectPtr TerrainClass::getGroundObject()
 {
-    ObjectMap::const_iterator iter;
-    ObjectPtr object;
-    for(iter = m_assignedObjects.begin(); iter != m_assignedObjects.end(); iter++)
+    for (const auto& entry : m_assignedObjects)
     {
-	ObjectPtr tmp = (*iter).second;
-	//FIXME: Checking that tmp isn't NULL first shouldn't be necessary..
-	if(tmp && tmp->hasAttribute(OBJECT_GROUNDUNIT))
-	    return tmp;
+        const ObjectPtr& object = entry.second;
+        if (object && object->hasAttribute(OBJECT_GROUNDUNIT | OBJECT_STRUCTURE) &&
+            !object->getStatus(STATUS_DESTROYED))
+            return object;
     }
-    return object;
+    return {};
 }
 
 /*
@@ -102,14 +100,13 @@ void TerrainClass::assignObject(uint32_t newObjectID)
     m_assignedObjects.insert(ObjectPair(newObjectID, GameMan::Instance()->getObject(newObjectID)));
 }
 
-ObjectPtr TerrainClass::getObject() {
-    ObjectPtr object;
-    if(!m_assignedObjects.empty())
-	object = m_assignedObjects.begin()->second;
-
-    return object;
+ObjectPtr TerrainClass::getObject()
+{
+    for (const auto& entry : m_assignedObjects)
+        if (entry.second && !entry.second->getStatus(STATUS_DESTROYED))
+            return entry.second;
+    return {};
 }
-
 
 ObjectPtr TerrainClass::getObjectAt(UPoint pos) {
 	return getObject();
@@ -170,16 +167,13 @@ void TerrainClass::clearDamage()
 }
 
 
-void TerrainClass::damageCell(WeaponClass *weapon, UPoint realPos)
+void TerrainClass::damageCell(WeaponClass* weapon, SPoint impact, std::set<uint32_t>& hitObjects)
 {
-    ObjectMap::const_iterator iterator;
-    for(iterator = m_assignedObjects.begin(); iterator != m_assignedObjects.end(); iterator++) {
-	ObjectPtr object = iterator->second;
-
-	LOG(LV_DEBUG, "TerrainClass", "damageCell(): %s (%u) might damage %s (%u) at %d-%d (%d-%d)", weapon->getObjectName().c_str(), weapon->getObjectID(), object->getObjectName().c_str(), object->getObjectID(), realPos.x, realPos.y, (realPos/BLOCKSIZE).x, (realPos/BLOCKSIZE).y);
-	weapon->dealDamage(object, realPos);
+    for (const auto& entry : m_assignedObjects)
+    {
+        if (hitObjects.insert(entry.first).second)
+            weapon->dealDamage(entry.second, impact);
     }
-
 }
 
 #if 0

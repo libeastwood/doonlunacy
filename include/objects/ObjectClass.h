@@ -143,14 +143,15 @@ class ObjectClass : protected Rect
     SPoint getClosestCentrePoint(SPoint objectPos) const;
     inline SPoint getCentrePoint() const { return SPoint(getRealPosition()+(getSize()/2)); }
 
-    float coverage(Rect rect) const { return Rect(getRealPosition(), getSize()).contains(rect); }
+    Rect getCombatBounds() const;
+    SPoint getCombatPosition() const;
 
     inline const PlayerClass& getOwner() const { return *m_owner; }
     inline void setOwner(const PlayerClass newOwner) { m_owner = &newOwner; }
     //@}
 	//! @name  Attack related functions
 	//@{
-    bool canAttack(ObjectPtr object) const;
+    bool canAttack(const ObjectPtr& object) const;
     ObjectPtr findTarget();
     //@}
   protected:
@@ -237,7 +238,7 @@ class ObjectClass : protected Rect
     SPoint m_drawnPos,
 	   m_offset;
 
-    ObjectPtr m_target;
+    std::weak_ptr<ObjectClass> m_target;
 
     std::vector<WeaponPtr> m_weapons;
     std::vector<SPoint> m_topOffset;

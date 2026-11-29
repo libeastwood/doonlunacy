@@ -33,6 +33,7 @@ class UnitClass : public ObjectClass
 
     virtual void update(float dt);
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
+    bool orderAttack(const ObjectPtr& target);
     virtual void setPosition(SPoint pos);
     virtual inline void setStatus(uint32_t status) {
     	ObjectClass::setStatus(status);
@@ -58,23 +59,22 @@ class UnitClass : public ObjectClass
    	void turnLeft();
 	void turnRight();
 
-	void targeting();
+	bool targeting();
 	void setGuardPoint(UPoint newGuardPoint);
 
-    float   m_speedCap,
-            m_targetDistance;
+    float   m_speedCap;
 
     int16_t m_baseID,
 	   m_destAngle,
 	   m_deviationTimer,
-	   m_findTargetTimer,
 	   m_nextSpotAngle,
-	   m_noCloserPointCount,
-	   m_targetAngle;
+	   m_noCloserPointCount;
 
     SPoint  m_nextSpot,
             m_guardPoint;        
 
+    int m_findTargetTimer = 0;
+    bool m_trackingTarget = false;
     Path m_pathList;
     std::vector<SoundPtr> m_confirmSound,
 			  m_selectSound;
