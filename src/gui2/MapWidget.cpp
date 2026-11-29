@@ -135,6 +135,11 @@ void MapWidget::cancelInput()
 bool MapWidget::handleKeyDown(KeyInput* key)
 {
     m_modPressed = key->mod;
+    if (key->sym >= SDLK_0 && key->sym <= SDLK_9) {
+        if (enabled() && GameMan::Instance()->GetMap())
+            useControlGroup(key->sym - SDLK_0, key->mod & KeyModCtrl);
+        return true;
+    }
     if (const auto scroll = scrollKey(key->sym)) {
         m_scrollKeys |= scroll;
         return true;
@@ -175,9 +180,51 @@ void MapWidget::clearSelection()
     m_selectedList.clear();
 }
 
+void MapWidget::useControlGroup(std::size_t index, bool save)
+{
+    auto* game = GameMan::Instance();
+    const auto& player = game->LocalPlayer();
+    const auto controllable = [&player](const ObjectPtr& object) {
+        return object && !object->getStatus(STATUS_DESTROYED) &&
+               object->hasAttribute(OBJECT_UNIT) && object->getStatus(STATUS_CONTROLLABLE) &&
+               object->getOwner() == player;
+    };
+
+    auto& group = m_controlGroups[index];
+    if (save) {
+        pruneSelection();
+        group.clear();
+        for (const auto& [id, object] : m_selectedList)
+            if (controllable(object))
+                group.push_back(id);
+        return;
+    }
+
+    ObjectMap recalled;
+    std::erase_if(group, [&](uint32_t id) {
+        auto object = game->getObject(id);
+        if (!controllable(object))
+            return true;
+        recalled.emplace(id, std::move(object));
+        return false;
+    });
+    if (recalled.empty())
+        return;
+
+    for (const auto& [id, object] : m_selectedList)
+        if (!recalled.contains(id))
+            object->clearStatus(STATUS_SELECTED);
+    for (const auto& [id, object] : recalled)
+        if (!m_selectedList.contains(id))
+            object->setStatus(STATUS_SELECTED);
+    m_selectedList = std::move(recalled);
+}
+
 void MapWidget::resetScenario(SPoint pos)
 {
     clearSelection();
+    for (auto& group : m_controlGroups)
+        group.clear();
     cancelInput();
     setMapPosition(pos);
     setEnabled(true);

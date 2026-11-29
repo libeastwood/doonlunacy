@@ -7,6 +7,7 @@
 
 #include "objects/ObjectClass.h"
 
+#include <array>
 #include <vector>
 #include <list>
 
@@ -51,6 +52,7 @@ class MapWidget : public Widget {
   private:
     void clearSelection();
     void pruneSelection();
+    void useControlGroup(std::size_t index, bool save);
   
     bool m_mouseButtonDown;
     KeyModifiers m_modPressed;
@@ -72,7 +74,8 @@ class MapWidget : public Widget {
      *        It's a bit confusing.
      */
     SPoint m_view;
-    ObjectMap m_selectedList;    
+    ObjectMap m_selectedList;
+    std::array<std::vector<uint32_t>, 10> m_controlGroups;
 };
 
 #endif // DUNE_MAPWIDGET_H
