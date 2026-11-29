@@ -29,6 +29,7 @@ class SkirmishGameState : public GameMenuState {
         bool m_restartRequested = false;
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
         BoringButton* m_restartButton = nullptr;
+        Widget* m_radar = nullptr;
 };
 
 #endif // DUNE_STATES_SKIRMISHGAME_H
