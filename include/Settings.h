@@ -75,7 +75,6 @@ class Settings: public Singleton<Settings>
 	UPoint m_resolution;
 	bool m_fullscreen;
 	int m_debug;
-	bool m_doubleBuffered;
 	bool m_playIntro;
 	bool m_updated;
 
@@ -133,7 +132,6 @@ class Settings: public Singleton<Settings>
 
 	inline bool GetFullScreen() { return m_fullscreen; }
 
-	inline bool GetDoubleBuffered() { return m_doubleBuffered; }
 
 	std::string GetConfigDir() { return m_configDir; }	
 	std::string GetDataDir() { return m_dataDir; }

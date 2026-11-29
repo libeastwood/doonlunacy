@@ -60,9 +60,6 @@ class ButtonClick(SoundClass):
         SoundClass.__init__(self) 
         self.filename = "VOC:BUTTON.VOC"
 
-    #	InvalidAction, Mix_LoadWAV_RW(pFileManager->OpenFile("CANNOT.WAV"),1)
-    # probably incorrect?
-
 class CreditsTick(SoundClass):
     def __init__(self):
         SoundClass.__init__(self) 

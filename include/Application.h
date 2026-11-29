@@ -3,10 +3,8 @@
 
 #include <boost/python.hpp>
 
-#ifdef DOONLUNACY_USE_SDL3PP
 #include <SDL3pp/SDL3pp_video.h>
 #include <optional>
-#endif
 
 #include "singleton.h"
 #include "states/State.h"
@@ -43,8 +41,6 @@ class Application : public Singleton<Application>
         void Init();
         void Run();
 
-        void Die();
-
         inline Image& Screen() { return *m_screen; }
 
         inline uint16_t CursorX() { return m_cursorX; }
@@ -63,8 +59,6 @@ class Application : public Singleton<Application>
 
     private:
         void InitSettings();
-        void InitAudio();
-        void InitNet();
         void InitFont();
         void InitVideo();
         void LoadData();
@@ -73,10 +67,8 @@ class Application : public Singleton<Application>
         void HandleEvents();
         void BlitCursor();
 
-#ifdef DOONLUNACY_USE_SDL3PP
         SPoint windowPoint(float x, float y) const;
         std::optional<SDL::Window> m_window;
-#endif
         ImagePtr m_screen;
 	eastwood::Palette m_currentPalette;
         

@@ -7,9 +7,7 @@
 #include <string>
 #include "PlatformSDL.h"
 
-#ifdef DOONLUNACY_USE_SDL3PP
 SDL_Point gameResolution();
-#endif
 
 #include "Definitions.h"
 
@@ -223,14 +221,8 @@ struct Point
 	//! Return point scaled to current resolution
         Point getScaled() const
         {
-#ifdef DOONLUNACY_USE_SDL3PP
             const auto resolution = gameResolution();
             return Point((resolution.x / 320.0f) * x, (resolution.y / 200.0f) * y);
-#else
-            const SDL_VideoInfo *videoInfo = SDL_GetVideoInfo();
-            return Point((videoInfo->current_w / 320.0f) * x,
-                         (videoInfo->current_h / 200.0f) * y);
-#endif
         }
 
 	Point getAbs() const {

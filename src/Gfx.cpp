@@ -21,11 +21,6 @@ Image::Image(const eastwood::Surface &surface) :
 {
 }
 
-#ifndef DOONLUNACY_USE_SDL3PP
-Image::Image(const SDL_Surface *surface) : doonlunacy::sdl::Surface(surface), m_origPal(0), m_tmpPal(0) {
-}
-#endif
-
 Image::Image(const UPoint& size) :
     doonlunacy::sdl::Surface(size.x, size.y, 8, Application::Instance()->Screen().getPalette()),
     m_origPal(0), m_tmpPal(0)
@@ -33,15 +28,6 @@ Image::Image(const UPoint& size) :
     assert(size.x != 0);
     assert(size.y != 0);
 }
-
-#ifndef DOONLUNACY_USE_SDL3PP
-Image& Image::operator=(const SDL_Surface *surface) 
-{
-    doonlunacy::sdl::Surface::operator=(surface);
-
-    return *this;
-}
-#endif
 
 ImagePtr Image::getPictureCrop(const Rect& dstRect)
 {
@@ -551,13 +537,9 @@ ImagePtr Image::getResized(const UPoint& size)
     resized->setPalette(_palette);
 
     // copy colorkey (not sure what happens ;-) )
-#ifdef DOONLUNACY_USE_SDL3PP
     uint32_t colorKey = 0;
     if (SDL_SurfaceHasColorKey(getSurface()) && SDL_GetSurfaceColorKey(getSurface(), &colorKey))
         resized->setColorKey(colorKey);
-#else
-    resized->setColorKey(getSurface()->format->colorkey, (getSurface()->flags & SDL_SRCCOLORKEY) | (getSurface()->flags & SDL_RLEACCEL));
-#endif
 
     if (resized->mustLock())
 	resized->lockSurface();
