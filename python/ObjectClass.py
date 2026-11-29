@@ -5,7 +5,7 @@ class Object(object):
         self.deathAnim = None
         self.decayTime = 0
         self.drawnAngle = 2
-        self.angle = 256 / 8 * self.drawnAngle
+        self.angle = 256 // 8 * self.drawnAngle
         self.drawnPos = (0,0)
         self.explosionSize = 1
         self.graphic = None

@@ -70,6 +70,8 @@ class Image : protected eastwood::SDL::Surface
 	//! @name Access methods
 	//@{
 
+        SDL_Surface* getSurface() const { return static_cast<SDL_Surface*>(*this); }
+
 	//! Returns size of the surface
 	UPoint getSize() const {
 	    return UPoint(_width, _height);
@@ -178,7 +180,7 @@ class Image : protected eastwood::SDL::Surface
 	  code...            
 	  */
 	void setColorKey(int color = 0, int flags = SDL_SRCCOLORKEY | SDL_RLEACCEL) throw() {
-	    SDL_SetColorKey(_surface, flags, color);
+	    SDL_SetColorKey(getSurface(), flags, color);
 	}
 
 	//@}
@@ -194,7 +196,7 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	void blitFrom(const Image& source, const Rect& srcRect, const UPoint& dstPoint) throw() {
 	    Rect dstRect(Rect(dstPoint, source.getSize()));
-	    SDL_BlitSurface(source, const_cast<Rect*>(&srcRect), _surface, &dstRect); 
+	    SDL_BlitSurface(source, const_cast<Rect*>(&srcRect), getSurface(), &dstRect);
 	}
 	//! Blit whole source image to this image
 	/*!
@@ -203,7 +205,7 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	void blitFrom(const Image& source, const UPoint& dstPoint) throw() {
 	    Rect dstRect(Rect(dstPoint, source.getSize()));
-	    SDL_BlitSurface(source, nullptr, _surface, &dstRect); 
+	    SDL_BlitSurface(source, nullptr, getSurface(), &dstRect);
 	}
 	//! Blit whole source image to this image (to top-left corner)
 	/*!
@@ -211,7 +213,7 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	void blitFrom(const Image& source) throw() {
 	    if((void*)source != (void*)this)
-		SDL_BlitSurface(source, nullptr, _surface, nullptr); 
+		SDL_BlitSurface(source, nullptr, getSurface(), nullptr);
 	}
 	//! Blit whole source image to this image (to center)
 	/*!
@@ -219,7 +221,7 @@ class Image : protected eastwood::SDL::Surface
 	  */
 	void blitFromCentered(const Image& source) throw() {
 	    Rect dstRect(Rect(getSize()/2 - source.getSize()/2, source.getSize()));
-	    SDL_BlitSurface(source, nullptr, _surface, &dstRect); 
+	    SDL_BlitSurface(source, nullptr, getSurface(), &dstRect);
 	}
 	//! Blit part of the image to destination image
 	/*!
@@ -276,7 +278,7 @@ class Image : protected eastwood::SDL::Surface
 	//@{
 
 	void fillRect(uint32_t color, Rect dstRect = Rect()) throw() {
-	    SDL_FillRect(_surface, !dstRect ? nullptr : &dstRect, color);
+	    SDL_FillRect(getSurface(), !dstRect ? nullptr : &dstRect, color);
 	}
 
 	void fillRectVGradient(uint32_t color1, uint32_t color2, const Rect& dstRect);
@@ -294,7 +296,8 @@ class Image : protected eastwood::SDL::Surface
 	  @param ncolors
 	  */
 	bool setPalette(const eastwood::Palette &palette, int firstColor = 0, int flags = (SDL_LOGPAL|SDL_PHYSPAL)) {
-	    return eastwood::SDL::Surface::setPalette(palette, firstColor, flags);
+	    eastwood::Palette colors(palette);
+	    return eastwood::SDL::Surface::setPalette(colors, firstColor, flags);
 	}
 
 	//! Remap colors of surface
@@ -407,11 +410,11 @@ class Image : protected eastwood::SDL::Surface
 	void flipV();
 
 	int flip() throw() {
-	    return SDL_Flip(_surface);
+	    return SDL_Flip(getSurface());
 	};
 
 	int saveBMP(std::string filename) throw() {
-	    return SDL_SaveBMP(_surface, filename.c_str());
+	    return SDL_SaveBMP(getSurface(), filename.c_str());
 	}
 
 	inline void renderText(std::string text, eastwood::FntFile *font, int offx, int offy, uint8_t paloff) {
@@ -419,15 +422,15 @@ class Image : protected eastwood::SDL::Surface
 	}
 
 	inline bool mustLock() throw() {
-	    return SDL_MUSTLOCK(_surface);
+	    return SDL_MUSTLOCK(getSurface());
 	}
 
 	inline int lockSurface() throw() {
-	    return SDL_LockSurface(_surface);
+	    return SDL_LockSurface(getSurface());
 	}
 
 	inline void unlockSurface() throw() {
-	    SDL_UnlockSurface(_surface);
+	    SDL_UnlockSurface(getSurface());
 	}
 
 	//@}

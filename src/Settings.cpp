@@ -2,6 +2,7 @@
 #include <boost/python.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include <cstdlib>
 #include <iostream>
 #include "Application.h"
 #include "Point.h"
@@ -29,7 +30,8 @@ Settings::Settings()
     boost::filesystem::path doonHome(std::getenv("HOME"));
     doonHome /= ".doonlunacy";
 #endif
-    m_configDir = doonHome.string();
+    const char* configDir = std::getenv("DOONLUNACY_CONFIG_DIR");
+    m_configDir = configDir && *configDir ? configDir : doonHome.string();
     ResMan::Instance()->addRes("CONFIG", new WritableDIRResource(m_configDir, true) );
 
     //FIXME:Should this be in config file?? And should this be set for each game seperately??
@@ -95,17 +97,7 @@ void Settings::load()
 	boost::filesystem::path pythonData(GetGameDir());
 	pythonData /= "python";
 
-	char *pyPath = Py_GetPath();
-	std::string pythonPath = pythonData.string() + 
-#ifdef _WIN32
-	";"
-#else
-	":"
-#endif
-	+ pyPath;
-
-	PySys_SetPath((char*)pythonPath.c_str());
-	free(pyPath);
+        python::import("sys").attr("path").attr("insert")(0, pythonData.string());
 	save();
     }
     catch(python::error_already_set const &)

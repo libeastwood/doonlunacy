@@ -15,6 +15,7 @@
 #include <assert.h>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <iostream>
 
 namespace bfs = boost::filesystem;
@@ -48,8 +49,11 @@ eastwood::IStream& DIRResource::getFile(std::string path)
     bfs::path fullpath (m_path);
     fullpath /= path;
 
-    mb_file.open(path.c_str());
-    return reinterpret_cast<eastwood::IStream&>(mb_file);
+    mb_file.close();
+    mb_file.clear();
+    mb_file.open(fullpath.string(), std::ios::binary);
+    m_stream = mb_file;
+    return m_stream;
 }
 
 std::string DIRResource::readText(std::string path) 
@@ -187,7 +191,8 @@ Resource* ResMan::getResource(std::string name, std::string& filename)
 
     LOG(LV_INFO, "ResMan", "Opening file from %s named %s...", fsname.c_str(), filename.c_str());
 
-    Resource* res = m_resources[fsname];
+    auto entry = m_resources.find(fsname);
+    Resource* res = entry == m_resources.end() ? nullptr : entry->second;
 
     if (res == NULL)
     {
@@ -203,7 +208,9 @@ eastwood::IStream& ResMan::getFile(std::string name)
 {
     std::string filename;
     Resource* res = getResource(name, filename);
-
+    if (!res || !res->exists(filename))
+        throw std::runtime_error("Missing game resource " + name +
+                                 " in " + Settings::Instance()->GetDataDir());
 
     return res->getFile(filename);
 }

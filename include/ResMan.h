@@ -77,6 +77,7 @@ class DIRResource : public Resource
 
     protected:
 	std::ifstream mb_file;
+	eastwood::IStream m_stream;
 };
 
 /*!
