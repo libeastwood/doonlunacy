@@ -2,13 +2,11 @@
 #define DUNE_OBJECTS_UNITCLASS_H
 
 #include <list>
-#include <queue>
 #include <string>
 
 #include "objects/ObjectClass.h"
 #include "PlayerClass.h"
 #include "TerrainClass.h"
-#include "PriorityQ.h"
 
 typedef std::list <UPoint> Path;
 //! Base class for all units
@@ -45,7 +43,6 @@ class UnitClass : public ObjectClass
     void playSelectSound();
         
   protected:
-    void nodePushSuccesors(PriorityQ* open, TerrainClass* parent_node);
 	bool AStarSearch();
 	
 	

@@ -64,8 +64,6 @@ class MapClass : public Rect
 
 
     //FIXME:Remove this later or sth.
-    short *depthCheckCount,
-	  ***depthCheckMax;
 
 
 

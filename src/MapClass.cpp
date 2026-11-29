@@ -26,113 +26,13 @@ MapClass::MapClass(UPoint size)
     w = size.x;
     h = size.y;
 
-    int i, j, k;
-
-    for (i = 0; i < w*h; i++)
+    for (int i = 0; i < w*h; i++)
     {
 	cell = new TerrainClass();
 	cell->y = i / w;
 	cell->x = i - cell->y * w;
 	m_cells.push_back(cell);
     }
-
-    depthCheckCount = new short[std::max(w, h)];
-
-    memset(depthCheckCount, 0, sizeof(short)*std::max(w, h));
-    depthCheckMax = new short**[w];
-
-    for (i = 0; i < w; i++)
-    {
-	depthCheckMax[i] = new short*[h];
-
-	for (j = 0; j < h; j++)
-	{
-	    depthCheckMax[i][j] = new short[std::max(w, h)+1];
-	}
-    }
-
-    //arrays used by astar algorithm
-    //now fill in the maximum number of cells in a square shape
-    //u could look at without success around a destination i,j
-    //with a specific k distance before knowing that it is
-    //imposible to get to the destination.  Each time the astar
-    //algorithm pushes a node with a max diff of k, 
-    //depthcheckcount(k) is incremented, if it reaches the
-    //value in depthcheckmax(i,j,k), we know have done a full
-    //square around target, and thus it is impossible to reach
-    //the target, so we should try and get closer if possible,
-    //but otherwise stop
-    int x, y, maxSquareDepth,
-	end;
-
-    for (i=0; i<w; i++)	//x position
-	for (j=0; j<h; j++)	//y position
-	{
-	    //must account for edges of map
-	    depthCheckMax[i][j][0] = 0;
-	    maxSquareDepth = std::max(std::max((w-1) - i, i), std::max((h-1) - j, j));
-
-	    for (k=1; k<=maxSquareDepth; k++)	//manually count number of cells
-	    {									//bad
-		depthCheckMax[i][j][k] = 0;
-		y = j - k;
-		if ((y >= 0) && (y < h))
-		{
-		    x = i - k;
-		    if (x < 0)
-			x = 0;
-
-		    if ((i + k) < w)
-			end = i + k;
-		    else
-			end = w - 1;
-
-		    depthCheckMax[i][j][k] += end - x + 1;
-		}
-		x = i + k;
-		if ((x >= 0) && (x < w))
-		{
-		    if (++y < 0)
-			y = 0;
-
-		    if ((j + k) < h)
-			end = j + k;
-		    else
-			end = h - 1;
-
-		    depthCheckMax[i][j][k] += end - y + 1;
-		}
-		y = j + k;
-		if ((y >= 0) && (y < h))
-		{
-		    if (--x >= w)
-			x = w - 1;
-
-		    if ((i - k) >= 0)
-			end = i - k;
-		    else
-			end = 0;
-
-		    depthCheckMax[i][j][k] += x - end + 1;
-		}
-
-		x = i - k;
-
-		if ((x >= 0) && (x < w))
-		{
-		    if (--y >= h)
-			y = h - 1;
-
-		    if ((j - k + 1) >= 0)
-			end = j - k + 1;
-		    else
-			end = 0;
-
-		    depthCheckMax[i][j][k] += y - end + 1;
-		}
-		//LOG(LV_INFO, "MapClass", "depthCheckMax[%d][%d][%d] is %d.", i, j, k, depthCheckMax[i][j][k]);
-	    }
-	}
 }
 
 /*inline*/
