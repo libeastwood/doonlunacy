@@ -92,6 +92,15 @@ The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
 Press Escape to exit. If you started with units and lose them all while
 enemy forces remain, the skirmish ends in defeat after your last shot lands.
 
+Dune II 1.07 EU campaign entry
+-----------------------------
+
+Set data_dir in config.py to the directory containing the original Dune II
+1.07 EU PAK files, including SCENARIO.PAK. From the main menu choose
+Single Player, then Campaign. Select Atreides, Ordos or Harkonnen and choose
+Yes to load that house's first scenario. The scenario uses Doon Lunacy's
+current battle rules. Campaign objectives and progression are pending.
+
 Historical notes from the Dune Legacy README
 -------------------------------------------
 

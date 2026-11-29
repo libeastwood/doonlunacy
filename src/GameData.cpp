@@ -236,7 +236,13 @@ void GameData::loadSound() {
 	    exit(EXIT_FAILURE);
 	    }
 
-	eastwood::IStream &data = ResMan::Instance()->getFile(filename);
+	auto* resources = ResMan::Instance();
+	std::string fallback;
+	if (!resources->exists(filename) && PyObject_HasAttrString(pyObject.ptr(), "fallbackFilename") &&
+	    getPyObject(pyObject.attr("fallbackFilename"), &fallback) && resources->exists(fallback))
+	    filename = fallback;
+
+	eastwood::IStream &data = resources->getFile(filename);
 	GameSound sound = eastwood::VocFile(data).getSound();
         m_sound = std::make_shared<GameSound>(sound.getResampled(2, 22050, eastwood::FMT_S16LE));
     }
