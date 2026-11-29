@@ -13,6 +13,58 @@
 #include "objects/StructureClass.h"
 #include "objects/UnitClass.h"
 
+namespace {
+
+int tileDistanceSquared(SPoint first, SPoint second)
+{
+    const int dx = first.x - second.x;
+    const int dy = first.y - second.y;
+    return dx * dx + dy * dy;
+}
+
+void moveGroup(MapClass& map, SPoint destination, std::vector<UnitClass*>& units)
+{
+    std::vector<SPoint> tiles;
+    tiles.reserve(map.w * map.h);
+    for (int y = 0; y < map.h; ++y)
+        for (int x = 0; x < map.w; ++x)
+            tiles.emplace_back(x, y);
+
+    std::stable_sort(tiles.begin(), tiles.end(), [destination](SPoint first, SPoint second) {
+        return tileDistanceSquared(first, destination) < tileDistanceSquared(second, destination);
+    });
+
+    for (const auto& tile : tiles) {
+        const bool passable = units.front()->canPass(tile);
+        auto* cell = map.getCell(tile);
+        if (cell->isMountain())
+            continue;
+        const auto occupant = passable ? ObjectPtr{} : cell->getGroundObject();
+        auto closest = units.end();
+        int distance = 0;
+        for (auto unit = units.begin(); unit != units.end(); ++unit) {
+            const bool canStay = occupant.get() == *unit && (*unit)->getPosition() == tile &&
+                                 !(*unit)->getStatus(STATUS_MOVING);
+            if (!passable && !canStay)
+                continue;
+            const int candidate = tileDistanceSquared((*unit)->getPosition(), tile);
+            if (closest == units.end() || candidate < distance) {
+                closest = unit;
+                distance = candidate;
+            }
+        }
+        if (closest == units.end())
+            continue;
+
+        (*closest)->setDestination(tile * BLOCKSIZE + BLOCKSIZE / 2, STATUS_DEFAULT);
+        units.erase(closest);
+        if (units.empty())
+            break;
+    }
+}
+
+}
+
 MapWidget::MapWidget()
 {
     m_view = SPoint(0, 0);
@@ -179,6 +231,7 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
             target->getOwner().getTeam() != game->LocalPlayer().getTeam() &&
             map->getCell(tile)->isExplored(game->LocalPlayer().getPlayerNumber());
 
+        std::vector<UnitClass*> movers;
         for (const auto& entry : m_selectedList)
         {
             const ObjectPtr& selected = entry.second;
@@ -191,8 +244,13 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
             else if (visibleEnemy)
                 unit.orderAttack(target);
             else
-                unit.setDestination(worldPosition, STATUS_DEFAULT);
+                movers.push_back(&unit);
         }
+
+        if (movers.size() == 1)
+            movers.front()->setDestination(worldPosition, STATUS_DEFAULT);
+        else if (!movers.empty())
+            moveGroup(*map, tile, movers);
         return true;
     }
 
