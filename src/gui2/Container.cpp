@@ -48,6 +48,12 @@ bool Container::handleMotion(SPoint p)
     return false;
 }
 
+void Container::cancelInput()
+{
+    for (auto* child : m_children)
+        child->cancelInput();
+}
+
 bool Container::handleButtonDown(uint8_t button, SPoint p)
 {
     if (!m_visible) return false;

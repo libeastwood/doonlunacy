@@ -33,7 +33,8 @@ class MapWidget : public Widget {
      *        MapWidget is to handle key down.
      */
     //@{
-    bool handleMotion(SPoint p);
+    bool handleMotion(SPoint p) override;
+    void cancelInput() override;
     bool handleKeyDown(KeyInput* key);
     bool handleKeyUp(KeyInput* key);
     bool handleButtonDown(uint8_t button, SPoint p);
@@ -41,6 +42,7 @@ class MapWidget : public Widget {
 
     void setMapPosition(SPoint pos) { m_view = pos; }
     Rect visibleTiles() const;
+    void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
     void resetScenario(SPoint pos);
@@ -55,14 +57,10 @@ class MapWidget : public Widget {
     SPoint m_selectStart;
     SPoint m_selectEnd;
     Rect m_selectRect;
-    /*!  
-     *  Scroll speed multiplied by BLOCKSIZE. E.g. m_speed equal to (1,1)
-     *  means that every time widget is updated, visible area is scrolled by
-     *  16 pixels in north-east direction.
-     */
-    
-    SPoint m_speed;
-    
+    SPoint m_edgeScroll;
+    uint8_t m_scrollKeys = 0;
+    float m_scrollRemainder = 0;
+
     /*!
      *  Specifies offset of displayed map. E.g. m_view equal to (10,10)
      *  Means that the top left cell will have such coordinates.

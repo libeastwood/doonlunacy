@@ -15,6 +15,24 @@
 
 namespace {
 
+enum ScrollKey : uint8_t {
+    ScrollLeft = 1,
+    ScrollRight = 2,
+    ScrollUp = 4,
+    ScrollDown = 8,
+};
+
+uint8_t scrollKey(SDL_Keycode key)
+{
+    switch (key) {
+    case SDLK_LEFT: return ScrollLeft;
+    case SDLK_RIGHT: return ScrollRight;
+    case SDLK_UP: return ScrollUp;
+    case SDLK_DOWN: return ScrollDown;
+    default: return 0;
+    }
+}
+
 int tileDistanceSquared(SPoint first, SPoint second)
 {
     const int dx = first.x - second.x;
@@ -68,7 +86,7 @@ void moveGroup(MapClass& map, SPoint destination, std::vector<UnitClass*>& units
 MapWidget::MapWidget()
 {
     m_view = SPoint(0, 0);
-    m_speed = SPoint(0, 0);
+    m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
     m_modPressed = static_cast<KeyModifiers>(0);
 
@@ -80,58 +98,47 @@ MapWidget::~MapWidget()
 
 bool MapWidget::handleMotion(SPoint p)
 {
-    MapClass* m_map = GameMan::Instance()->GetMap();
-    
-    if (!m_map)
-        return false;
-
-    if (m_mouseButtonDown)
-    {
+    m_edgeScroll = SPoint(0, 0);
+    if (m_mouseButtonDown) {
         m_selectEnd = p;
-    }
-    else
-    {
-    
-        if (contains(p) && p.x > x + w - 10 && m_view.x < m_map->w - w / BLOCKSIZE)
-        {
-            Application::Instance()->SetCursor(CURSOR_RIGHT);
-            m_speed.x = 1;
-            return true;
-        }
-
-        if (contains(p) && p.x < x + 10 && m_view.x > 0)
-        {
-            Application::Instance()->SetCursor(CURSOR_LEFT);
-            m_speed.x = -1;
-            return true;
-        }
-
-        if (contains(p) && p.y > y + h - 10 && m_view.y < m_map->h - h / BLOCKSIZE)
-        {
-            Application::Instance()->SetCursor(CURSOR_DOWN);
-            m_speed.y = 1;
-            return true;
-        }
-
-        if (contains(p) && p.y < y + 10 && m_view.y > 0)
-        {
-            Application::Instance()->SetCursor(CURSOR_UP);
-            m_speed.y = -1;
-            return true;
-        }
-
-        m_speed = SPoint(0, 0);
-
-        Application::Instance()->SetCursor(CURSOR_NORMAL);
-
+        return false;
     }
 
-    return false;
+    const auto* map = GameMan::Instance()->GetMap();
+    if (map && contains(p)) {
+        const auto view = visibleTiles();
+        m_edgeScroll.x = (p.x > x + w - 10 && view.x + view.w < map->w) -
+                         (p.x < x + 10 && view.x > 0);
+        m_edgeScroll.y = (p.y > y + h - 10 && view.y + view.h < map->h) -
+                         (p.y < y + 10 && view.y > 0);
+    }
+
+    Cursor cursor = CURSOR_NORMAL;
+    if (m_edgeScroll.x)
+        cursor = m_edgeScroll.x > 0 ? CURSOR_RIGHT : CURSOR_LEFT;
+    else if (m_edgeScroll.y)
+        cursor = m_edgeScroll.y > 0 ? CURSOR_DOWN : CURSOR_UP;
+    Application::Instance()->SetCursor(cursor);
+    return cursor != CURSOR_NORMAL;
+}
+
+void MapWidget::cancelInput()
+{
+    m_edgeScroll = SPoint(0, 0);
+    m_mouseButtonDown = false;
+    m_scrollKeys = 0;
+    m_scrollRemainder = 0;
+    m_modPressed = static_cast<KeyModifiers>(0);
+    Application::Instance()->SetCursor(CURSOR_NORMAL);
 }
 
 bool MapWidget::handleKeyDown(KeyInput* key)
 {
     m_modPressed = key->mod;
+    if (const auto scroll = scrollKey(key->sym)) {
+        m_scrollKeys |= scroll;
+        return true;
+    }
     switch (key->sym)
     {
         case PrintScreenKey:
@@ -148,7 +155,8 @@ bool MapWidget::handleKeyDown(KeyInput* key)
 
 bool MapWidget::handleKeyUp(KeyInput* key)
 {
-    m_modPressed = key->mod;    
+    m_modPressed = key->mod;
+    m_scrollKeys &= ~scrollKey(key->sym);
     return true;
 }
 
@@ -162,8 +170,7 @@ void MapWidget::clearSelection()
 void MapWidget::resetScenario(SPoint pos)
 {
     clearSelection();
-    m_mouseButtonDown = false;
-    m_speed = SPoint(0, 0);
+    cancelInput();
     setMapPosition(pos);
     setEnabled(true);
 }
@@ -203,6 +210,9 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     pruneSelection();
     const bool extend = m_modPressed & KeyModShift;
     m_mouseButtonDown = true;
+    m_edgeScroll = SPoint(0, 0);
+    m_scrollRemainder = 0;
+    Application::Instance()->SetCursor(CURSOR_NORMAL);
     m_selectStart = m_selectEnd = p;
     if (!extend)
         clearSelection();
@@ -316,6 +326,30 @@ Rect MapWidget::visibleTiles() const
     return Rect(m_view, UPoint(columns, rows));
 }
 
+void MapWidget::updateCamera(float dt)
+{
+    const auto* map = GameMan::Instance()->GetMap();
+    if (!map)
+        return;
+
+    SPoint direction;
+    if (!m_mouseButtonDown) {
+        direction.x = std::clamp(m_edgeScroll.x + bool(m_scrollKeys & ScrollRight) -
+                                 bool(m_scrollKeys & ScrollLeft), -1, 1);
+        direction.y = std::clamp(m_edgeScroll.y + bool(m_scrollKeys & ScrollDown) -
+                                 bool(m_scrollKeys & ScrollUp), -1, 1);
+    }
+
+    constexpr float tilesPerSecond = 25.0f;
+    m_scrollRemainder = direction.x || direction.y ? m_scrollRemainder + dt * tilesPerSecond : 0;
+    const int steps = static_cast<int>(m_scrollRemainder);
+    m_scrollRemainder -= steps;
+
+    const auto view = visibleTiles();
+    m_view.x = std::clamp(view.x + direction.x * steps, 0, map->w - view.w);
+    m_view.y = std::clamp(view.y + direction.y * steps, 0, map->h - view.h);
+}
+
 void MapWidget::centerMapOn(SPoint tile)
 {
     const auto* map = GameMan::Instance()->GetMap();
@@ -323,7 +357,9 @@ void MapWidget::centerMapOn(SPoint tile)
         return;
 
     const auto view = visibleTiles();
-    m_speed = SPoint(0, 0);
+    m_edgeScroll = SPoint(0, 0);
+    m_scrollRemainder = 0;
+    Application::Instance()->SetCursor(CURSOR_NORMAL);
     m_view.x = std::clamp(tile.x - view.w / 2, 0, map->w - view.w);
     m_view.y = std::clamp(tile.y - view.h / 2, 0, map->h - view.h);
 }
@@ -339,9 +375,6 @@ void MapWidget::draw(Image& dest, SPoint off)
     const auto view = visibleTiles();
     const int columns = view.w;
     const int rows = view.h;
-    m_view += m_speed;
-    m_view.x = std::max(0, std::min<int>(m_view.x, m_map->w - columns));
-    m_view.y = std::max(0, std::min<int>(m_view.y, m_map->h - rows));
 
     for (int i = 0; i < columns; ++i)
         for (int j = 0; j < rows; ++j)
