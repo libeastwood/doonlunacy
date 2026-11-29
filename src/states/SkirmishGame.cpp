@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "Colours.h"
 #include "Settings.h"
 #include "ResMan.h"
 #include "gui2/Button.h"
@@ -11,6 +12,109 @@
 
 namespace {
 constexpr const char* demoScenario = "DUNE:SCENA999.INI";
+
+int radarColor(TerrainClass& cell)
+{
+    if (cell.isMountain())
+        return COLOUR_MOUNTAIN;
+    if (cell.isRock())
+        return COLOUR_DARKGREY;
+    if (cell.isThickSpice())
+        return COLOUR_THICKSPICE;
+    if (cell.isSpice())
+        return COLOUR_SPICE;
+    return COLOUR_DESERTSAND;
+}
+
+class Radar : public Widget
+{
+public:
+    explicit Radar(MapWidget& mapWidget) : mapWidget_(mapWidget)
+    {
+        setPosition(SPoint(12, 10));
+        setSize(UPoint(120, 100));
+    }
+
+    void draw(Image& image, SPoint offset) override
+    {
+        auto* game = GameMan::Instance();
+        auto* map = game->GetMap();
+        if (!visible() || !map || !map->w || !map->h)
+            return;
+
+        const auto bounds = mapBounds(*map);
+        const SPoint origin = offset + bounds.getPosition();
+        image.fillRect(COLOUR_BLACK, Rect(offset + getPosition(), getSize()));
+
+        const int player = game->LocalPlayer().getPlayerNumber();
+        for (int y = 0; y < map->h; ++y) {
+            const int top = y * bounds.h / map->h;
+            const int bottom = (y + 1) * bounds.h / map->h;
+            if (top == bottom)
+                continue;
+            for (int x = 0; x < map->w; ++x) {
+                const SPoint tile(x, y);
+                auto* cell = map->getCell(tile);
+                const int left = x * bounds.w / map->w;
+                const int right = (x + 1) * bounds.w / map->w;
+                if (left == right || !cell->isExplored(player))
+                    continue;
+
+                int color = radarColor(*cell);
+                const auto object = cell->getObject();
+                if (object && !object->getStatus(STATUS_DESTROYED) &&
+                    (object->hasAttribute(OBJECT_STRUCTURE) ||
+                     (object->hasAttribute(OBJECT_UNIT) && object->getPosition() == tile)))
+                    color = houseColour[object->getOwner().getColour()];
+                image.fillRect(color, Rect(origin + SPoint(left, top), UPoint(right - left, bottom - top)));
+            }
+        }
+
+        const auto view = mapWidget_.visibleTiles();
+        if (view.w == 0 || view.h == 0)
+            return;
+        const int left = view.x * bounds.w / map->w;
+        const int top = view.y * bounds.h / map->h;
+        const int right = (view.x + view.w) * bounds.w / map->w;
+        const int bottom = (view.y + view.h) * bounds.h / map->h;
+        Rect outline(origin + SPoint(left, top), UPoint(std::max(1, right - left), std::max(1, bottom - top)));
+        image.drawRect(outline, COLOUR_WHITE);
+    }
+
+    bool handleButtonDown(uint8_t button, SPoint point) override
+    {
+        const auto* map = GameMan::Instance()->GetMap();
+        if (!visible() || !enabled() || button != SDL_BUTTON_LEFT || !map || !map->w || !map->h)
+            return false;
+
+        const auto bounds = mapBounds(*map);
+        const auto local = point - bounds.getPosition();
+        if (local.x < 0 || local.y < 0 || local.x >= bounds.w || local.y >= bounds.h)
+            return false;
+
+        // Invert the rounded tile boundaries used when drawing the radar.
+        const int tileX = ((local.x + 1) * map->w - 1) / bounds.w;
+        const int tileY = ((local.y + 1) * map->h - 1) / bounds.h;
+        mapWidget_.centerMapOn(SPoint(tileX, tileY));
+        return true;
+    }
+
+    bool handleButtonUp(uint8_t, SPoint) override
+    {
+        return false;
+    }
+
+private:
+    Rect mapBounds(const MapClass& map) const
+    {
+        const int width = std::clamp(h * map.w / map.h, 1, w);
+        const int height = std::clamp(w * map.h / map.w, 1, h);
+        return Rect(SPoint(x + (w - width) / 2, y + (h - height) / 2), UPoint(width, height));
+    }
+
+    MapWidget& mapWidget_;
+};
+
 }
 
 SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level)
@@ -88,6 +192,7 @@ void SkirmishGameState::showOutcome()
     const bool finished = m_outcome != SkirmishOutcome::Ongoing;
     m_messageLabel->setLabel(caption);
     m_restartButton->setVisible(finished);
+    m_radar->setVisible(!finished);
     m_mapWidget->setEnabled(!finished);
 }
 
@@ -97,6 +202,8 @@ void SkirmishGameState::draw()
     m_mapWidget->setMapPosition(GameMan::Instance()->getTacticalPos());
     m_backgroundFrame->addChild(m_mapWidget);
     GameMenuState::draw();
+    m_radar = new Radar(*m_mapWidget);
+    m_radarFrame->addChild(m_radar);
 
     m_restartButton = new BoringButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));

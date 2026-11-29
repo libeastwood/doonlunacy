@@ -40,6 +40,8 @@ class MapWidget : public Widget {
     bool handleButtonUp(uint8_t button, SPoint p);    
 
     void setMapPosition(SPoint pos) { m_view = pos; }
+    Rect visibleTiles() const;
+    void centerMapOn(SPoint tile);
     void resetScenario(SPoint pos);
     //@}
 

@@ -296,6 +296,29 @@ bool MapWidget::handleButtonUp(uint8_t button, SPoint p)
     return true;
 }
 
+Rect MapWidget::visibleTiles() const
+{
+    const auto* map = GameMan::Instance()->GetMap();
+    if (!map)
+        return {};
+
+    const int columns = std::min<int>(map->w, (w + BLOCKSIZE - 1) / BLOCKSIZE);
+    const int rows = std::min<int>(map->h, (h + BLOCKSIZE - 1) / BLOCKSIZE);
+    return Rect(m_view, UPoint(columns, rows));
+}
+
+void MapWidget::centerMapOn(SPoint tile)
+{
+    const auto* map = GameMan::Instance()->GetMap();
+    if (!map)
+        return;
+
+    const auto view = visibleTiles();
+    m_speed = SPoint(0, 0);
+    m_view.x = std::clamp(tile.x - view.w / 2, 0, map->w - view.w);
+    m_view.y = std::clamp(tile.y - view.h / 2, 0, map->h - view.h);
+}
+
 void MapWidget::draw(Image& dest, SPoint off)
 {
     GameMan* gman = GameMan::Instance();
@@ -304,8 +327,9 @@ void MapWidget::draw(Image& dest, SPoint off)
         return;
 
     pruneSelection();
-    const int columns = std::min<int>(m_map->w, (w + BLOCKSIZE - 1) / BLOCKSIZE);
-    const int rows = std::min<int>(m_map->h, (h + BLOCKSIZE - 1) / BLOCKSIZE);
+    const auto view = visibleTiles();
+    const int columns = view.w;
+    const int rows = view.h;
     m_view += m_speed;
     m_view.x = std::max(0, std::min<int>(m_view.x, m_map->w - columns));
     m_view.y = std::max(0, std::min<int>(m_view.y, m_map->h - rows));
