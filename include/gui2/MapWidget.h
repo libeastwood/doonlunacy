@@ -8,6 +8,7 @@
 #include "objects/ObjectClass.h"
 
 #include <array>
+#include <optional>
 #include <vector>
 #include <list>
 
@@ -48,8 +49,10 @@ class MapWidget : public Widget {
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
-    void setOrdersEnabled(bool enabled) { m_ordersEnabled = enabled; }
+    void setOrdersEnabled(bool enabled);
     std::shared_ptr<BuilderClass> getSelectedBuilder();
+    void beginRefineryPlacement(uint32_t builderId);
+    bool isPlacingRefinery() const { return m_refineryBuilder.has_value(); }
     void resetScenario(SPoint pos);
     //@}
 
@@ -60,6 +63,7 @@ class MapWidget : public Widget {
   
     bool m_mouseButtonDown;
     bool m_ordersEnabled = true;
+    std::optional<uint32_t> m_refineryBuilder;
     KeyModifiers m_modPressed;
     SPoint m_selectStart;
     SPoint m_selectEnd;

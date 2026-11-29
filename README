@@ -98,8 +98,11 @@ Dune II 1.07 EU campaign entry
 Set data_dir in config.py to the directory containing the original Dune II
 1.07 EU PAK files, including SCENARIO.PAK. From the main menu choose
 Single Player, then Campaign. Select Atreides, Ordos or Harkonnen and choose
-Yes to load that house's first scenario. The scenario uses Doon Lunacy's
-current battle rules. Campaign objectives and progression are pending.
+Yes to load that house's first scenario. Select your Construction Yard to
+place a refinery for 400 credits on clear rock near the yard. Right-click
+or press Escape to cancel placement. The scenario uses Doon Lunacy's
+current battle rules. Spice harvesting, campaign objectives and progression
+are pending.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

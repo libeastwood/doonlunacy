@@ -130,6 +130,7 @@ bool MapWidget::handleMotion(SPoint p)
 
 void MapWidget::cancelInput()
 {
+    m_refineryBuilder.reset();
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
     m_scrollKeys = 0;
@@ -165,7 +166,10 @@ bool MapWidget::handleKeyDown(KeyInput* key)
                 GameMan::Instance()->TakeMapScreenshot();
             return true;
         case SDLK_ESCAPE:
-            Application::Instance()->RootState()->PopState();
+            if (isPlacingRefinery())
+                m_refineryBuilder.reset();
+            else
+                Application::Instance()->RootState()->PopState();
             return true;
         default:
             return false;
@@ -267,6 +271,18 @@ std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
     return {};
 }
 
+void MapWidget::setOrdersEnabled(bool enabled)
+{
+    m_ordersEnabled = enabled;
+    if (!enabled)
+        m_refineryBuilder.reset();
+}
+
+void MapWidget::beginRefineryPlacement(uint32_t builderId)
+{
+    m_refineryBuilder = builderId;
+}
+
 bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
 {
     if (!contains(p))
@@ -283,6 +299,13 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     const SPoint tile = worldPosition / BLOCKSIZE;
     if (!map || !map->cellExists(tile))
         return false;
+
+    if (m_refineryBuilder) {
+        const auto builder = std::dynamic_pointer_cast<BuilderClass>(game->getObject(*m_refineryBuilder));
+        if (!builder || !builder->canBuildRefinery() || builder->placeRefinery(game->LocalPlayer(), tile))
+            m_refineryBuilder.reset();
+        return true;
+    }
 
     pruneSelection();
     const bool extend = m_modPressed & KeyModShift;
@@ -314,6 +337,11 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
 
 bool MapWidget::issueUnitOrder(SPoint worldPosition)
 {
+    if (isPlacingRefinery()) {
+        m_refineryBuilder.reset();
+        return true;
+    }
+
     auto* game = GameMan::Instance();
     auto* map = game->GetMap();
     const SPoint tile = worldPosition / BLOCKSIZE;

@@ -39,6 +39,47 @@ bool BuilderClass::queueUnit(PlayerClass& player)
     return true;
 }
 
+bool BuilderClass::canBuildRefinery() const
+{
+    return getObjectName() == "Const Yard" && !getStatus(STATUS_DESTROYED) &&
+           getOwner().getCredits() >= refineryCost;
+}
+
+bool BuilderClass::placeRefinery(PlayerClass& player, SPoint tile) const
+{
+    if (player != getOwner() || !canBuildRefinery())
+        return false;
+
+    auto* map = player.getMap();
+    // Match the footprint in the refinery's structure definition.
+    constexpr int width = 3;
+    constexpr int height = 2;
+    for (int row = 0; row < height; ++row)
+        for (int column = 0; column < width; ++column) {
+            const auto position = tile + SPoint(column, row);
+            if (!map->cellExists(position))
+                return false;
+            auto* cell = map->getCell(position);
+            if (!cell->isRock() || cell->isMountain() || cell->hasAGroundObject())
+                return false;
+        }
+
+    // The new building must touch the base, with up to one empty tile between.
+    const auto yard = getPosition();
+    const Rect reach(yard - SPoint(2, 2),
+                     UPoint((w + BLOCKSIZE - 1) / BLOCKSIZE + 4,
+                            (h + BLOCKSIZE - 1) / BLOCKSIZE + 4));
+    if (!reach.containsPartial(Rect(tile, UPoint(width, height))))
+        return false;
+
+    const auto refinery = player.placeStructure(getObjectID(), yard, "Refinery", tile);
+    if (!refinery)
+        return false;
+    player.spendCredits(refineryCost);
+    static_cast<StructureClass&>(*refinery).setJustPlaced();
+    return true;
+}
+
 void BuilderClass::update(float dt)
 {
     StructureClass::update(dt);
