@@ -156,8 +156,9 @@ void Settings::save()
 
     try
     {
-        const auto printConf = python::import("settings").attr("printconf");
-        const std::string configText = python::extract<std::string>(printConf("config", local["config"]));
+        const python::object printConf = python::import("settings").attr("printconf");
+        const python::object config = local["config"];
+        const std::string configText = python::extract<std::string>(printConf("config", config));
         ResMan::Instance()->writeText("CONFIG:config.py", configText);
         m_updated = false;
     }
