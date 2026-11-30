@@ -98,7 +98,7 @@ func check_instruments(field) -> void:
     turn.relative = Vector2(wrapf(initial - field.heading, -PI, PI) / .0025, 0)
     root.push_input(turn, true)
 
-func check_navigation(field) -> void:
+func check_mouse_navigation(field) -> void:
     var point := root.get_visible_rect().size * Vector2(.62, .54)
     var anchor: Vector3 = field.ground_at(point)
     var drag := InputEventMouseMotion.new()
@@ -122,6 +122,9 @@ func check_navigation(field) -> void:
     check(anchor.distance_to(field.ground_at(point)) < .01, "zoom lost the ground under the cursor")
     click_map(MOUSE_BUTTON_WHEEL_DOWN, point)
     check(is_equal_approx(field.view_size, size_before), "scroll did not zoom back out")
+
+func check_navigation(field) -> void:
+    check_mouse_navigation(field)
     field.focus_point = Vector3(10000, 0, -10000)
     field.update_camera()
     check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x) and
@@ -270,6 +273,8 @@ func check_refinery_mission(field) -> void:
     # Open rock northwest of the yard in the retail Atreides starting map.
     var site: Vector3 = Vector3(26.5,0,23.5) * field.TILE - field.live_origin
     click_map(MOUSE_BUTTON_LEFT, button_point)
+    check_mouse_navigation(field)
+    check(field.placing == 0 and field.credits == funds and field.footprint.visible, "navigation lost the refinery plan")
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
     await await_feedback(field, "Build Accepted")
     check(field.credits == funds - int(yard.plans[0].cost), "incorrect construction charge")
