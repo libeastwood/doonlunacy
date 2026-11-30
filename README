@@ -109,8 +109,11 @@ storage. Starting funds are available to build the base. The Mentat briefs
 and debriefs each mission. Select a Construction Yard and use Next building
 to cycle between available plans. New structures can extend the base from
 any owned structure. Barracks and WOR train infantry, Light Factories build
-Quads, and Heavy Factories build Tanks. More plans unlock as you advance. After a victory choose a region on the strategic
-map. Defeat offers a retry, and mission nine completes the house campaign.
+Quads, and Heavy Factories build Tanks. More plans unlock as you advance.
+After a victory choose a region on the strategic map. Defeat offers a retry.
+Continue campaign in Single Player restarts the last selected mission with
+its original forces. Finishing mission nine plays the house finale and
+retires that checkpoint.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------

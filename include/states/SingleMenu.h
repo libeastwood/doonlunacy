@@ -9,6 +9,7 @@ class SingleMenuState : public MainMenuBaseState
 {
     public:
         SingleMenuState();
+        void JustMadeActive() override;
 
 	void doCampaign();
         void doSkirmish();

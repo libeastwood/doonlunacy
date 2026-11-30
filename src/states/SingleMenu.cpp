@@ -1,4 +1,6 @@
 #include "states/SingleMenu.h"
+#include "states/SkirmishGame.h"
+#include "CampaignCheckpoint.h"
 
 #include "gui2/Button.h"
 #include "gui2/VBox.h"
@@ -32,10 +34,13 @@ SingleMenuState::SingleMenuState()
    
     m_vbox->addChild(m_butSkirmish);
 
-    m_butLoad = new BoringButton("Load Game");
+    m_butLoad = new BoringButton("Continue campaign");
     m_butLoad->setSize(SPoint(bw, bh));
-    m_butLoad->onClick.connect(
-            boost::bind(&SingleMenuState::doSkirmish, this) );
+    m_butLoad->onClick.connect([this] {
+        if (auto checkpoint = loadCampaignCheckpoint())
+            mp_parent->PushState(new SkirmishGameState(checkpoint->house, checkpoint->scenario,
+                                                       SkirmishGameState::Mode::Campaign));
+    });
    
     m_vbox->addChild(m_butLoad);
 
@@ -46,6 +51,12 @@ SingleMenuState::SingleMenuState()
    
     m_vbox->addChild(m_butCancel);
 
+}
+
+void SingleMenuState::JustMadeActive()
+{
+    MainMenuBaseState::JustMadeActive();
+    m_butLoad->setEnabled(loadCampaignCheckpoint().has_value());
 }
 
 void SingleMenuState::doCampaign()

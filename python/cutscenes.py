@@ -243,5 +243,46 @@ scene.sound = {
         }
 intro.append(scene)
 
+def finale(shots, track, color):
+    scenes = []
+    for name, captions, continuation in shots:
+        shot = CutsceneClass()
+        shot.filename = "FINALE:" + name + ".WSA"
+        shot.palette = "DUNE:IBM.PAL"
+        shot.continuation = continuation
+        shot.fps = 8.0
+        shot.hold = 20
+        shot.text = captions
+        shot.textColor = 149 if name.startswith("E") else color
+        scenes.append(shot)
+    scenes[0].song = ("SOUND:DUNE19.ADL", track)
+    planet = CutsceneClass()
+    planet.filename = "FINALE:BIGPLAN.CPS"
+    planet.palette = "DUNE:IBM.PAL"
+    planet.animPosition = (0, 0)
+    planet.fadeOut = True
+    planet.hold = 30
+    scenes.append(planet)
+    return scenes
+
+atreides_finale = finale([
+    ("AFINALA", [(0, 20)], False), ("EFINALA", [(0, 21)], False),
+    ("AFINALA", [(0, 22)], False), ("EFINALB", [(0, 23)], False),
+    ("AFINALB", [(0, 24)], False)
+], 2, 161)
+
+harkonnen_finale = finale([
+    ("HFINALA", [(0, 25), (14, 26)], False), ("EFINALA", [(0, 27)], False),
+    ("HFINALB", [(0, 28), (12, 29), (22, 30)], False),
+    ("EFINALB", [(0, 31)], False), ("HFINALB", [], False), ("HFINALC", [], True)
+], 4, 145)
+
+ordos_finale = finale([
+    ("OFINALA", [(0, 32)], False), ("EFINALA", [(0, 33)], False),
+    ("OFINALA", [(0, 34)], False), ("OFINALB", [(0, 35)], True),
+    ("OFINALC", [(0, 36)], True), ("EFINALB", [(0, 37)], False),
+    ("OFINALD", [], False)
+], 3, 177)
+
 # vim:ts=4:sw=4:et
 

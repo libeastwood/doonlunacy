@@ -110,8 +110,10 @@ void CutSceneState::loadScene()
         image->fillRect(0);
         images.push_back(std::move(image));
     } else if (filename.ends_with(".CPS")) {
+        const auto palette = python::extract<std::string>(scene.attr("palette"))();
+        const auto colors = DataCache::Instance()->getPalette(palette);
         auto& data = ResMan::Instance()->getFile(filename);
-        eastwood::CpsFile cps(data);
+        eastwood::CpsFile cps(data, colors);
         images.push_back(std::make_shared<Image>(cps.getSurface()));
     } else {
         const auto palette = python::extract<std::string>(scene.attr("palette"))();
@@ -194,9 +196,15 @@ void CutSceneState::loadScene()
     }
     frames_.resize(frameCount, frames_.back());
 
-    int song;
-    if (getPyObject(scene.attr("song"), &song))
-        SoundPlayer::Instance()->playMusic(MUSIC_INTRO, song);
+    const python::object music = scene.attr("song");
+    if (!nonePyObject(music)) {
+        python::extract<int> introTrack(music);
+        if (introTrack.check())
+            SoundPlayer::Instance()->playMusic(MUSIC_INTRO, introTrack());
+        else
+            SoundPlayer::Instance()->playMusic(python::extract<std::string>(music[0])(),
+                                              python::extract<int>(music[1])());
+    }
     enterFrame();
     subtitles_->setVisible(!subtitle_.empty());
 }
