@@ -139,6 +139,7 @@ class Lobby final : public MainMenuBaseState {
             address->finishEditing();
             port->finishEditing();
             join->setEnabled(false);
+            discovery->requestGames();
             searchUntil = LanDiscovery::Clock::now() + std::chrono::seconds(4);
             findLan->setCaption("Searching LAN...");
         });
