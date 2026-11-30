@@ -172,11 +172,12 @@ bool SkirmishGameState::hasDemoScenario()
 bool SkirmishGameState::loadScenario()
 {
     auto* game = GameMan::Instance();
-    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign))
+    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign ? campaignMission(m_scenarioNumber) : 0))
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.
     m_briefingPending = m_mode == Mode::Campaign;
+    m_buildChoice = 0;
     m_shownSpice = -1;
     m_trackOutcome = m_mode == Mode::Campaign || game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
     m_outcome = SkirmishOutcome::Ongoing;
@@ -283,7 +284,10 @@ void SkirmishGameState::updateProductionButton()
 {
     const auto builder = m_mapWidget->getSelectedBuilder();
     const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
-    const bool construction = m_mode == Mode::Campaign && builder && builder->getObjectName() == "Const Yard";
+    const bool construction = builder && !builder->constructionOptions().empty();
+    m_nextBuildButton->setVisible(construction && builder->constructionOptions().size() > 1 &&
+                                  m_outcome == SkirmishOutcome::Ongoing);
+    m_nextBuildButton->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
     if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
     {
         m_productionButton->cancelInput();
@@ -294,13 +298,10 @@ void SkirmishGameState::updateProductionButton()
     std::string caption;
     bool available = false;
     if (construction) {
-        available = builder->canBuildRefinery() && !m_mapWidget->isPlacingRefinery();
-        if (m_mapWidget->isPlacingRefinery())
-            caption = "Place on rock";
-        else if (available)
-            caption = "Refinery " + std::to_string(BuilderClass::refineryCost);
-        else
-            caption = "Need " + std::to_string(BuilderClass::refineryCost) + " cr";
+        m_buildChoice %= builder->constructionOptions().size();
+        const auto& plan = builder->constructionOptions()[m_buildChoice];
+        available = builder->canBuild(m_buildChoice) && !m_mapWidget->isPlacingBuilding();
+        caption = m_mapWidget->isPlacingBuilding() ? "Place on rock" : plan.structure + " " + std::to_string(plan.cost);
     }
     else if (builder->isExitBlocked())
         caption = "Exit blocked";
@@ -343,14 +344,24 @@ void SkirmishGameState::draw()
     m_productionButton->onClick.connect([this] {
         const auto builder = m_mapWidget->getSelectedBuilder();
         if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
-            if (m_mode == Mode::Campaign && builder->canBuildRefinery())
-                m_mapWidget->beginRefineryPlacement(builder->getObjectID());
+            if (builder->canBuild(m_buildChoice))
+                m_mapWidget->beginBuildingPlacement(builder->getObjectID(), m_buildChoice);
             else
                 builder->queueUnit(GameMan::Instance()->LocalPlayer());
         }
         updateProductionButton();
     });
     m_topFrame->addChild(m_productionButton);
+
+    m_nextBuildButton = new SkirmishButton("Next building");
+    m_nextBuildButton->setSize(SPoint(124, 20));
+    m_nextBuildButton->setPosition(SPoint(8, 0));
+    m_nextBuildButton->setVisible(false);
+    m_nextBuildButton->onClick.connect([this] {
+        ++m_buildChoice;
+        updateProductionButton();
+    });
+    m_sideBarFrame->addChild(m_nextBuildButton);
 
     m_restartButton = new SkirmishButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));

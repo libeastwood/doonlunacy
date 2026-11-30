@@ -9,6 +9,16 @@ class Barracks(Builder):
         self.powerRequirement = 20
         self.viewRange = 4
 
+# Name, credits, first mission and playable houses.
+campaign_construction = [
+    ("Refinery", 400, 1, "AOH"),
+    ("Barracks", 300, 2, "AO"),
+    ("WOR", 400, 2, "H"),
+    ("Light Fctry", 400, 3, "AOH"),
+    ("Heavy Fctry", 600, 4, "AOH"),
+    ("WOR", 400, 5, "O"),
+]
+
 class ConstructionYard(Builder):
     def __init__(self):
         Builder.__init__(self)

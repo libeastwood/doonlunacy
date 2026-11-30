@@ -12,6 +12,12 @@ struct UnitProduction
     float seconds;
 };
 
+struct ConstructionOption {
+    std::string structure;
+    int cost;
+    SPoint footprint;
+};
+
 class BuilderClass : public StructureClass
 {
     public:
@@ -23,11 +29,12 @@ class BuilderClass : public StructureClass
         bool queueUnit(PlayerClass& player);
         bool isProducingUnit() const { return m_producing; }
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
-        static constexpr int refineryCost = 400;
-        bool canBuildRefinery() const;
-        bool placeRefinery(PlayerClass& player, SPoint tile) const;
+        const std::vector<ConstructionOption>& constructionOptions() const { return m_options; }
+        bool canBuild(std::size_t option) const;
+        bool placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const;
 
     private:
+        std::vector<ConstructionOption> m_options;
         const UnitProduction* m_recipe;
         float m_trainingTime = 0;
         bool m_producing = false;

@@ -157,7 +157,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 
     if(objectClass == "AirUnit")
 	newObject.reset(new AirUnit(Owner, itemName));
-    else if (m_campaign && objectClass == "GroundUnit" && itemName == "Harvester")
+    else if (m_campaignMission && objectClass == "GroundUnit" && itemName == "Harvester")
         newObject.reset(new Harvester(Owner));
     else if(objectClass == "GroundUnit")
 	newObject.reset(new GroundUnit(Owner, itemName));
@@ -183,7 +183,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, bool campaign)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -205,7 +205,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     std::string blooms = scenario.getStringValue("MAP", "Bloom");
 
     Clear();
-    m_campaign = campaign;
+    m_campaignMission = mission;
     m_elapsed = 0;
     m_objective = {scenario.getIntValue("BASIC", "WinFlags", 0),
                    scenario.getIntValue("BASIC", "LoseFlags", 0),
@@ -388,7 +388,7 @@ SkirmishOutcome GameMan::getCampaignOutcome() const
 
 void GameMan::Update(float dt, bool advanceBattle)
 {
-    if (m_campaign && advanceBattle)
+    if (m_campaignMission && advanceBattle)
         m_elapsed += dt;
     // Objects created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
