@@ -1,4 +1,5 @@
 #include <math.h>
+#include <algorithm>
 #include "objects/WeaponClass.h"
 #include <limits>
 #include <queue>
@@ -536,6 +537,11 @@ void UnitClass::pilotInput(float heading, int throttle, bool trigger)
     }
 }
 
+bool UnitClass::hasLoadedWeapon() const
+{
+    return std::any_of(m_weapons.begin(), m_weapons.end(), [](const auto& weapon) { return weapon->loaded(); });
+}
+
 void UnitClass::updatePilot()
 {
     const float heading = m_pilot->heading;
@@ -553,6 +559,8 @@ void UnitClass::updatePilot()
             m_speed *= m_pilot->throttle;
         }
     }
+    for (const auto& weapon : m_weapons)
+        weapon->tickReload();
     if (m_pilot->trigger && !m_weapons.empty()) {
         const auto origin = getCombatPosition();
         auto* map = m_owner->getMap();
@@ -569,7 +577,7 @@ void UnitClass::updatePilot()
                 break;
         }
         if (aim != origin)
-            attackAt(aim);
+            attackAt(aim, false);
     }
     move();
 }

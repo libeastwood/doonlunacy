@@ -30,6 +30,7 @@ class UnitClass : public ObjectClass
    	
     void setAngle(int newAngle);
     bool canPilot() const;
+    bool hasLoadedWeapon() const;
     void beginPilot();
     void endPilot();
     void pilotInput(float heading, int throttle, bool trigger);
