@@ -2,6 +2,7 @@
 
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/trim.hpp>
+#include <array>
 #include <cstdlib>
 #include <limits>
 #include <sstream>
@@ -102,6 +103,9 @@ void GameMan::Clear()
     delete m_map;
     m_map = nullptr;
     m_players.clear();
+    m_reinforcements.clear();
+    m_nextHarvesterCheck = 15;
+    m_campaignMission = 0;
     m_localStartedWithUnits = false;
 }
 
@@ -290,6 +294,38 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
         }
         scenario.KeyList_Close(&entries);
     }
+    if (m_campaignMission) {
+        auto entries = scenario.KeyList_Open("REINFORCEMENTS");
+        while (!scenario.KeyList_EOF(entries)) {
+            const auto key = scenario.KeyList_GetNextKey(&entries);
+            std::istringstream entry(scenario.getStringValue("REINFORCEMENTS", key));
+            const auto house = scenarioField(entry);
+            auto unit = scenarioField(entry);
+            const auto location = scenarioField(entry);
+            auto minutes = scenarioField(entry);
+            const bool repeat = minutes.ends_with('+');
+            if (repeat)
+                minutes.pop_back();
+            const int delay = scenarioNumber(minutes, 1, 65535, 0);
+            const bool enemyBase = boost::iequals(location, "Enemybase");
+            if (!delay || house.empty() || unit.empty() ||
+                (!enemyBase && !boost::iequals(location, "Homebase"))) {
+                LOG(LV_WARNING, "GameMan", "Invalid reinforcement %s", key.c_str());
+                continue;
+            }
+            // The retail scenarios use both spellings.
+            if (boost::iequals(unit, "Devistator"))
+                unit = "Devastator";
+            const auto side = std::find_if(std::begin(houseNames), std::end(houseNames),
+                [&](const char* name) { return boost::iequals(name, house); });
+            if (side == std::end(houseNames))
+                continue;
+            const float seconds = delay * 60.0f;
+            m_reinforcements.push_back({static_cast<HOUSETYPE>(side - houseNames), unit,
+                                        enemyBase, seconds, repeat ? seconds : 0.0f});
+        }
+        scenario.KeyList_Close(&entries);
+    }
     return true;
 }
 
@@ -386,10 +422,99 @@ SkirmishOutcome GameMan::getCampaignOutcome() const
     return m_objective.evaluate(friendlyBase, enemyBase, LocalPlayer().getStoredSpice(), m_elapsed);
 }
 
+bool GameMan::deployReinforcement(const Reinforcement& wave)
+{
+    const auto& owner = m_players[wave.house];
+    ObjectPtr anchor;
+    int bestPriority = -1;
+    for (const auto& [attributes, objects] : m_objects) {
+        if (!(attributes & (OBJECT_UNIT | OBJECT_STRUCTURE)))
+            continue;
+        for (const auto& [id, object] : objects) {
+            const auto& side = object->getOwner();
+            if (object->getStatus(STATUS_DESTROYED) ||
+                (wave.enemyBase ? side.getTeam() == owner.getTeam() : side != owner))
+                continue;
+            const auto& name = object->getObjectName();
+            int priority = (attributes & OBJECT_STRUCTURE) ? 1 : 0;
+            if (priority && !countsAsCampaignBase(name))
+                continue;
+            if (name == "Const Yard")
+                priority = 2;
+            if (priority > bestPriority) {
+                anchor = object;
+                bestPriority = priority;
+            }
+        }
+    }
+    if (!anchor)
+        return false;
+
+    const SPoint center = anchor->getCombatPosition() / BLOCKSIZE;
+    const int start = wave.enemyBase ? 6 : 3;
+    for (int radius = start; radius <= start + 8; ++radius) {
+        const int perimeter = radius * 8;
+        const int offset = getRandom<int>(0, perimeter - 1);
+        for (int i = 0; i < perimeter; ++i) {
+            const int index = (offset + i) % perimeter;
+            const int side = index / (2 * radius), step = index % (2 * radius);
+            const SPoint edges[] = {{-radius + step, -radius}, {radius, -radius + step},
+                                    {radius - step, radius}, {-radius, radius - step}};
+            const auto tile = center + edges[side];
+            if (!m_map->cellExists(tile))
+                continue;
+            auto* cell = m_map->getCell(tile);
+            if (!cell->isMountain() && !cell->hasAGroundObject()) {
+                // Unknown mod units are rejected by placeUnit; do not retry them forever.
+                owner.placeUnit(wave.unit, tile);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void GameMan::updateCampaignSupport()
+{
+    std::erase_if(m_reinforcements, [this](Reinforcement& wave) {
+        if (m_elapsed < wave.due)
+            return false;
+        if (!deployReinforcement(wave)) {
+            wave.due = m_elapsed + 5;
+            return false;
+        }
+        if (!wave.repeat)
+            return true;
+        wave.due += wave.repeat;
+        return false;
+    });
+
+    if (m_elapsed < m_nextHarvesterCheck)
+        return;
+    m_nextHarvesterCheck = m_elapsed + 15;
+    std::array<bool, NUM_HOUSES> harvesting{};
+    std::array<RefineryClass*, NUM_HOUSES> refineries{};
+    for (const auto& [attributes, objects] : m_objects)
+        for (const auto& [id, object] : objects) {
+            if (object->getStatus(STATUS_DESTROYED))
+                continue;
+            const auto house = object->getOwner().getHouse();
+            if (object->getObjectName() == "Harvester")
+                harvesting[house] = true;
+            else if (!refineries[house])
+                refineries[house] = dynamic_cast<RefineryClass*>(object.get());
+        }
+    for (int house = 0; house < NUM_HOUSES; ++house)
+        if (refineries[house] && !harvesting[house])
+            refineries[house]->requestHarvester();
+}
+
 void GameMan::Update(float dt, bool advanceBattle)
 {
-    if (m_campaignMission && advanceBattle)
+    if (m_campaignMission && advanceBattle) {
         m_elapsed += dt;
+        updateCampaignSupport();
+    }
     // Objects created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;
     for (auto& group : m_objects)

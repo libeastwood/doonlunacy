@@ -7,7 +7,7 @@
 #include "objects/RefineryClass.h"
 
 namespace {
-constexpr int capacity = 100;
+constexpr int capacity = 700;
 constexpr int harvestPerSecond = 10;
 
 bool ownedRefinery(const ObjectPtr& object, const PlayerClass& owner)
@@ -98,7 +98,7 @@ void Harvester::update(float dt)
         auto* cell = getOwner().getMap()->getCell(here);
         if (cell->hasSpice()) {
             m_cargo += cell->harvestSpice(std::min(harvestPerSecond, capacity - m_cargo));
-            m_returning = m_cargo == capacity || !cell->hasSpice();
+            m_returning = m_cargo == capacity;
             return;
         }
     }

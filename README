@@ -115,6 +115,12 @@ Continue campaign in Single Player restarts the last selected mission with
 its original forces. Finishing mission nine plays the house finale and
 retires that checkpoint.
 
+Campaign reinforcements arrive near the home or enemy base at the times listed
+in the scenario. A trailing plus repeats the delivery. Idle combat units guard
+their surroundings. A surviving refinery replaces a lost last harvester.
+Harvesters carry up to 700 credits of spice and can work multiple tiles
+before making a delivery.
+
 Historical notes from the Dune Legacy README
 -------------------------------------------
 

@@ -496,7 +496,9 @@ void UnitClass::update(float dt)
     if (getStatus(STATUS_DESTROYED) || !getStatus(STATUS_ACTIVE))
         return;
 
-    if (m_owner->isAI() && !m_weapons.empty() && !getStatus(STATUS_ATTACKING) &&
+    const bool guarding = GameMan::Instance()->getCampaignMission() && !getStatus(STATUS_MOVING) &&
+                          getPosition() == m_destination;
+    if ((m_owner->isAI() || guarding) && !m_weapons.empty() && !getStatus(STATUS_ATTACKING) &&
         m_findTargetTimer == 0)
     {
         orderAttack(findTarget());
