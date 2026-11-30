@@ -112,6 +112,7 @@ void spriteGuides()
 }
 
 struct BattleView {
+    HOUSETYPE house = HOUSE_ATREIDES;
     int scenario = 1;
     std::vector<std::string> known;
     std::vector<std::vector<int>> tiles;
@@ -144,7 +145,7 @@ void snapshot(GameMan& game, BattleView& view)
     if (view.outcome == SkirmishOutcome::Victory) {
         out << "\"regions\":[";
         bool first = true;
-        for (const auto &region : nextCampaignRegions(HOUSE_ATREIDES, campaignMission(view.scenario))) {
+        for (const auto &region : nextCampaignRegions(view.house, campaignMission(view.scenario))) {
             if (!first) out << ',';
             out << '[' << region.number << ',' << region.scenario << ']';
             first = false;
@@ -276,14 +277,21 @@ int main(int argc,char** argv) try
     }
     auto& game = *GameMan::Instance();
     BattleView view;
-    if (argc != 1) {
-        if (argc != 3 || std::string_view(argv[1]) != "--scenario") return 1;
-        const std::string_view value(argv[2]);
-        const auto end = value.data() + value.size();
-        const auto parsed = std::from_chars(value.data(), end, view.scenario);
-        if (parsed.ec != std::errc{} || parsed.ptr != end || !campaignMission(view.scenario)) return 1;
+    for (int i = 1; i < argc; i += 2) {
+        if (i + 1 >= argc) return 1;
+        const std::string_view option(argv[i]), value(argv[i + 1]);
+        if (option == "--house") {
+            if (value == "atreides") view.house = HOUSE_ATREIDES;
+            else if (value == "ordos") view.house = HOUSE_ORDOS;
+            else if (value == "harkonnen") view.house = HOUSE_HARKONNEN;
+            else return 1;
+        } else if (option == "--scenario") {
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, view.scenario);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !campaignMission(view.scenario)) return 1;
+        } else return 1;
     }
-    if (!game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES, view.scenario), HOUSE_ATREIDES,
+    if (!game.LoadScenario(campaignScenarioPath(view.house, view.scenario), view.house,
                            true, campaignMission(view.scenario)))
         return 1;
     std::shared_ptr<UnitClass> pilot;

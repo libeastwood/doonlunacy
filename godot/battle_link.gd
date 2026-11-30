@@ -9,8 +9,11 @@ var incoming := PackedByteArray()
 var orders: Array[String] = []
 var started := 0
 
-func start(program: String, scenario: int) -> void:
-    process = OS.execute_with_pipe(program, [] if scenario == 1 else ["--scenario", str(scenario)], false)
+func start(program: String, scenario: int, house := "atreides") -> void:
+    var arguments := PackedStringArray()
+    if scenario != 1: arguments.append_array(["--scenario", str(scenario)])
+    if house != "atreides": arguments.append_array(["--house", house])
+    process = OS.execute_with_pipe(program, arguments, false)
     if process.is_empty():
         failed.emit("Could not start the Doon Lunacy battle engine")
         return

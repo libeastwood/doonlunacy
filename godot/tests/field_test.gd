@@ -211,12 +211,14 @@ func check_follow_and_pan(field, actor: Dictionary) -> void:
     pan.physical_keycode = KEY_D
     pan.pressed = true
     Input.parse_input_event(pan)
+    Input.flush_buffered_events()
     for frame in 3: await physics_frame
     var fixed_point: Vector3 = field.focus_point
     var before: Vector2 = field.camera.unproject_position(fixed_point)
     for frame in 4: await physics_frame
     pan.pressed = false
     Input.parse_input_event(pan)
+    Input.flush_buffered_events()
     await physics_frame
     check(field.following < 0 and field.focus_point.distance_to(actor.body.position) > .1,
         "keyboard pan did not release the camera")
@@ -287,7 +289,7 @@ func check_refinery_selection(field) -> void:
             return
     check(false, "missing refinery for map selection")
 
-func check_refinery_mission(field) -> void:
+func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     var yard: Dictionary = {}
     for actor in field.actors.values():
         if not actor.plans.is_empty(): yard = actor
@@ -330,8 +332,7 @@ func check_refinery_mission(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, occupied)
     await await_feedback(field, "Cannot build there. Check rock, space and credits.")
     check(field.credits == funds, "rejected plan charged the player")
-    # Open rock northwest of the yard in the retail Atreides starting map.
-    var site: Vector3 = Vector3(26.5,0,23.5) * field.TILE - field.live_origin
+    var site: Vector3 = Vector3(build_tile.x + .5, 0, build_tile.y + .5) * field.TILE - field.live_origin
     click_map(MOUSE_BUTTON_LEFT, button_point)
     var unit: int = field.selected
     var center: Vector3 = field.focus_point
@@ -433,6 +434,42 @@ func await_new_field(previous_field: WeakRef):
     check(false, "new battlefield did not load")
     return null
 
+func check_house_campaign(field) -> void:
+    var ordos: bool = field.house == "ordos"
+    var vehicle := "Raider Trike" if ordos else "Quad"
+    var region := 15 if ordos else 1
+    var scouts: Array = field.actors.values().filter(func(a): return a.owned and a.kind == vehicle)
+    check(not scouts.is_empty(), "missing starting vehicle for " + field.house)
+    if scouts.is_empty(): return
+    var house_name: String = field.house.capitalize()
+    field.focus_point = scouts[0].body.position
+    field.update_camera()
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(scouts[0].body.position))
+    check(field.selected == scouts[0].id, "could not select the house vehicle")
+    press_key(KEY_P)
+    if ordos:
+        check(field.pilot == scouts[0].id, "could not pilot the Ordos Raider Trike")
+        if field.pilot >= 0:
+            await check_trigger_tap(field)
+            press_key(KEY_ESCAPE)
+    else:
+        check(field.pilot < 0, "a Harkonnen Quad unexpectedly accepted Trike cockpit input")
+    press_key(KEY_X)
+    await await_feedback(field, "Stop Accepted")
+    await check_refinery_mission(field, Vector2i(30, 38) if ordos else Vector2i(28, 27))
+    check(field.region_menu.get_child_count() > 0, "no regions offered to " + house_name)
+    if field.region_menu.get_child_count() == 0: return
+    var button: Button = field.region_menu.get_child(0)
+    check(button.text == "Advance to region %d" % region, "wrong region for " + house_name)
+    var previous: WeakRef = weakref(field)
+    click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
+    field = await await_new_field(previous)
+    if field != null:
+        check(field.title.text == "%s  •  Mission 2" % house_name and field.credits == 1200,
+            "region choice lost the campaign house or mission")
+        press_key(KEY_X)
+        await await_feedback(field, "Stop Accepted")
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -444,7 +481,14 @@ func run() -> void:
         var deadline := Time.get_ticks_msec()+18000
         while field.selected<0 and Time.get_ticks_msec()<deadline:
             await process_frame
-        check(field.selected>=0,"battle snapshot did not expose a local Trike")
+        check(field.selected >= 0, "battle snapshot did not expose a local unit")
+        if field.selected >= 0 and field.house != "atreides":
+            await check_house_campaign(field)
+            if current_scene != null: current_scene.queue_free()
+            await process_frame
+            print("Godot house campaign checks ", "failed" if failed else "passed")
+            quit(1 if failed else 0)
+            return
         if field.selected>=0:
             check(field.sheets.size()>0 and field.battle_tiles!=null,"missing original sprite or terrain atlas")
             for sheet in field.sheets.values():
