@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <set>
 #include <stack>
 
 #include "Application.h"
@@ -142,9 +143,14 @@ void MapWidget::cancelInput()
 bool MapWidget::handleKeyDown(KeyInput* key)
 {
     m_modPressed = key->mod;
+    if (enabled() && GameMan::Instance()->isCityGame() && (key->mod & KeyModShift) &&
+        key->sym >= SDLK_1 && key->sym <= SDLK_7) {
+        m_overlay = static_cast<Overlay>(key->sym - SDLK_1);
+        return true;
+    }
     if (key->sym >= SDLK_0 && key->sym <= SDLK_9) {
         if (enabled() && GameMan::Instance()->GetMap())
-            useControlGroup(key->sym - SDLK_0, key->mod & KeyModCtrl);
+            useControlGroup(key->sym - SDLK_0, key->mod);
         return true;
     }
     if (const auto scroll = scrollKey(key->sym)) {
@@ -153,6 +159,20 @@ bool MapWidget::handleKeyDown(KeyInput* key)
     }
     switch (key->sym)
     {
+        case SDLK_A:
+        case SDLK_T:
+            if (!enabled() || !GameMan::Instance()->GetMap() ||
+                (key->sym == SDLK_A && !(key->mod & KeyModCtrl)))
+                return false;
+            selectMatchingUnits(key->sym == SDLK_A, key->mod & KeyModCtrl);
+            return true;
+        case SDLK_D:
+            if (enabled() && m_ordersEnabled && m_selectedList.size() == 1 &&
+                GameMan::Instance()->deployCityMCV(m_selectedList.begin()->second)) {
+                clearSelection();
+                return true;
+            }
+            return false;
         case SDLK_S:
             if (enabled() && m_ordersEnabled) {
                 pruneSelection();
@@ -190,48 +210,101 @@ void MapWidget::clearSelection()
     m_selectedList.clear();
 }
 
-void MapWidget::useControlGroup(std::size_t index, bool save)
+namespace {
+bool isOwnedUnit(const ObjectPtr& object, const PlayerClass& player)
+{
+    return object && object->hasAttribute(OBJECT_UNIT) && object->getOwner() == player &&
+           object->getStatus(STATUS_CONTROLLABLE) && !object->getStatus(STATUS_DESTROYED);
+}
+}
+
+void MapWidget::replaceSelection(ObjectMap selection)
+{
+    for (const auto& [id, object] : m_selectedList)
+        if (!selection.contains(id))
+            object->clearStatus(STATUS_SELECTED);
+    for (const auto& [id, object] : selection)
+        if (!m_selectedList.contains(id))
+            object->setStatus(STATUS_SELECTED);
+    m_selectedList = std::move(selection);
+}
+
+void MapWidget::selectMatchingUnits(bool combat, bool wholeMap)
 {
     auto* game = GameMan::Instance();
     const auto& player = game->LocalPlayer();
-    const auto controllable = [&player](const ObjectPtr& object) {
-        return object && !object->getStatus(STATUS_DESTROYED) &&
-               object->hasAttribute(OBJECT_UNIT) && object->getStatus(STATUS_CONTROLLABLE) &&
-               object->getOwner() == player;
-    };
-
-    auto& group = m_controlGroups[index];
-    if (save) {
-        pruneSelection();
-        group.clear();
+    pruneSelection();
+    std::set<std::string> types;
+    if (!combat) {
         for (const auto& [id, object] : m_selectedList)
-            if (controllable(object))
-                group.push_back(id);
+            if (isOwnedUnit(object, player))
+                types.insert(object->getObjectName());
+        if (types.empty())
+            return;
+    }
+
+    ObjectMap matching;
+    const auto view = visibleTiles();
+    for (auto group = game->getObjectsBegin(); group != game->getObjectsEnd(); ++group) {
+        if (!(group->first & OBJECT_UNIT))
+            continue;
+        for (const auto& [id, unit] : group->second) {
+            if (!isOwnedUnit(unit, player))
+                continue;
+            const auto tile = unit->getPosition();
+            if (!wholeMap && (tile.x < view.x || tile.x >= view.x + view.w ||
+                              tile.y < view.y || tile.y >= view.y + view.h))
+                continue;
+            if (combat ? unit->hasWeapons() : types.contains(unit->getObjectName()))
+                matching.emplace(id, unit);
+        }
+    }
+    replaceSelection(std::move(matching));
+}
+
+void MapWidget::useControlGroup(std::size_t index, KeyModifiers modifiers)
+{
+    auto* game = GameMan::Instance();
+    const auto& player = game->LocalPlayer();
+    auto& group = m_controlGroups[index];
+    pruneSelection();
+    if (modifiers & (KeyModCtrl | SDL_KMOD_ALT)) {
+        if (modifiers & KeyModCtrl)
+            group.clear();
+        for (const auto& [id, object] : m_selectedList)
+            if (isOwnedUnit(object, player))
+                group.insert(id);
         return;
     }
 
     ObjectMap recalled;
+    int sumX = 0, sumY = 0;
     std::erase_if(group, [&](uint32_t id) {
         auto object = game->getObject(id);
-        if (!controllable(object))
+        if (!isOwnedUnit(object, player))
             return true;
+        sumX += object->getPosition().x;
+        sumY += object->getPosition().y;
         recalled.emplace(id, std::move(object));
         return false;
     });
     if (recalled.empty())
         return;
 
-    for (const auto& [id, object] : m_selectedList)
-        if (!recalled.contains(id))
-            object->clearStatus(STATUS_SELECTED);
-    for (const auto& [id, object] : recalled)
-        if (!m_selectedList.contains(id))
-            object->setStatus(STATUS_SELECTED);
-    m_selectedList = std::move(recalled);
+    if (recalled == m_selectedList) {
+        const int count = static_cast<int>(recalled.size());
+        centerMapOn(SPoint(sumX / count, sumY / count));
+    }
+    if (modifiers & KeyModShift)
+        for (const auto& [id, object] : m_selectedList)
+            if (isOwnedUnit(object, player))
+                recalled.emplace(id, object);
+    replaceSelection(std::move(recalled));
 }
 
 void MapWidget::resetScenario(SPoint pos)
 {
+    m_overlay = Overlay::None;
     clearSelection();
     for (auto& group : m_controlGroups)
         group.clear();
@@ -383,12 +456,17 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     return true;
 }
 
-bool MapWidget::handleButtonUp(uint8_t button, SPoint p)
+bool MapWidget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (button != SDL_BUTTON_LEFT || !m_mouseButtonDown)
         return false;
 
     m_mouseButtonDown = false;
+    if (clicks >= 2 && std::abs(p.x - m_selectStart.x) <= 4 && std::abs(p.y - m_selectStart.y) <= 4) {
+        if (enabled() && m_selectedList.size() == 1)
+            selectMatchingUnits(false, m_modPressed & KeyModCtrl);
+        return true;
+    }
     if (p == m_selectStart)
         return true;
 
@@ -471,6 +549,59 @@ void MapWidget::centerMapOn(SPoint tile)
     m_view.y = std::clamp(tile.y - view.h / 2, 0, map->h - view.h);
 }
 
+const char* MapWidget::cityOverlayName() const
+{
+    static constexpr const char* labels[] = {"Map", "Power", "Traffic", "Pollution", "Land value", "Crime", "Population"};
+    return labels[static_cast<int>(m_overlay)];
+}
+
+const char* MapWidget::cycleCityOverlay()
+{
+    m_overlay = static_cast<Overlay>((static_cast<int>(m_overlay) + 1) % static_cast<int>(Overlay::Count));
+    return cityOverlayName();
+}
+
+void MapWidget::drawCityOverlay(Image& dest, SPoint origin, const Rect& view)
+{
+    if (m_overlay == Overlay::None)
+        return;
+    auto* game = GameMan::Instance();
+    const auto& districts = game->districts();
+    const auto owner = game->LocalPlayer().getPlayerNumber();
+    for (int row = 0; row < view.h; ++row)
+        for (int col = 0; col < view.w; ++col) {
+            auto* cell = game->GetMap()->getCell(m_view + SPoint(col,row));
+            if (!cell->isExplored(owner))
+                continue;
+            int value = 0;
+            if (m_overlay == Overlay::Traffic) {
+                if (cell->roadOwner() < 0)
+                    continue;
+                value = cell->roadTraffic;
+            } else {
+                const auto object = cell->getGroundObject();
+                if (!object || object->getStatus(STATUS_DESTROYED))
+                    continue;
+                const auto it = districts.find(object->getObjectID());
+                if (it == districts.end())
+                    continue;
+                const auto& sample = it->second;
+                switch (m_overlay) {
+                    case Overlay::Power: value = sample.powered * 250; break;
+                    case Overlay::Pollution: value = sample.pollution; break;
+                    case Overlay::Land: value = sample.land; break;
+                    case Overlay::Crime: value = sample.crime; break;
+                    case Overlay::Population: value = sample.density; break;
+                    default: break;
+                }
+            }
+            const int color = value == 0 ? COLOUR_DARKGREY : value < 64 ? COLOUR_LIGHTBLUE :
+                              value < 128 ? COLOUR_YELLOW : value < 192 ? COLOUR_ORANGE : COLOUR_RED;
+            Rect border(origin + SPoint(col,row) * BLOCKSIZE, UPoint(BLOCKSIZE,BLOCKSIZE));
+            dest.drawRect(border, color);
+        }
+}
+
 void MapWidget::draw(Image& dest, SPoint off)
 {
     GameMan* gman = GameMan::Instance();
@@ -511,6 +642,7 @@ void MapWidget::draw(Image& dest, SPoint off)
 	attributeKeys.pop();
     }
 
+    drawCityOverlay(dest, off + getPosition(), view);
     for (ObjectMap::const_iterator iter = m_selectedList.begin(); iter != m_selectedList.end(); iter++)
         if ((*iter).second->isOnScreen(Rect(m_view.x*BLOCKSIZE, m_view.y*BLOCKSIZE, w, h)))
 	    (*iter).second->drawSelectionBox(dest);

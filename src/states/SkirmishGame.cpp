@@ -29,12 +29,12 @@ public:
         return button == SDL_BUTTON_LEFT && enabled() && BoringButton::handleButtonDown(button, point);
     }
 
-    bool handleButtonUp(uint8_t button, SPoint point) override
+    bool handleButtonUp(uint8_t button, SPoint point, uint8_t clicks) override
     {
         if (button != SDL_BUTTON_LEFT || !m_pressed)
             return false;
         if (enabled() && visible())
-            return BoringButton::handleButtonUp(button, point);
+            return BoringButton::handleButtonUp(button, point, clicks);
         cancelInput();
         return false;
     }
@@ -137,7 +137,7 @@ public:
         return true;
     }
 
-    bool handleButtonUp(uint8_t, SPoint) override
+    bool handleButtonUp(uint8_t, SPoint, uint8_t clicks) override
     {
         return false;
     }
@@ -156,7 +156,7 @@ private:
 }
 
 SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level, Mode mode)
-    : GameMenuState(house), m_scenario(campaignScenarioPath(house, level)), m_mode(mode),
+    : GameMenuState(house), m_scenario(mode == Mode::CityCampaign ? cityCampaignPath(level) : campaignScenarioPath(house, level)), m_mode(mode),
       m_scenarioNumber(level)
 {
 }
@@ -174,18 +174,20 @@ bool SkirmishGameState::hasDemoScenario()
 bool SkirmishGameState::loadScenario()
 {
     auto* game = GameMan::Instance();
-    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign ? campaignMission(m_scenarioNumber) : 0))
+    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign ? campaignMission(m_scenarioNumber) : 0, cityGame()))
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.
-    m_briefingPending = m_mode == Mode::Campaign;
+    m_briefingPending = m_mode == Mode::Campaign || m_mode == Mode::CityCampaign;
     m_buildChoice = 0;
     m_shownSpice = -1;
-    m_trackOutcome = m_mode == Mode::Campaign || game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
+    m_trackOutcome = m_briefingPending || (m_mode == Mode::Skirmish && game->getSkirmishOutcome() == SkirmishOutcome::Ongoing);
     m_outcome = SkirmishOutcome::Ongoing;
     m_paused = false;
     if (m_mode == Mode::Campaign)
         saveCampaignCheckpoint(m_house, m_scenarioNumber);
+    if (m_mode == Mode::CityCampaign)
+        saveCityCheckpoint(m_scenarioNumber);
     return true;
 }
 
@@ -200,6 +202,8 @@ int SkirmishGameState::Execute(float dt)
         if (!loadScenario())
             return -1;
         m_mapWidget->resetScenario(GameMan::Instance()->getTacticalPos());
+        if (m_fundingButton)
+            m_fundingButton->setCaption("Police 100%");
         updateHud();
     }
 
@@ -217,17 +221,26 @@ int SkirmishGameState::Execute(float dt)
     m_mapWidget->updateCamera(dt);
     if (m_briefingPending) {
         m_briefingPending = false;
-        mp_parent->PushState(new MentatInfoMenuState(m_house, DataCache::Instance()->getBriefingText(
-            campaignMission(m_scenarioNumber), eastwood::MISSION_DESCRIPTION, m_house)));
+        auto text = m_mode == Mode::CityCampaign ? GameMan::Instance()->cityBriefing :
+            DataCache::Instance()->getBriefingText(campaignMission(m_scenarioNumber), eastwood::MISSION_DESCRIPTION, m_house);
+        mp_parent->PushState(new MentatInfoMenuState(m_house, text));
         return result;
     }
+    if (cityGame() && GameMan::Instance()->cityCaption() != m_cityCaption)
+        updateHud();
     if (m_trackOutcome)
     {
         auto* game = GameMan::Instance();
-        m_outcome = m_mode == Mode::Campaign ? game->getCampaignOutcome() : game->getSkirmishOutcome();
+        if (m_mode == Mode::CityCampaign)
+            m_outcome = game->cityMissionOutcome();
+        else
+            m_outcome = m_mode == Mode::Campaign ? game->getCampaignOutcome() : game->getSkirmishOutcome();
         if (m_outcome != SkirmishOutcome::Ongoing) {
             updateHud();
-            if (m_mode == Mode::Campaign) {
+            if (m_mode == Mode::CityCampaign) {
+                mp_parent->PushState(new MentatInfoMenuState(m_house, m_outcome == SkirmishOutcome::Victory ?
+                                                             game->cityVictory : game->cityDefeat));
+            } else if (m_mode == Mode::Campaign) {
                 const auto text = m_outcome == SkirmishOutcome::Victory ? eastwood::MISSION_WIN : eastwood::MISSION_LOSE;
                 mp_parent->PushState(new MentatInfoMenuState(m_house, DataCache::Instance()->getBriefingText(
                     campaignMission(m_scenarioNumber), text, m_house)));
@@ -275,6 +288,14 @@ void SkirmishGameState::updateHud()
             caption = "Campaign complete";
         m_restartButton->setCaption(won ? (mission == 9 ? "Finish" : "Choose region") : "Retry mission");
     }
+    if (cityGame()) {
+        if (m_mode == Mode::CityCampaign)
+            m_restartButton->setCaption(m_outcome == SkirmishOutcome::Victory ?
+                                         (m_scenarioNumber == 10 ? "Finish" : "Next mission") : "Retry mission");
+        m_cityCaption = GameMan::Instance()->cityCaption();
+        if (!m_paused && !finished)
+            caption = m_cityCaption;
+    }
     m_messageLabel->setLabel(caption);
     m_pauseButton->setCaption(m_paused ? "Resume" : "Pause");
     m_pauseButton->setVisible(!finished);
@@ -286,6 +307,8 @@ void SkirmishGameState::updateHud()
 
 void SkirmishGameState::updateProductionButton()
 {
+    if (m_overlayButton && m_overlayButton->getCaption() != m_mapWidget->cityOverlayName())
+        m_overlayButton->setCaption(m_mapWidget->cityOverlayName());
     const auto builder = m_mapWidget->getSelectedBuilder();
     const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
     const bool construction = builder && !builder->constructionOptions().empty();
@@ -305,7 +328,7 @@ void SkirmishGameState::updateProductionButton()
         m_buildChoice %= builder->constructionOptions().size();
         const auto& plan = builder->constructionOptions()[m_buildChoice];
         available = builder->canBuild(m_buildChoice) && !m_mapWidget->isPlacingBuilding();
-        caption = m_mapWidget->isPlacingBuilding() ? "Place on rock" : plan.structure + " " + std::to_string(plan.cost);
+        caption = m_mapWidget->isPlacingBuilding() ? (plan.structure.ends_with(" Zone") ? "Place zone" : "Place on rock") : plan.structure + " " + std::to_string(plan.cost);
     }
     else if (builder->isExitBlocked())
         caption = "Exit blocked";
@@ -367,12 +390,49 @@ void SkirmishGameState::draw()
     });
     m_sideBarFrame->addChild(m_nextBuildButton);
 
+    if (cityGame()) {
+        const auto taxButton = [this](const char* label, int x, int delta) {
+            auto* button = new SkirmishButton(label);
+            button->setSize(SPoint(58, 20));
+            button->setPosition(SPoint(x, 26));
+            button->onClick.connect([this, delta] {
+                GameMan::Instance()->changeCityTax(delta);
+                updateHud();
+            });
+            m_sideBarFrame->addChild(button);
+        };
+        taxButton("Tax -", 8, -1);
+        taxButton("Tax +", 74, 1);
+        m_fundingButton = new SkirmishButton("Police 100%");
+        m_fundingButton->setSize(SPoint(124, 20));
+        m_fundingButton->setPosition(SPoint(8, 52));
+        m_fundingButton->onClick.connect([this] {
+            auto* game = GameMan::Instance();
+            game->changePoliceFunding(game->policeFunding() == 0 ? 100 : -25);
+            m_fundingButton->setCaption("Police " + std::to_string(game->policeFunding()) + "%");
+        });
+        m_sideBarFrame->addChild(m_fundingButton);
+        m_overlayButton = new SkirmishButton("Map");
+        m_overlayButton->setSize(SPoint(124, 20));
+        m_overlayButton->setPosition(SPoint(8, 78));
+        m_overlayButton->onClick.connect([this] { m_overlayButton->setCaption(m_mapWidget->cycleCityOverlay()); });
+        m_sideBarFrame->addChild(m_overlayButton);
+    }
+
     m_restartButton = new SkirmishButton("Restart");
     m_restartButton->setSize(SPoint(112, 24));
     m_restartButton->setPosition(SPoint(16, 16));
     m_restartButton->setVisible(false);
     m_restartButton->onClick.connect([this] {
-        if (m_mode == Mode::Campaign && m_outcome == SkirmishOutcome::Victory) {
+        if (m_mode == Mode::CityCampaign && m_outcome == SkirmishOutcome::Victory) {
+            if (m_scenarioNumber == 10) {
+                saveCityCheckpoint(1);
+                PopState();
+            } else {
+                m_scenario = cityCampaignPath(++m_scenarioNumber);
+                m_restartRequested = true;
+            }
+        } else if (m_mode == Mode::Campaign && m_outcome == SkirmishOutcome::Victory) {
             const int mission = campaignMission(m_scenarioNumber);
             if (mission == 9) {
                 static constexpr const char* finales[] = {"atreides_finale", "ordos_finale", "harkonnen_finale"};

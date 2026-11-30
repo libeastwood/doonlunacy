@@ -152,6 +152,7 @@ class ObjectClass : protected Rect
     //@}
 	//! @name  Attack related functions
 	//@{
+    bool hasWeapons() const { return !m_weapons.empty(); }
     bool canAttack(const ObjectPtr& object) const;
     ObjectPtr findTarget();
     //@}

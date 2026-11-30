@@ -1,6 +1,7 @@
 #include "DataCache.h" 
 #include "Gfx.h"
 #include "ResMan.h"
+#include "Settings.h"
 #include "Log.h"
 #include "PythonObjects.h"
 
@@ -42,6 +43,7 @@ void DataCache::Init(){
     IntroStrings = std::make_unique<eastwood::StringFile>(data);
 
     ResMan::Instance()->addRes("DUNE");
+    ResMan::Instance()->addRes("CITY", new DIRResource(boost::filesystem::path(Settings::Instance()->GetGameDir()) / "city"));
 
     ResMan::Instance()->addRes("SOUND");
 

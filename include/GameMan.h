@@ -2,6 +2,7 @@
 #define DUNE_GAMEMANAGER_H
 
 #include <map>
+#include <optional>
 
 #include "Campaign.h"
 #include "MapGenerator.h"
@@ -32,7 +33,20 @@ class GameMan : public Singleton<GameMan>
     void Init();
     void Clear();
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
-                      bool computerOpponents = false, int mission = 0);
+                      bool computerOpponents = false, int mission = 0, bool city = false);
+    bool isCityGame() const { return !m_city.is_none(); }
+    std::string cityCaption() const;
+    std::string cityBriefing, cityVictory, cityDefeat;
+    SkirmishOutcome cityMissionOutcome() const;
+    void addCityRoad(SPoint tile, int house);
+    bool deployCityMCV(const ObjectPtr& unit);
+    struct District {
+        int land, pollution, crime, powered, density;
+    };
+    const std::map<uint32_t, District>& districts() const { return m_districts; }
+    void changeCityTax(int delta);
+    void changePoliceFunding(int delta);
+    int policeFunding() const;
     SkirmishOutcome getSkirmishOutcome() const;
     SkirmishOutcome getCampaignOutcome() const;
     int getCampaignMission() const { return m_campaignMission; }
@@ -76,6 +90,21 @@ class GameMan : public Singleton<GameMan>
         float due;
         float repeat;
     };
+    void updateCity(float dt);
+    struct Breach { int seconds, x, y, width, height, worms; };
+    std::optional<Breach> m_breach;
+    std::string m_breachText;
+    float m_noticeUntil = 0;
+    float m_firstRaid = 0;
+    float m_nextCityAI = 0;
+    std::unique_ptr<PlayerClass> m_natives;
+    void updateCityEvents();
+    void updateCityOpponents();
+    std::map<uint32_t, District> m_districts;
+    std::vector<SPoint> m_cityRoads;
+    python::object m_city;
+    double m_cityClock = 0;
+    double m_cityDayLength = 2.5;
     void updateCampaignSupport();
     bool deployReinforcement(const Reinforcement& wave);
     std::vector<Reinforcement> m_reinforcements;

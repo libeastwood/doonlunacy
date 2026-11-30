@@ -104,6 +104,9 @@ class TerrainClass  : public UPoint
 	*/
 	bool hasSpice() const { return m_spice > 0; }
         int harvestSpice(int amount);
+        unsigned char roadTraffic = 0;
+        int roadOwner() const { return m_roadOwner; }
+        void setRoadOwner(int house) { m_roadOwner = house; }
 
 	inline int getTile() { return m_tile; }
 	inline void setTile(int newTile) { m_tile = newTile; }
@@ -161,6 +164,7 @@ class TerrainClass  : public UPoint
 	void damageCell(WeaponClass* weapon, SPoint impact, std::set<uint32_t>& hitObjects);
 
     private:
+        int m_roadOwner = -1;
 
 	bool	m_explored[MAX_PLAYERS];
 

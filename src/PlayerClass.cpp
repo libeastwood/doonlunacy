@@ -52,6 +52,14 @@ void PlayerClass::addCredits(int amount) noexcept
     m_credits += delivered;
 }
 
+void PlayerClass::settleCityBudget(int amount, int capacity) noexcept
+{
+    if (amount < 0)
+        spendCredits(static_cast<int>(std::min<long long>(m_credits, -static_cast<long long>(amount))));
+    else
+        m_credits += std::min(amount, std::max(0, capacity - m_credits));
+}
+
 bool PlayerClass::spendCredits(int cost) noexcept
 {
     if (cost < 0 || cost > m_credits)

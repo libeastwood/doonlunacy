@@ -13,7 +13,7 @@ class SelectionBox : public Container
 	typedef std::list<GraphicButton*> ButtonList;
 
         virtual bool handleButtonDown(uint8_t button, SPoint p);
-        virtual bool handleButtonUp(uint8_t button, SPoint p) { return false; }
+        virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1) { return false; }
 
 	void addChild(GraphicButton *child);
 

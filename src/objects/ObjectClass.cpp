@@ -52,7 +52,9 @@ ObjectClass::ObjectClass(const PlayerClass& newOwner, const std::string& objectN
 	m_drawnPos = python::extract<SPoint>(m_pyObject.attr("drawnPos"));
 	m_explosionSize = python::extract<int>(m_pyObject.attr("explosionSize"));
 	m_guardRange = python::extract<int>(m_pyObject.attr("guardRange"));
-	graphic = getPyObjectType(m_pyObject.attr("graphic"), 0);
+	const python::object graphicRef = m_pyObject.attr("graphic");
+        python::extract<std::string> graphicName(graphicRef);
+        graphic = graphicName.check() ? graphicName() : getPyObjectType(graphicRef, 0);
 	topGraphic = getPyObjectType(m_pyObject.attr("topGraphic"), 0);
 	if(topGraphic != "NoneType")
 	    m_topOffset = getPyObjectVector<SPoint>(m_pyObject.attr("topOffset"));

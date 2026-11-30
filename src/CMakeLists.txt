@@ -52,6 +52,7 @@ SET( DOONLUNACY_BASE_SRCS
   objects/UnitClass.cpp
   objects/WeaponClass.cpp
   Campaign.cpp
+  CityGame.cpp
   CampaignCheckpoint.cpp
   GameMan.cpp
   #ObjectTree.cpp
@@ -125,7 +126,13 @@ IF(BUILD_TESTING)
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
+    ADD_TEST(NAME retail-city COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
+      $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}" city)
   ENDIF()
+  ADD_TEST(NAME city-rules COMMAND ${CMAKE_COMMAND} -E env
+    "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/python" PYTHONDONTWRITEBYTECODE=1
+    ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/city_test.py)
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)

@@ -26,6 +26,13 @@ SkirmishMenuState::SkirmishMenuState() : MainMenuBaseState()
     m_butStart->onClick.connect(
             boost::bind(&SkirmishMenuState::doStart, this) );
     m_vbox->addChild(m_butStart);
+    auto* city = new BoringButton("Start city");
+    city->setSize(SPoint(bw, bh));
+    city->onClick.connect([this] {
+        mp_parent->PushState(new SkirmishGameState(m_house, m_missionCounter->getValue(),
+                                                   SkirmishGameState::Mode::City));
+    });
+    m_vbox->addChild(city);
 
     m_butCancel = new BoringButton("Cancel");
     m_butCancel->setSize(SPoint(bw, bh));

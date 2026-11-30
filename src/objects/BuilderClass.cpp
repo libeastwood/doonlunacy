@@ -18,7 +18,7 @@ const UnitProduction* productionFor(const std::string& structure)
         return &infantry;
     if (structure == "Light Fctry")
         return &quad;
-    if (GameMan::Instance()->getCampaignMission() > 0) {
+    if (GameMan::Instance()->getCampaignMission() > 0 || GameMan::Instance()->isCityGame()) {
         if (structure == "WOR")
             return &troopers;
         if (structure == "Heavy Fctry")
@@ -33,14 +33,22 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
       m_recipe(productionFor(structureName))
 {
     const int mission = GameMan::Instance()->getCampaignMission();
-    if (!mission || structureName != "Const Yard" || newOwner.getHouse() > HOUSE_HARKONNEN)
+    const bool city = GameMan::Instance()->isCityGame();
+    if ((!mission && !city) || structureName != "Const Yard" || newOwner.getHouse() > HOUSE_HARKONNEN)
         return;
-    const auto catalog = python::import("structures").attr("campaign_construction");
+    const python::object catalog = city ? python::import("city_buildings").attr("construction")
+                                        : python::import("structures").attr("campaign_construction");
     for (const auto& row : getPyObjectVector<python::object>(catalog)) {
-        const std::string houses = python::extract<std::string>(row[3]);
-        if (mission < python::extract<int>(row[2])() || houses.find("AOH"[newOwner.getHouse()]) == houses.npos)
-            continue;
+        if (!city) {
+            const std::string houses = python::extract<std::string>(row[3]);
+            if (mission < python::extract<int>(row[2])() || houses.find("AOH"[newOwner.getHouse()]) == houses.npos)
+                continue;
+        }
         const std::string name = python::extract<std::string>(row[0]);
+        if (city && name == "Road") {
+            m_options.push_back({name, python::extract<int>(row[1]), SPoint(1,1)});
+            continue;
+        }
         const auto definition = DataCache::Instance()->getPyObject("objects", name);
         m_options.push_back({name, python::extract<int>(row[1]), python::extract<SPoint>(definition.attr("size"))});
     }
@@ -76,15 +84,22 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
     auto* map = player.getMap();
     const auto& plan = m_options[option];
     const int width = plan.footprint.x, height = plan.footprint.y;
+    const bool zone = GameMan::Instance()->isCityGame() && plan.structure.ends_with(" Zone");
+    bool rock = false;
     for (int row = 0; row < height; ++row)
         for (int column = 0; column < width; ++column) {
             const auto position = tile + SPoint(column, row);
             if (!map->cellExists(position))
                 return false;
             auto* cell = map->getCell(position);
-            if (!cell->isRock() || cell->isMountain() || cell->hasAGroundObject())
+            rock |= cell->isRock();
+            if (cell->isMountain() || cell->hasAGroundObject() || cell->roadOwner() >= 0 ||
+                (!cell->isRock() && !(zone && cell->isSand() && !cell->isBloom())))
                 return false;
         }
+
+    if (!rock)
+        return false;
 
     // Allow expansion from any owned building, including a refinery built earlier.
     bool touchesBase = false;
@@ -93,12 +108,20 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
             const SPoint adjacent(column, row);
             if (map->cellExists(adjacent)) {
                 const auto object = map->getCell(adjacent)->getGroundObject();
-                touchesBase = object && object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() == player;
+                touchesBase = (object && !object->getStatus(STATUS_DESTROYED) &&
+                               object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() == player) ||
+                              map->getCell(adjacent)->roadOwner() == player.getHouse();
             }
         }
     if (!touchesBase)
         return false;
 
+    if (plan.structure == "Road") {
+        GameMan::Instance()->addCityRoad(tile, player.getHouse());
+        player.spendCredits(plan.cost);
+        map->viewMap(player.getTeam(), tile, 1);
+        return true;
+    }
     const auto structure = player.placeStructure(getObjectID(), getPosition(), plan.structure, tile);
     if (!structure)
         return false;

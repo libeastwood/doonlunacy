@@ -24,7 +24,7 @@ bool Widget::handleButtonDown(uint8_t button, SPoint p)
     return false;
 }
 
-bool Widget::handleButtonUp(uint8_t button, SPoint p)
+bool Widget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (contains(p)) return true;
     return false;

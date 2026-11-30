@@ -75,6 +75,8 @@ SET( DOONLUNACY_GAME_PYTHON
   python/UnitClass.py
   python/WeaponClass.py
   python/animations.py
+  python/city.py
+  python/city_buildings.py
   python/common.py
   python/cutscenes.py
   python/gamedata.py
@@ -88,6 +90,7 @@ SET( DOONLUNACY_GAME_PYTHON
   python/weapons.py
 )
 
+INSTALL(DIRECTORY city DESTINATION ${DOONLUNACY_GAME_DATA_DIR})
 INSTALL( FILES menu/doonlunacy.desktop DESTINATION ${DOONLUNACY_SHARE_DIR}/applications )
 INSTALL( FILES menu/16x16/doonlunacy.png DESTINATION ${DOONLUNACY_SHARE_DIR}/icons/hicolor/16x16/apps )
 INSTALL( FILES menu/32x32/doonlunacy.png DESTINATION ${DOONLUNACY_SHARE_DIR}/icons/hicolor/32x32/apps )

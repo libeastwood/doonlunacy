@@ -16,7 +16,7 @@ class Container: public Widget
 		virtual bool handleMotion(SPoint p);
         void cancelInput() override;
         virtual bool handleButtonDown(uint8_t button, SPoint p);
-        virtual bool handleButtonUp(uint8_t button, SPoint p);
+        virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);
 
         virtual bool handleKeyDown(KeyInput* key);
         virtual bool handleKeyUp(KeyInput* key);

@@ -9,7 +9,7 @@ class BoringButton;
 
 class SkirmishGameState : public GameMenuState {
     public:
-        enum class Mode { Skirmish, Campaign };
+        enum class Mode { Skirmish, Campaign, City, CityCampaign };
 	SkirmishGameState(HOUSETYPE house, int level, Mode mode = Mode::Skirmish);
         SkirmishGameState();
         static bool hasDemoScenario();
@@ -24,12 +24,16 @@ class SkirmishGameState : public GameMenuState {
 
     private:
         bool loadScenario();
+        bool cityGame() const { return m_mode == Mode::City || m_mode == Mode::CityCampaign; }
         void updateHud();
         void updateProductionButton();
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
         int m_scenarioNumber = 1;
+        std::string m_cityCaption;
+        BoringButton* m_overlayButton = nullptr;
+        BoringButton* m_fundingButton = nullptr;
         int m_shownSpice = -1;
         bool m_briefingPending = false;
         bool m_trackOutcome = false;

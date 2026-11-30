@@ -5,6 +5,7 @@
 #include <eastwood/IcnFile.h>
 #include <eastwood/MapFile.h>
 #include <eastwood/PalFile.h>
+#include <eastwood/PcxFile.h>
 #include <eastwood/ShpFile.h>
 #include <eastwood/VocFile.h>
 
@@ -87,6 +88,13 @@ void GameData::drawImage()
 		type = variable.substr(variable.length()-3, 3);
 
 	    eastwood::IStream &data = ResMan::Instance()->getFile(variable);
+
+            if (type == "PCX") {
+                Image source(eastwood::PcxFile(data).getSurface());
+                m_surface = std::make_shared<Image>(source.getSize());
+                m_surface->setPalette(palette);
+                m_surface->blitFrom(source);
+            }
 
 	    if (type == "CPS") {
 		eastwood::CpsFile cpsfile(data, palette);
