@@ -162,7 +162,7 @@ class Lobby final : public MainMenuBaseState {
             } else if (showingSetup) {
                 showingSetup = false;
                 readyLabel.clear();
-                status->setCaption("Waiting for player...");
+                status->setCaption(session->rejectedContent() ? "Content mismatch - waiting" : "Waiting for player...");
                 status->setEnabled(false);
             }
         }
@@ -204,8 +204,13 @@ class Lobby final : public MainMenuBaseState {
     }
     void connect(bool server) {
         if (session) {
-            if (showingSetup && server == session->isHost())
-                session->confirmReady();
+            if (showingSetup && session->inLobby() && !session->localReady() && server == session->isHost()) {
+                try {
+                    session->confirmReady(matchContentDigest(session->mission(), session->gameSpeed()));
+                } catch (const std::exception &) {
+                    status->setCaption("Cannot read match content");
+                }
+            }
             return;
         }
         restore();

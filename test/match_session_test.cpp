@@ -32,8 +32,19 @@ int main() try {
             throw std::runtime_error("extra guest did not receive an isolated lobby refusal");
     };
     joinLobby();
+    guest->confirmReady(0x100000007ULL);
+    host->confirmReady(0x200000007ULL);
+    while (guest->error().empty() || !host->rejectedContent()) {
+        host->poll();
+        guest->poll();
+        wait();
+    }
+    if (guest->error() != "Map or Python rules differ" || host->started() || host->inLobby() || !host->error().empty())
+        throw std::runtime_error("incompatible guest entered the match or closed the host");
+    guest = MatchSession::join("127.0.0.1", host->port());
+    joinLobby();
     checkFull();
-    host->confirmReady();
+    host->confirmReady(42);
     while (!guest->peerReady()) {
         host->poll();
         guest->poll();
@@ -52,13 +63,13 @@ int main() try {
         throw std::runtime_error("replacement guest lost host difficulty");
     if (host->localReady() || guest->peerReady())
         throw std::runtime_error("new guest inherited old readiness");
-    guest->confirmReady();
+    guest->confirmReady(42);
     while (!host->peerReady()) {
         host->poll();
         guest->poll();
         wait();
     }
-    host->confirmReady();
+    host->confirmReady(42);
     while (!host->started() || !guest->started()) {
         host->poll();
         guest->poll();

@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as directory:
             if host.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("host failed to publish its port")
             time.sleep(.02)
+        subprocess.run(command + ["mismatched-guest", str(port), mode], check=True, timeout=15)
         subprocess.run(command + ["guest", str(port), mode], check=True, timeout=55)
         if host.wait(timeout=10):
             raise RuntimeError("host failed")
