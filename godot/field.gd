@@ -257,6 +257,7 @@ func build_field() -> void:
         var a: Dictionary = actors[id]
         var p: Vector3 = a.body.position
         var half: float = a.size*.5
+        a.building_size = Vector2(a.size, a.size)
         blockers.append(Rect2(p.x-half,p.z-half,half*2,half*2))
     var scout := spawn(10,"Trike",Vector3(1,0,4),2.0)
     scout.route = [Vector3(7,0,5),Vector3(7,0,-2),Vector3(1,0,4)]
@@ -491,7 +492,9 @@ func order_at(screen: Vector2, attack_ground: bool) -> void:
         actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
 
 func selectable(id: int) -> bool:
-    return actors.has(id) and actors[id].owned and (actors[id].commandable or not actors[id].plans.is_empty())
+    if not actors.has(id): return false
+    var actor: Dictionary = actors[id]
+    return actor.owned and (actor.commandable or actor.building_size != Vector2.ZERO)
 
 func actor_at(screen: Vector2, hostile := false) -> int:
     var nearest := INF
@@ -655,7 +658,7 @@ func update_selection_label() -> void:
     if not selection_label.visible: return
     var actor: Dictionary = actors[selected]
     var parts := PackedStringArray([str(actor.kind)])
-    if actor.commandable and actor.max_health > 0:
+    if actor.max_health > 0:
         parts.append("Health %d%%" % health_percent(actor))
     var digits := PackedStringArray()
     for digit in range(10):
@@ -718,12 +721,14 @@ func update_hud() -> void:
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
-    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Hold RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Hold RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
         if following >= 0:
             hint.text = "Following %s     WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
+        elif actors.has(selected) and not actors[selected].commandable:
+            hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel  Zoom"
         else:
             hint.text += "     Double-click  Follow"
     update_build_menu(orders_enabled)
@@ -822,8 +827,10 @@ func apply_snapshot(data: Dictionary) -> void:
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
             a.plans = row[10].get("plans", row[10].get("products", []))
-            if not row[10].unit and (a.hostile or not a.plans.is_empty()):
+            if row[10].get("structure", not row[10].unit and (a.hostile or not a.plans.is_empty())):
                 a.building_size = Vector2(row[5], row[8]) * (TILE / 16.0)
+            else:
+                a.building_size = Vector2.ZERO
             a.queued = row[10].get("queued", "")
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
         if id == following and not a.commandable: following = -1

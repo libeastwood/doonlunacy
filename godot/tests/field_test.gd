@@ -269,6 +269,24 @@ func check_map_orders(field) -> void:
     root.push_input(stop, true)
     await await_feedback(field, "Stop Accepted")
 
+func check_refinery_selection(field) -> void:
+    for actor in field.actors.values():
+        if actor.owned and actor.kind == "Refinery":
+            var point: Vector2 = field.camera.unproject_position(actor.body.position)
+            click_map(MOUSE_BUTTON_LEFT, point)
+            check(field.selected == actor.id and field.selection_label.text.begins_with("Refinery") and
+                field.selection_label.text.contains("Health ") and field.mode_button.disabled and
+                not field.build_menu.visible, "click did not inspect the refinery")
+            press_key(KEY_8, true)
+            press_key(KEY_TAB)
+            check(field.selected != actor.id, "Tab stayed on the refinery")
+            press_key(KEY_8)
+            check(field.selected == actor.id, "shortcut did not return to the refinery")
+            press_key(KEY_P)
+            check(field.pilot < 0, "refinery accepted cockpit controls")
+            return
+    check(false, "missing refinery for map selection")
+
 func check_refinery_mission(field) -> void:
     var yard: Dictionary = {}
     for actor in field.actors.values():
@@ -292,7 +310,7 @@ func check_refinery_mission(field) -> void:
     check(field.selected == yard.id and field.build_menu.visible, "selecting the yard did not show its plans")
     if not field.build_menu.visible: return
     check(field.selection_label.visible and field.selection_label.text.begins_with(yard.kind) and
-        not field.selection_label.text.contains("Health"), "yard displayed the wrong selection details")
+        field.selection_label.text.contains("Health "), "yard displayed the wrong selection details")
     var build: Button = field.build_menu.get_child(0)
     check(build.text.contains("Refinery") and not build.disabled, "refinery plan unavailable")
     var funds: int = field.credits
@@ -334,6 +352,7 @@ func check_refinery_mission(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
     await await_feedback(field, "Build Accepted")
     check(field.credits == funds - int(yard.plans[0].cost), "incorrect construction charge")
+    check_refinery_selection(field)
     var harvester := false
     # Advance the native simulation in ordinary ticks without waiting for real-time pacing.
     field.set_physics_process(false)
@@ -496,6 +515,8 @@ func run() -> void:
     else:
         check_navigation(field)
         check_shortcuts(field)
+        check_refinery_selection(field)
+        press_key(KEY_1)
         var scout: Dictionary = field.actors[field.selected]
         start_follow(field, scout)
         var start: Vector3 = scout.body.position

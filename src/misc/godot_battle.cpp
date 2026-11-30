@@ -223,9 +223,10 @@ void snapshot(GameMan& game, BattleView& view)
                 << ',' << p.x << ',' << p.y << ',' << (obj->hasAttribute(OBJECT_UNIT) ? obj->facingOctant() : 0)
                 << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
                 << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
+                << ",\"structure\":" << obj->hasAttribute(OBJECT_STRUCTURE)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
-            if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT)) {
+            if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE)) {
                 out << ",\"health\":" << obj->getHealth() << ",\"max_health\":" << obj->maxHealth();
             }
             const auto* builder = dynamic_cast<const BuilderClass*>(obj.get());
