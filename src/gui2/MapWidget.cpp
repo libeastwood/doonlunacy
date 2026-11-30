@@ -221,10 +221,16 @@ bool MapWidget::handleKeyDown(KeyInput* key)
                 return true;
             }
             return false;
+        case SDLK_G:
         case SDLK_F:
-            if (enabled() && GameMan::Instance()->isCityGame() &&
+            if (key->sym == SDLK_F && enabled() && GameMan::Instance()->isCityGame() &&
                 (key->mod & KeyModCtrl) && (key->mod & KeyModShift)) {
                 cycleFormation();
+                return true;
+            }
+            if (enabled() && GameMan::Instance()->isCityGame() && !isPlacingBuilding() &&
+                !(key->mod & (KeyModCtrl | KeyModShift | SDL_KMOD_ALT | SDL_KMOD_GUI))) {
+                selectNextBuilder(key->sym == SDLK_G);
                 return true;
             }
             return false;
@@ -299,6 +305,33 @@ void MapWidget::replaceSelection(ObjectMap selection)
         if (!m_selectedList.contains(id))
             object->setStatus(STATUS_SELECTED);
     m_selectedList = std::move(selection);
+}
+
+void MapWidget::selectNextBuilder(bool yard)
+{
+    auto& game = *GameMan::Instance();
+    ObjectMap candidates;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group) {
+        if (!(group->first & OBJECT_BUILDER))
+            continue;
+        for (const auto& [id, object] : group->second) {
+            if (object->getOwner() != game.LocalPlayer() || object->getStatus(STATUS_DESTROYED))
+                continue;
+            const auto& builder = static_cast<const BuilderClass&>(*object);
+            if (yard ? builder.getObjectName() == "Const Yard" : !builder.unitOptions().empty())
+                candidates.emplace(id, object);
+        }
+    }
+    if (candidates.empty())
+        return;
+    auto next = candidates.begin();
+    if (m_selectedList.size() == 1 && candidates.contains(m_selectedList.begin()->first)) {
+        next = candidates.upper_bound(m_selectedList.begin()->first);
+        if (next == candidates.end())
+            next = candidates.begin();
+    }
+    replaceSelection({*next});
+    centerMapOn(next->second->getPosition());
 }
 
 void MapWidget::selectMatchingUnits(bool combat, bool wholeMap)

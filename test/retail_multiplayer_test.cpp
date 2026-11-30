@@ -4,6 +4,7 @@
 #include "Network/MatchOrders.h"
 #include "Network/LanDiscovery.h"
 #include "Settings.h"
+#include "objects/BuilderClass.h"
 #include "gui2/Container.h"
 #include "states/Multiplayer.h"
 #include <chrono>
@@ -58,6 +59,22 @@ SPoint yardOnScreen(const MultiplayerGame& match, unsigned seat, HOUSETYPE house
                 return (object->getPosition() - match.viewport(seat).getPosition()) * BLOCKSIZE +
                        SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
     throw std::runtime_error("missing construction yard");
+}
+
+std::shared_ptr<BuilderClass> selectFactory(const MultiplayerGame& match, unsigned seat, HOUSETYPE house) {
+    KeyInput key{SDLK_F, SDL_KMOD_NONE};
+    auto* panel = Application::Instance()->RootWidget();
+    check(panel->handleKeyDown(&key), "factory shortcut was ignored");
+    panel->handleKeyUp(&key);
+    auto& game = *GameMan::Instance();
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second)
+            if (object->getOwner().getHouse() == house && object->getStatus(STATUS_SELECTED)) {
+                auto factory = std::dynamic_pointer_cast<BuilderClass>(object);
+                if (factory && !factory->unitOptions().empty() && match.viewport(seat).contains(factory->getPosition()))
+                    return factory;
+            }
+    throw std::runtime_error("factory shortcut did not select and center an owned producer");
 }
 
 void setLobbyPort(int x, int menuRow, const std::string &port) {
@@ -115,7 +132,11 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
           game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
     auto* match = dynamic_cast<MultiplayerGame*>(Application::Instance()->RootState()->GetCurrentState());
     check(match, "missing network match");
-    click(yardOnScreen(*match, 0, !host && duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES));
+    const auto house = !host && duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES;
+    const auto firstFactory = selectFactory(*match, 0, house);
+    check(selectFactory(*match, 0, house) != firstFactory, "F did not advance to another factory");
+    KeyInput selectYard{SDLK_G, SDL_KMOD_NONE};
+    Application::Instance()->RootWidget()->handleKeyDown(&selectYard);
     KeyInput road{SDLK_R, SDL_KMOD_SHIFT}, cancel{SDLK_ESCAPE, SDL_KMOD_NONE};
     auto *panel = Application::Instance()->RootWidget();
     check(panel->handleKeyDown(&road), "network player could not start road placement");
@@ -691,6 +712,15 @@ void splitScreen() {
         Application::Instance()->RootWidget()->handleKeyDown(&slower);
     render(.05f);
     check(Settings::Instance()->GetGameSpeed() == 1, "split-screen speed exceeded its lower limit");
+    const auto left = match->viewport(0);
+    const auto factory = selectFactory(*match, 1, HOUSE_HARKONNEN);
+    check(match->viewport(0) == left, "selecting a factory moved the other player's camera");
+    event(63, SDL_EVENT_MOUSE_MOTION, size.x, -size.y);
+    event(63, SDL_EVENT_MOUSE_MOTION, -8, 22);
+    event(63, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(63, SDL_EVENT_MOUSE_BUTTON_UP);
+    render(.05f);
+    check(factory->isProducingUnit(), "second commander's production click missed the selected factory");
     root->PopState();
     check(Settings::Instance()->GetGameSpeed() == oldSpeed, "split-screen speed leaked into local settings");
     root->PushState(new MultiplayerGame(9));
