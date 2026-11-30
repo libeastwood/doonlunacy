@@ -403,6 +403,11 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
             toggle_pilot()
             get_viewport().set_input_as_handled()
+        elif event.keycode == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and pilot < 0 and actors.has(selected) and actors[selected].commandable:
+            following = -1 if following == selected else selected
+            update_camera()
+            update_hud()
+            get_viewport().set_input_as_handled()
         elif event.keycode == KEY_HOME and pilot < 0 and actors.has(selected):
             focus_point = actors[selected].body.position
             update_camera()
@@ -759,11 +764,11 @@ func update_hud() -> void:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
         if following >= 0:
-            hint.text = "Following %s     WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
+            hint.text = "Following %s     F / WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
         elif actors.has(selected) and not actors[selected].commandable:
             hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel  Zoom"
         else:
-            hint.text += "     Double-click  Follow"
+            hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
     if actors.has(selected) and not actors[selected].queued.is_empty():
         var actor: Dictionary = actors[selected]
