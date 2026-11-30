@@ -171,6 +171,57 @@ def windtrap():
     return m
 
 
+def harvester():
+    m = Mesh()
+    # The Mentat plate looks almost directly into the broad collector mouth.
+    m.armor_shell("hopper", [(-.54,.30,.16,.36),(-.45,.39,.14,.49),
+                             (.24,.40,.14,.50),(.43,.37,.13,.41),(.50,.32,.14,.32)])
+    for side in [-1,1]:
+        z = side*.312
+        outline = [(-.46,.09),(-.37,.027),(.31,.027),(.43,.095),(.40,.19),(-.38,.20)]
+        m.solid("crawler track","rubber",[[(x,y,z+side*w) for x,y in outline] for w in [-.068,.068]])
+        for x in [-.32,-.17,-.02,.13,.28]:
+            m.rod("road wheels","steel",(x,.108,z),(x,.108,z+side*.070),.068,12)
+        for x in [-.30,-.15,0,.15]:
+            m.box("hopper side ribs","armor",x,.32,side*.397,.022,.25,.012)
+        m.box("forward guards","armor",.46,.245,side*.27,.076,.17,.13)
+        m.box("marker light","glass",.481,.36,side*.263,.019,.020,.046)
+    m.rod("collector drum","steel",(.49,.175,-.205),(.49,.175,.205),.065,14)
+    for i in range(10):
+        z = -.18+i*.04
+        m.rod("collector teeth","armor",(.52,.18,z),(.553,.13,z+.012),.013,6)
+    m.box("upper cab","armor",.20,.502,-.20,.20,.047,.21)
+    m.box("cab slit","glass",.298,.502,-.20,.012,.019,.17)
+    for i in range(5):
+        m.box("roof vents","steel",-.27+i*.052,.497,.035,.018,.012,.27)
+    return m
+
+
+def refinery():
+    m = Mesh()
+    m.box("industrial foundation","concrete",0,.028,0,1,.056,.85)
+    for x,z,r,h in [(-.32,-.24,.11,.37),(-.34,.04,.14,.44),(-.16,.23,.11,.26),(.34,-.22,.085,.32)]:
+        m.rod("separator vessels","concrete",(x,.055,z),(x,h,z),r,16)
+        for y in [.09,h-.028]:
+            m.rod("tank bands","intake",(x,y,z),(x,y+.014,z),r*1.04,16)
+        m.rod("separator caps","rim",(x,h,z),(x,h+.018,z),r*.92,16)
+    for x in [-.015,.16]:
+        for z in [-.13,.12]:
+            m.box("gantry columns","steel",x,.282,z,.022,.45,.022)
+        m.rod("gantry brace","intake",(x,.11,-.13),(x,.37,.12),.010,6)
+    for y in [.22,.355,.49]:
+        m.box("service platforms","intake",.075,y,0,.22,.017,.30)
+    for z in [.02,.13,.24]:
+        m.rod("exhaust stacks","concrete",(.35,.05,z),(.35,.53,z),.027,12)
+        m.rod("stack rim","steel",(.35,.525,z),(.35,.55,z),.033,12)
+    for z in [-.12,.10]:
+        m.rod("overhead pipes","steel",(-.36,.32,z),(.34,.32,z),.015)
+    m.rod("loading boom","intake",(.08,.34,.08),(-.19,.53,.28),.019)
+    m.rod("loading hose","steel",(-.19,.53,.28),(-.19,.25,.31),.009)
+    m.box("unloading apron","rim",.20,.061,.295,.34,.012,.17)
+    return m
+
+
 def write_glb(mesh, path):
     data = bytearray()
     views, accessors, meshes, nodes = [], [], [], []
@@ -226,7 +277,20 @@ if __name__ == "__main__":
     parser.add_argument("--header", type=Path)
     parser.add_argument("--glb-dir", type=Path)
     args = parser.parse_args()
-    models = {"trike":trike(),"windtrap":windtrap()}
+    models = {"trike":trike(), "windtrap":windtrap(), "harvester":harvester(), "refinery":refinery()}
+    # Horizontal extent comes from two native SHP headings; ICN bases use the
+    # intact building frame. Height stays proportional to the Mentat profile.
+    guides = json.loads(Path(__file__).with_name("sprite_footprints.json").read_text())
+    for name, mesh in models.items():
+        guide = guides[name]
+        points = [v for _,_,face in mesh.faces for v in face]
+        length = max(v[0] for v in points)-min(v[0] for v in points)
+        width = max(v[2] for v in points)-min(v[2] for v in points)
+        pixels = 16 if name in ("trike","harvester") else guide["frame_width"]
+        sx = guide["length_px"]/(pixels*length)
+        sz = guide["width_px"]/(pixels*width)
+        mesh.faces = [(part,material,[(x*sx,y*sx,z*sz) for x,y,z in face])
+                      for part,material,face in mesh.faces]
     if args.header:
         write_header(models,args.header)
     if args.glb_dir:

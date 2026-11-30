@@ -285,8 +285,8 @@ P or Escape returns to the map and releases the same vehicle to its earlier
 order. The battle continues while you drive. The first Atreides mission
 starts with two Trikes.
 
-The Trike and Windtrap meshes are low-poly interpretations of TRIKE.WSA
-and WINDTRAP.WSA in MENTAT.PAK. Hidden surfaces are inferred. Materials
+The Trike, Harvester, Windtrap and Refinery combine their MENTAT.PAK artwork
+with native SHP and ICN footprint measurements. Hidden surfaces are inferred. Materials
 and geometry are generated from the editable shapes in tools/mentat_models.py.
 To export the same models for Blender or Godot, run
 
@@ -302,3 +302,50 @@ To prepare reference plates for another unit or building from your game data:
 The extractor writes each animation frame as a separate bitmap. Compare
 frames before inferring depth: animated machinery can move while the camera
 stays fixed. The normal game build needs no exported reference images.
+
+Godot 3D field trial
+--------------------
+Open godot/project.godot with Godot 4.7 or start it with "godot --path godot".
+The standalone field has two patrolling Trikes,
+a Harvester hauling spice, an enemy Raider, Windtraps and a Refinery. Take
+over a Trike or the Harvester with P, or use the Possess button. Escort the
+Harvester or drive it between the field and the delivery apron to fill three loads.
+Click a vehicle or press Tab to select. The mouse and A/D turn, W/S moves,
+Space fires, P/Escape releases. The other units continue their routes.
+
+With the original Dune II data configured for Doon Lunacy, run the actual
+first Atreides mission in the 3D client with
+
+    godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
+
+The local C++ simulation owns movement, firing, terrain exploration and orders.
+Its Godot client supports driving Trikes and issuing move orders in this mission.
+The complete campaign interface remains available in the SDL executable.
+
+The 3D models use the original silhouettes for their length and width and
+the Mentat plates for their vertical shape. tools/sprite_footprints.json holds
+the native measurements; the battle executable prints them with --sprite-guides.
+The far camera uses eight-direction art for vehicles. The standalone trial
+bakes these sprites from the fitted models with
+
+    blender -b -P tools/render_map_sprites.py
+
+In the native mission, zoomed-out units use locally decoded SHP and ICN frames.
+Small displays sample the original pixels. With current libeastwood, magnified
+sprites use MMPX 2x separately on each frame, with the transparency index and
+house palette applied before upload. Terrain uses the original atlas with
+nearest sampling. The frame extractor also writes a Super-xBR 2x color preview
+of each native Mentat frame when the scaler is available. Shape measurements
+always use the native image. HQ4x is an alternative for separately exported
+large stills. The game does not run the three filters in sequence.
+
+To test the standalone scene and the C++ link:
+
+    godot --headless --path godot --script res://tests/field_test.gd
+    godot --headless --path godot --script res://tests/field_test.gd -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
+
+
+To build a portable field.pck directly from the editable models and sprites:
+
+    godot --headless --path godot --script ../tools/pack_field.gd -- /absolute/path/to/field.pck
+    godot --main-pack /absolute/path/to/field.pck

@@ -1,0 +1,584 @@
+extends Node3D
+
+const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
+var models: Dictionary = {}
+const SAND = preload("res://sand.gdshader")
+const SPICE := Vector3(12, 0, -7)
+const DOCK := Vector3(-5.8, 0, 2.4)
+const FIELD_HALF := 24.0
+const TILE := 2.0
+
+var camera := Camera3D.new()
+var actors: Dictionary = {}
+var selected := -1
+var pilot := -1
+var heading := 0.0
+var delivered := 0
+var cargo := 0.0
+var reload := 0.0
+var sim_time := 0.0
+var focus_point := Vector3.ZERO
+var view_size := 33.0
+var terrain := MeshInstance3D.new()
+var title := Label.new()
+var status := Label.new()
+var hint := Label.new()
+var crosshair := Label.new()
+var mode_button := Button.new()
+var ring := MeshInstance3D.new()
+var blockers: Array[Rect2] = []
+var battle_tiles: MultiMesh
+var battle_width := 0
+var sheets: Dictionary = {}
+var bridge: Node
+var live := false
+var live_clock := 0.0
+var live_origin := Vector3.ZERO
+
+func _ready() -> void:
+    load_models()
+    build_environment()
+    build_hud()
+    var program := ""
+    for argument in OS.get_cmdline_user_args():
+        if argument.begins_with("--battle-engine="):
+            program = argument.trim_prefix("--battle-engine=")
+    if program.is_empty():
+        build_field()
+    else:
+        live = true
+        status.text = "Loading Atreides mission 1…"
+        bridge = preload("res://battle_link.gd").new()
+        add_child(bridge)
+        bridge.snapshot.connect(apply_snapshot)
+        bridge.failed.connect(show_error)
+        bridge.start(program)
+    update_camera()
+    update_hud()
+
+func load_models() -> void:
+    var templates := Node3D.new()
+    templates.visible = false
+    add_child(templates)
+    for asset in MODEL_NAMES:
+        var path := "res://models/%s.glb" % asset
+        var model: Node3D
+        if FileAccess.file_exists(path):
+            var document := GLTFDocument.new()
+            var state := GLTFState.new()
+            var error := document.append_from_buffer(FileAccess.get_file_as_bytes(path), path.get_base_dir(), state)
+            if error == OK:
+                model = document.generate_scene(state) as Node3D
+        elif ResourceLoader.exists(path):
+            model = (load(path) as PackedScene).instantiate()
+        if model == null:
+            push_error("Unable to read model %s" % path)
+            model = Node3D.new()
+        templates.add_child(model)
+        models[asset] = model
+
+func sprite_texture(asset: String) -> Texture2D:
+    var path := "res://sprites/%s.png" % asset
+    if FileAccess.file_exists(path):
+        var image := Image.new()
+        if image.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+            return ImageTexture.create_from_image(image)
+    return load(path) as Texture2D
+
+func material(color: Color) -> StandardMaterial3D:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    mat.roughness = .93
+    return mat
+
+func build_environment() -> void:
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color("#487caa")
+    sky_material.sky_horizon_color = Color("#ebce9e")
+    sky_material.ground_horizon_color = sky_material.sky_horizon_color
+    sky_material.sun_angle_max = 5
+    var sky := Sky.new()
+    sky.sky_material = sky_material
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    env.sky = sky
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color("#f2d9bc")
+    env.ambient_light_energy = .52
+    env.fog_enabled = true
+    env.fog_light_color = Color("#d5b491")
+    env.fog_density = .0035
+    var world := WorldEnvironment.new()
+    world.environment = env
+    add_child(world)
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-43, -49, 0)
+    sun.light_color = Color("#fff0d1")
+    sun.light_energy = 1.65
+    sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 85
+    add_child(sun)
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(600,600)
+    terrain.mesh = plane
+    var sand := ShaderMaterial.new()
+    sand.shader = SAND
+    terrain.material_override = sand
+    add_child(terrain)
+    add_child(camera)
+    camera.current = true
+    camera.near = .045
+    camera.far = 460
+    var torus := TorusMesh.new()
+    torus.inner_radius = 1.07
+    torus.outer_radius = 1.14
+    torus.rings = 48
+    torus.ring_segments = 6
+    ring.mesh = torus
+    ring.scale.y = .18
+    var glow := material(Color("#88dce3"))
+    glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    ring.material_override = glow
+    add_child(ring)
+
+func build_hud() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var column := VBoxContainer.new()
+    column.position = Vector2(20,16)
+    layer.add_child(column)
+    for label in [title,status,hint,crosshair]:
+        label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        label.add_theme_color_override("font_outline_color",Color("#221a13"))
+        label.add_theme_constant_override("outline_size",5)
+    title.add_theme_font_size_override("font_size",22)
+    status.add_theme_font_size_override("font_size",16)
+    hint.add_theme_font_size_override("font_size",15)
+    column.add_child(title)
+    column.add_child(status)
+    layer.add_child(hint)
+    hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    hint.offset_left = 20
+    hint.offset_top = -40
+    layer.add_child(mode_button)
+    mode_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    mode_button.offset_left = -164
+    mode_button.offset_right = -20
+    mode_button.offset_top = 16
+    mode_button.offset_bottom = 54
+    mode_button.focus_mode = Control.FOCUS_NONE
+    mode_button.pressed.connect(toggle_pilot)
+    layer.add_child(crosshair)
+    crosshair.text = "+"
+    crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    crosshair.offset_left = -10
+    crosshair.offset_right = 10
+    crosshair.offset_top = -14
+    crosshair.offset_bottom = 14
+
+func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := true) -> Dictionary:
+    var body := Node3D.new()
+    add_child(body)
+    body.position = position_3d
+    var visual: Node3D
+    match kind:
+        "Trike", "Raider", "Raider Trike": visual = models["trike"].duplicate()
+        "Windtrap": visual = models["windtrap"].duplicate()
+        "Harvester": visual = models["harvester"].duplicate()
+        "Refinery": visual = models["refinery"].duplicate()
+        _:
+            var marker := MeshInstance3D.new()
+            var box := BoxMesh.new()
+            box.size = Vector3(1,.46,.72)
+            marker.mesh = box
+            marker.position.y = .23 * size
+            marker.material_override = material(Color("#88776b") if owned else Color("#984a34"))
+            visual = marker
+    body.add_child(visual)
+    visual.scale = Vector3.ONE*size
+    var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
+        "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false}
+    actors[id] = actor
+    return actor
+
+func build_field() -> void:
+    spawn(1,"Refinery",Vector3(-10,0,0),5.5)
+    spawn(2,"Windtrap",Vector3(-1,0,-8),4.8)
+    spawn(3,"Windtrap",Vector3(-8,0,-9),3.8)
+    for id in [1,2,3]:
+        var a: Dictionary = actors[id]
+        var p: Vector3 = a.body.position
+        var half: float = a.size*.5
+        blockers.append(Rect2(p.x-half,p.z-half,half*2,half*2))
+    var scout := spawn(10,"Trike",Vector3(1,0,4),2.0)
+    scout.route = [Vector3(7,0,5),Vector3(7,0,-2),Vector3(1,0,4)]
+    var escort := spawn(11,"Trike",Vector3(-4,0,6),2.0)
+    escort.route = [Vector3(4,0,10),Vector3(-4,0,6)]
+    var hauler := spawn(12,"Harvester",DOCK+Vector3(2,0,0),2.8)
+    hauler.route = [SPICE,DOCK]
+    spawn(20,"Raider Trike",Vector3(13,0,7),2.0,false).route = [
+        Vector3(15,0,6),Vector3(12,0,11),Vector3(9,0,6)]
+    for kind in ["Trike", "Harvester", "Refinery", "Windtrap"]:
+        var texture := sprite_texture(kind.to_lower())
+        sheets[kind] = [texture, texture.get_width()/texture.get_height(), null]
+    sheets["Raider Trike"] = sheets["Trike"]
+    for id in actors:
+        attach_sprite(actors[id],actors[id].kind)
+    selected = 10
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 2048
+    var rock := SphereMesh.new()
+    rock.radial_segments = 7
+    rock.rings = 3
+    var stone := material(Color("#986e4d"))
+    for i in range(70):
+        var angle := rng.randf_range(0,TAU)
+        var distance := rng.randf_range(27,75)
+        var mesa := MeshInstance3D.new()
+        mesa.mesh = rock
+        mesa.material_override = stone
+        mesa.position = Vector3(cos(angle)*distance,-.65,sin(angle)*distance)
+        mesa.scale = Vector3(rng.randf_range(2,8),rng.randf_range(2,7),rng.randf_range(3,10))
+        mesa.rotation.y = angle
+        add_child(mesa)
+
+func pilotable(a: Dictionary) -> bool:
+    if not a.owned: return false
+    return a.kind in ["Trike","Raider","Raider Trike"] or (not live and a.kind=="Harvester")
+
+func toggle_pilot() -> void:
+    if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle): return
+    if pilot >= 0:
+        if live and bridge.connected_to_battle: bridge.order("leave")
+        focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
+        pilot = -1
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    elif actors.has(selected) and pilotable(actors[selected]):
+        pilot = selected
+        heading = actors[pilot].heading
+        if live: bridge.order("pilot %d" % pilot)
+        if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    update_camera()
+    update_hud()
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pilot >= 0:
+        toggle_pilot()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
+            toggle_pilot()
+            get_viewport().set_input_as_handled()
+        elif event.keycode == KEY_TAB and pilot < 0:
+            var options := actors.keys().filter(func(id): return pilotable(actors[id]))
+            if not options.is_empty():
+                selected = options[(options.find(selected)+1)%options.size()]
+                focus_point = actors[selected].body.position
+                update_hud()
+    if pilot >= 0:
+        if event is InputEventMouseMotion:
+            heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
+        return
+    if event is InputEventMouseButton and event.pressed:
+        if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            view_size = clampf(view_size + (3 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -3),12,75)
+        elif event.button_index == MOUSE_BUTTON_LEFT:
+            select_at(event.position)
+        elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected):
+            var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(event.position),
+                                                         camera.project_ray_normal(event.position))
+            if point != null and pilotable(actors[selected]):
+                if live:
+                    bridge.order("move %d %d %d" % [selected,roundi((point.x+live_origin.x)/TILE*16),roundi((point.z+live_origin.z)/TILE*16)])
+                else:
+                    actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
+        update_camera()
+
+func select_at(screen: Vector2) -> void:
+    var nearest := 36.0
+    for id in actors:
+        var a: Dictionary = actors[id]
+        var center: Vector3 = a.body.position + Vector3.UP*a.size*.22
+        if not pilotable(a) or camera.is_position_behind(center): continue
+        var gap := camera.unproject_position(center).distance_to(screen)
+        if gap < nearest:
+            selected = id
+            nearest = gap
+    update_hud()
+
+func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
+    return int(Input.is_physical_key_pressed(positive) or Input.is_physical_key_pressed(alternate)) - int(
+        Input.is_physical_key_pressed(negative) or Input.is_physical_key_pressed(alternate_negative))
+
+func _physics_process(dt: float) -> void:
+    sim_time += dt
+    reload = maxf(0,reload-dt)
+    var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
+    var steer := held(KEY_D,KEY_RIGHT,KEY_A,KEY_LEFT)
+    var trigger := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
+    else:
+        focus_point += Vector3(steer,0,-thrust)*dt*view_size*.48
+    if live:
+        live_clock += dt
+        if live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
+            bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0)
+            live_clock = 0
+    else:
+        for id in actors.keys():
+            if not actors.has(id): continue
+            var a: Dictionary = actors[id]
+            var speed := 2.8 if a.kind=="Harvester" else 5.4
+            if id == pilot:
+                a.heading = heading
+                a.body.rotation.y = -heading
+                move_actor(a,Vector3(cos(heading),0,sin(heading))*thrust*speed*dt)
+                if trigger and a.kind!="Harvester" and reload<=0: fire(a)
+            elif not a.route.is_empty():
+                follow_route(a,speed*.53*dt)
+    update_camera()
+
+func move_actor(a: Dictionary, step: Vector3) -> void:
+    # Slide along a building face when turning against the wall.
+    for axis in [Vector3(step.x,0,0),Vector3(0,0,step.z)]:
+        var p: Vector3 = a.body.position+axis
+        if absf(p.x)>FIELD_HALF or absf(p.z)>FIELD_HALF: continue
+        var blocked := false
+        for rect in blockers:
+            if rect.grow(a.size*.23).has_point(Vector2(p.x,p.z)):
+                blocked = true
+                break
+        if not blocked: a.body.position = p
+
+func follow_route(a: Dictionary, distance: float) -> void:
+    var goal: Vector3 = a.order if a.order != null else a.route[a.waypoint]
+    var direction: Vector3 = goal-a.body.position
+    if direction.length()<.12:
+        if a.order != null: a.order = null
+        else: a.waypoint = (a.waypoint+1)%a.route.size()
+        return
+    a.heading = atan2(direction.z,direction.x)
+    a.body.rotation.y = -a.heading
+    move_actor(a,direction.limit_length(distance))
+
+func _process(dt: float) -> void:
+    if not live and actors.has(12):
+        var p: Vector3 = actors[12].body.position
+        if p.distance_to(SPICE)<2.0:
+            cargo = minf(100,cargo+dt*110)
+            if cargo<100 and pilot!=12: actors[12].waypoint = 0
+        if p.distance_to(DOCK)<2.0 and cargo>=99.9:
+            delivered += 1
+            cargo = 0
+        update_hud()
+
+func fire(a: Dictionary) -> void:
+    reload = .32
+    var origin: Vector3 = a.body.position+Vector3.UP*.53
+    var dir := Vector3(cos(a.heading),0,sin(a.heading))
+    var reach := 18.0
+    var hit := -1
+    for rect in blockers:
+        var b := AABB(Vector3(rect.position.x,0,rect.position.y),Vector3(rect.size.x,3,rect.size.y))
+        var intercept = b.intersects_ray(origin,dir)
+        if intercept != null: reach = minf(reach,origin.distance_to(intercept))
+    for id in actors:
+        var enemy: Dictionary = actors[id]
+        if enemy.owned: continue
+        var rel: Vector3 = enemy.body.position+Vector3.UP*.5-origin
+        var along := dir.dot(rel)
+        if along>0 and along<reach and (rel-dir*along).length()<.9:
+            reach = along
+            hit = id
+    if hit>=0:
+        actors[hit].health -= 1
+        if actors[hit].health<=0:
+            actors[hit].body.queue_free()
+            actors.erase(hit)
+    var tracer := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(reach,.025,.025)
+    tracer.mesh = mesh
+    tracer.material_override = material(Color("#ffe8a3"))
+    add_child(tracer)
+    tracer.position = origin+dir*(reach/2)
+    tracer.rotation.y = -a.heading
+    get_tree().create_timer(.075).timeout.connect(tracer.queue_free)
+
+func update_camera() -> void:
+    if pilot>=0 and actors.has(pilot):
+        var a: Dictionary = actors[pilot]
+        camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+        camera.fov = 76
+        var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
+        camera.position = eye
+        camera.look_at(eye+Vector3(cos(heading),-.028,sin(heading)))
+    else:
+        camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+        camera.size = view_size
+        var overhead := smoothstep(29,46,view_size)
+        camera.position = focus_point+Vector3(11,32,21).lerp(Vector3(0,42,.5),overhead)
+        camera.look_at(focus_point)
+    for id in actors:
+        update_representation(actors[id])
+    ring.visible = pilot<0 and actors.has(selected)
+    if ring.visible:
+        ring.position = actors[selected].body.position+Vector3.UP*.035
+        ring.scale.x = actors[selected].size*.58
+        ring.scale.z = ring.scale.x
+
+func update_hud() -> void:
+    title.text = "Atreides  •  Mission 1" if live else "Arrakis  •  Spice field"
+    crosshair.visible = pilot>=0
+    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected])
+    mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
+    if not live:
+        status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
+        if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
+    if pilot>=0 and actors[pilot].kind=="Harvester":
+        hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
+
+func show_error(message: String) -> void:
+    if pilot >= 0: toggle_pilot()
+    status.text = message
+    mode_button.disabled = true
+
+func apply_snapshot(data: Dictionary) -> void:
+    for key in data.get("sheets",{}):
+        var variants: Array = data.sheets[key]
+        var row: Array = variants[0]
+        var smooth: Texture2D = unpack_texture(variants[1]) if variants.size()>1 else null
+        sheets[key] = [unpack_texture(row),maxi(1,int(row[0])/maxi(1,int(row[2]))),smooth]
+    if data.has("map"):
+        live_origin = Vector3(data.start[0],0,data.start[1])*TILE
+        terrain.material_override.set_shader_parameter("has_spice",false)
+        build_battle_terrain(data)
+        status.text = "Live battle   •   Doon Lunacy"
+    for tile in data.get("tiles",[]):
+        refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
+    if not data.has("objects"): return
+    var present := {}
+    for row in data.objects:
+        var id := int(row[0])
+        present[id] = true
+        var pos := Vector3(float(row[2])/16,0,float(row[3])/16)*TILE-live_origin
+        var a: Dictionary
+        if not actors.has(id):
+            a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
+            attach_sprite(a,str(row[7]))
+        else: a = actors[id]
+        a["frame"] = int(row[9])
+        a.body.position = pos
+        a.heading = -float(row[4])*PI/4
+        a.body.rotation.y = -a.heading
+    for id in actors.keys():
+        if present.has(id): continue
+        actors[id].body.queue_free()
+        actors.erase(id)
+        if id==pilot:
+            pilot = -1
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+        if id==selected: selected = -1
+    if selected<0:
+        for id in actors:
+            if pilotable(actors[id]):
+                selected = id
+                focus_point = actors[id].body.position
+                break
+    update_hud()
+    update_camera()
+
+func build_battle_terrain(data: Dictionary) -> void:
+    # Each exported tile uses its original terrain class. Unexplored tiles are
+    # masked separately and revealed by the simulation as player units move.
+    var tiles: Array = data.map
+    var instance_mesh := BoxMesh.new()
+    instance_mesh.size = Vector3(TILE,.12,TILE)
+    var mat := ShaderMaterial.new()
+    mat.shader = preload("res://battle_tiles.gdshader")
+    mat.set_shader_parameter("atlas",unpack_texture(data.atlas))
+    mat.set_shader_parameter("frames",float(data.atlas[0])/16.0)
+    var multi := MultiMesh.new()
+    multi.transform_format = MultiMesh.TRANSFORM_3D
+    multi.use_custom_data = true
+    multi.mesh = instance_mesh
+    multi.instance_count = tiles.size()*str(tiles[0]).length()
+    var index := 0
+    for y in tiles.size():
+        var line := str(tiles[y])
+        for x in line.length():
+            var code := line.unicode_at(x)-48
+            refresh_tile(multi,index,x,y,code,int(data.texture_map[y][x]))
+            index+=1
+    battle_tiles = multi
+    battle_width = str(tiles[0]).length()
+    var land := MultiMeshInstance3D.new()
+    land.multimesh = multi
+    land.material_override = mat
+    add_child(land)
+
+func refresh_tile(multi: MultiMesh, index: int, x: int, y: int, code: int, tile_index: int) -> void:
+    var pos := Vector3((x+.5)*TILE,-.055,(y+.5)*TILE)-live_origin
+    var transform3 := Transform3D(Basis.IDENTITY,pos)
+    if code==2:
+        transform3.basis = transform3.basis.scaled(Vector3(1,7,1))
+        transform3.origin.y += .36
+    multi.set_instance_transform(index,transform3)
+    multi.set_instance_custom_data(index,Color(float(tile_index)/1024.0,1.0 if code==5 else 0.0,0,0))
+
+func unpack_texture(row: Array) -> ImageTexture:
+    var image := Image.create_from_data(int(row[0]),int(row[1]),false,Image.FORMAT_RGBA8,str(row[3]).hex_decode())
+    return ImageTexture.create_from_image(image)
+
+func attach_sprite(a: Dictionary, key: String) -> void:
+    if not sheets.has(key): return
+    var sheet: Array = sheets[key]
+    var sprite := Sprite3D.new()
+    sprite.texture = sheet[0]
+    sprite.hframes = sheet[1]
+    sprite.pixel_size = TILE/16.0
+    sprite.shaded = false
+    sprite.double_sided = true
+    sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+    sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+    a.body.add_child(sprite)
+    a["sprite"] = sprite
+    a["sheet"] = sheet
+
+func update_representation(a: Dictionary) -> void:
+    var own_cockpit: bool = a.id==pilot
+    var high := pilot<0 and view_size>=36
+    var has_model: bool = a.kind in ["Trike","Raider","Raider Trike","Windtrap","Harvester","Refinery"]
+    var show_sprite: bool = a.has("sprite") and (high or not has_model)
+    a.visual.visible = not own_cockpit and not show_sprite
+    if a.has("sprite"):
+        var sprite: Sprite3D = a.sprite
+        sprite.visible = not own_cockpit and show_sprite
+        if not sprite.visible: return
+        var sheet: Array = a.sheet
+        var magnification := get_viewport().get_visible_rect().size.y * TILE / (view_size*16.0)
+        if pilot>=0:
+            magnification = get_viewport().get_visible_rect().size.y * TILE / (32.0 * tan(deg_to_rad(camera.fov*.5)) * maxf(.1,camera.position.distance_to(a.body.position)))
+        var doubled: bool = sheet[2]!=null and magnification>1.15
+        sprite.texture = sheet[2] if doubled else sheet[0]
+        sprite.pixel_size = TILE/(32.0 if doubled else 16.0) if live else a.size*1.6/64.0
+        if high:
+            sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+            sprite.position.y = .07
+            # The SHP frame already contains its heading in map coordinates.
+            sprite.global_rotation = Vector3(-PI/2,0,0)
+            var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
+            sprite.frame = clampi(map_frame,0,sprite.hframes-1)
+        else:
+            sprite.rotation = Vector3.ZERO
+            sprite.position.y = sprite.texture.get_height()*sprite.pixel_size*.48
+            sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+            var relative: Vector3 = camera.position-a.body.position
+            var side := roundi(atan2(relative.z,relative.x)/(PI/4))
+            var frame_index: int = a.get("frame",0)
+            if sprite.hframes==8: frame_index = posmod(frame_index+side,8)
+            sprite.frame = clampi(frame_index,0,sprite.hframes-1)

@@ -1,0 +1,26 @@
+{
+  "trike": {
+    "frame_width": 16,
+    "frame_height": 16,
+    "length_px": 14,
+    "width_px": 12
+  },
+  "harvester": {
+    "frame_width": 24,
+    "frame_height": 24,
+    "length_px": 21,
+    "width_px": 15
+  },
+  "windtrap": {
+    "frame_width": 32,
+    "frame_height": 32,
+    "length_px": 32,
+    "width_px": 32
+  },
+  "refinery": {
+    "frame_width": 48,
+    "frame_height": 32,
+    "length_px": 48,
+    "width_px": 32
+  }
+}

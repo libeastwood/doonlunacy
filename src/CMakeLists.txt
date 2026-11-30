@@ -123,7 +123,7 @@ SET(DOONLUNACY_LIBRARIES
 set(mentat_meshes "${CMAKE_CURRENT_BINARY_DIR}/MentatMeshes.inc")
 add_custom_command(OUTPUT "${mentat_meshes}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/mentat_models.py" --header "${mentat_meshes}"
-  DEPENDS "${CMAKE_SOURCE_DIR}/tools/mentat_models.py" VERBATIM)
+  DEPENDS "${CMAKE_SOURCE_DIR}/tools/mentat_models.py" "${CMAKE_SOURCE_DIR}/tools/sprite_footprints.json" VERBATIM)
 set_source_files_properties(gui2/CockpitView.cpp PROPERTIES OBJECT_DEPENDS "${mentat_meshes}"
   INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -188,3 +188,19 @@ ENDIF()
 # Optional offline authoring utility. Runtime models have no WSA dependency.
 add_executable(mentat-frames EXCLUDE_FROM_ALL ../tools/mentat_frames.cpp)
 target_link_libraries(mentat-frames PRIVATE ${LIBEASTWOOD_LIBRARIES})
+
+add_executable(doonlunacy-godot-battle misc/godot_battle.cpp)
+target_link_libraries(doonlunacy-godot-battle PRIVATE doonlunacy-game-objects)
+install(TARGETS doonlunacy-godot-battle DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_INCLUDES ${LIBEASTWOOD_INCLUDE_DIRS})
+check_cxx_source_compiles("#include <eastwood/Surface.h>
+int main(){ return eastwood::Mmpx2X == eastwood::SuperXbr2X; }" HAVE_EASTWOOD_ART_SCALERS)
+cmake_pop_check_state()
+if(HAVE_EASTWOOD_ART_SCALERS)
+  target_compile_definitions(mentat-frames PRIVATE HAVE_EASTWOOD_ART_SCALERS)
+  target_compile_definitions(doonlunacy-godot-battle PRIVATE HAVE_EASTWOOD_ART_SCALERS)
+endif()

@@ -1,0 +1,271 @@
+#include "Application.h"
+#include "Campaign.h"
+#include "GameMan.h"
+#include "GameData.h"
+#include "DataCache.h"
+#include <set>
+#include "Network/MatchOrders.h"
+#include "Settings.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+
+// Godot is a presentation client. The same game objects and movement, fog,
+// projectile and scenario rules as the SDL game run in this process.
+namespace {
+char terrainCode(TerrainClass& tile)
+{
+    if (tile.isMountain()) return '2';
+    if (tile.isRock()) return '1';
+    if (tile.isThickSpice()) return '4';
+    if (tile.isSpice()) return '3';
+    return '0';
+}
+
+void hexByte(std::string& bytes, uint8_t value)
+{
+    constexpr char digits[] = "0123456789abcdef";
+    bytes.push_back(digits[value >> 4]);
+    bytes.push_back(digits[value & 15]);
+}
+
+void emitTexture(std::ostream& out, const Image& image, int frameWidth, bool transparent)
+{
+    const auto size = image.getSize();
+    auto palette = image.getPalette();
+    std::string bytes;
+    bytes.reserve(size.x * size.y * 8);
+    for (int y=0; y<size.y; ++y) {
+        for (int x=0; x<size.x; ++x) {
+            const auto index = image.getPixel({x,y});
+            const auto color = palette[index];
+            hexByte(bytes,color.r);
+            hexByte(bytes,color.g);
+            hexByte(bytes,color.b);
+            hexByte(bytes,!index && transparent ? 0 : 255);
+        }
+    }
+    out << '[' << size.x << ',' << size.y << ',' << frameWidth << ',' << std::quoted(bytes) << ']';
+}
+
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+// Scale individual frames so adjacent atlas entries cannot influence edges.
+void emitMmpx(std::ostream& out, const Image& sheet, int width)
+{
+    const auto size = sheet.getSize();
+    const int frames = size.x/width;
+    auto palette = sheet.getPalette();
+    eastwood::Surface atlas(size.x*2,size.y*2,8,palette);
+    for (int frame=0; frame<frames; ++frame) {
+        eastwood::Surface tile(width,size.y,8,palette);
+        for (int y=0; y<size.y; ++y)
+            for (int x=0; x<width; ++x)
+                static_cast<uint8_t*>(tile)[y*tile.pitch()+x] = sheet.getPixel({frame*width+x,y});
+        const auto scaled = tile.getScaled(eastwood::Mmpx2X);
+        for (int y=0; y<scaled.height(); ++y)
+            std::copy_n(static_cast<const uint8_t*>(scaled)+y*scaled.pitch(),scaled.width(),
+                        static_cast<uint8_t*>(atlas)+y*atlas.pitch()+frame*scaled.width());
+    }
+    emitTexture(out,Image(atlas),width*2,true);
+}
+#endif
+
+// Measure the two horizontal world axes independently from east- and
+// north-facing SHP silhouettes. The projected image height includes the roof.
+void spriteGuides()
+{
+    struct Guide { const char* name; const char* graphic; int footprint; bool mobile; };
+    const Guide guides[] = {{"trike","ObjPic_Trike",16,true},{"harvester","ObjPic_Harvester",16,true},
+                            {"windtrap","ObjPic_Windtrap",32,false},{"refinery","ObjPic_Refinery",48,false}};
+    std::cout << '{';
+    bool comma = false;
+    for (const auto& guide : guides) {
+        auto sheet = DataCache::Instance()->getGameData(guide.graphic)->getImage();
+        const auto size = sheet->getSize();
+        const int frameWidth = guide.mobile ? size.x/8 : guide.footprint;
+        const auto bounds = [&](int frame) {
+            int left=frameWidth,right=-1,top=size.y,bottom=-1;
+            for (int y=0; y<size.y; ++y)
+                for (int x=0; x<frameWidth; ++x)
+                    if (sheet->getPixel({frame*frameWidth+x,y})) {
+                        left=std::min(left,x); right=std::max(right,x);
+                        top=std::min(top,y); bottom=std::max(bottom,y);
+                    }
+            return std::array<int,2>{right-left+1,bottom-top+1};
+        };
+        const int intact = std::min(2,int(size.x)/frameWidth-1);
+        const auto east = bounds(guide.mobile ? 0 : intact);
+        const auto north = bounds(guide.mobile ? 2 : intact);
+        if (comma) std::cout << ',';
+        comma = true;
+        std::cout << std::quoted(guide.name) << ":{\"frame_width\":" << frameWidth
+                  << ",\"frame_height\":" << size.y << ",\"length_px\":" << east[0]
+                  << ",\"width_px\":" << (guide.mobile ? north[0] : north[1]) << '}';
+    }
+    std::cout << '}' << std::endl;
+}
+
+struct BattleView {
+    std::vector<std::string> known;
+    std::vector<std::vector<int>> tiles;
+    std::set<std::string> sheets;
+};
+
+std::string sheetKey(std::string name, int house)
+{
+    return name + "#" + std::to_string(house);
+}
+
+void snapshot(GameMan& game, BattleView& view)
+{
+    auto* map = game.GetMap();
+    auto& known = view.known;
+    const bool initial = known.empty();
+    if (initial) {
+        known.assign(map->h, std::string(map->w, '5'));
+        view.tiles.assign(map->h,std::vector<int>(map->w));
+    }
+    const auto& player = game.LocalPlayer();
+    std::ostringstream out;
+    out << '{';
+    if (!initial) out << "\"tiles\":[";
+    bool comma = false;
+    for (int y=0; y<map->h; ++y) {
+        for (int x=0; x<map->w; ++x) {
+            auto& cell = *map->getCell({x,y});
+            const char code = cell.isExplored(player.getPlayerNumber()) ? terrainCode(cell) : '5';
+            const int tile = code=='5' ? 0 : cell.getTile();
+            if (!initial && (known[y][x] != code || view.tiles[y][x] != tile)) {
+                if (comma) out << ',';
+                out << '[' << x << ',' << y << ',' << (code-'0') << ',' << tile << ']';
+                comma = true;
+            }
+            known[y][x] = code;
+            view.tiles[y][x] = tile;
+        }
+    }
+    if (initial) {
+        const auto start = game.getTacticalPos();
+        out << "\"start\":[" << start.x << ',' << start.y << "],\"map\":[";
+        for (int y=0; y<map->h; ++y)
+            out << (y ? "," : "") << std::quoted(known[y]);
+    }
+    out << ']';
+    if (initial) {
+        out << ",\"atlas\":";
+        emitTexture(out,*DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage(),BLOCKSIZE,false);
+        out << ",\"texture_map\":[";
+        for (int y=0; y<map->h; ++y) {
+            if (y) out << ',';
+            out << '[';
+            for (int x=0; x<map->w; ++x)
+                out << (x ? "," : "") << view.tiles[y][x];
+            out << ']';
+        }
+        out << ']';
+    }
+    std::ostringstream sheets;
+    bool sheetComma = false;
+    out << ",\"objects\":[";
+    comma = false;
+    for (auto group=game.getObjectsBegin(); group!=game.getObjectsEnd(); ++group) {
+        for (const auto& [id,obj] : group->second) {
+            if (obj->getStatus(STATUS_DESTROYED | STATUS_PICKEDUP) || !map->cellExists(obj->getPosition()) ||
+                !map->getCell(obj->getPosition())->isExplored(player.getPlayerNumber()))
+                continue;
+            if (comma) out << ',';
+            const bool shot = obj->hasAttribute(OBJECT_WEAPON);
+            const auto p = shot ? obj->getRealPosition() : obj->getCombatPosition();
+            const int house = obj->getOwner().getHouse();
+            const auto key = sheetKey(obj->getObjectName(),house);
+            if (!shot && view.sheets.insert(key).second) {
+                if (sheetComma) sheets << ',';
+                sheetComma = true;
+                sheets << std::quoted(key) << ':';
+                const bool largeUnit = obj->getObjectName()=="Harvester" || obj->getObjectName()=="MCV";
+                const int frameWidth = largeUnit ? obj->baseSpriteSheet().getSize().x/8 : obj->getSize().x;
+                sheets << '[';
+                emitTexture(sheets,obj->baseSpriteSheet(),frameWidth,true);
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+                sheets << ',';
+                emitMmpx(sheets,obj->baseSpriteSheet(),frameWidth);
+#endif
+                sheets << ']';
+            }
+            out << '[' << id << ',' << std::quoted(shot ? "Projectile" : obj->getObjectName())
+                << ',' << p.x << ',' << p.y << ',' << (obj->hasAttribute(OBJECT_UNIT) ? obj->facingOctant() : 0)
+                << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
+                << ',' << obj->baseSpriteFrame() << ']';
+            comma = true;
+        }
+    }
+    std::cout << out.str() << "],\"sheets\":{" << sheets.str() << "}}" << std::endl;
+}
+}
+
+int main(int argc,char** argv) try
+{
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    Application::Instance()->Init();
+    if (argc==2 && std::string_view(argv[1])=="--sprite-guides") {
+        spriteGuides();
+        Application::Destroy();
+        Settings::Destroy();
+        return 0;
+    }
+    auto& game = *GameMan::Instance();
+    if (!game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES,1), HOUSE_ATREIDES,true,1))
+        return 1;
+    BattleView view;
+    std::shared_ptr<UnitClass> pilot;
+    snapshot(game,view);
+    for (std::string line; std::getline(std::cin,line);) {
+        std::istringstream in(line);
+        std::string op;
+        in >> op;
+        uint32_t id;
+        if (op=="quit") break;
+        if (op=="pilot" && in >> id) {
+            auto next = std::dynamic_pointer_cast<UnitClass>(game.getObject(id));
+            if (next && next->canPilot()) {
+                if (pilot) pilot->endPilot();
+                pilot=next;
+                pilot->beginPilot();
+            }
+        } else if (op=="leave" && pilot) {
+            pilot->endPilot();
+            pilot.reset();
+        } else if (op=="move" && !pilot) {
+            int x,y;
+            if (in >> id >> x >> y && x>=0 && y>=0 && x<game.GetMap()->w*BLOCKSIZE && y<game.GetMap()->h*BLOCKSIZE)
+                applyPlayerOrder(game,{OrderKind::Move,id,x,y});
+        } else if (op=="tick") {
+            float dt=0,heading=0;
+            int throttle=0,trigger=0;
+            if (in >> dt >> heading >> throttle >> trigger && std::isfinite(dt) && std::isfinite(heading)) {
+                if (pilot && !pilot->canPilot()) {
+                    pilot->endPilot();
+                    pilot.reset();
+                }
+                if (pilot) pilot->pilotInput(std::remainder(heading,2.f*float(M_PI)),
+                                             std::clamp(throttle,-1,1),trigger!=0);
+                game.Update(std::clamp(dt,0.f,.1f));
+            }
+            snapshot(game,view);
+        }
+    }
+    pilot.reset();
+    Application::Destroy();
+    Settings::Destroy();
+    return 0;
+} catch (const python::error_already_set&) {
+    PyErr_Print();
+    return 1;
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

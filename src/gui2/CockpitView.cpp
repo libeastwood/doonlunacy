@@ -200,9 +200,13 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
             const auto& name = obj->getObjectName();
             if (name=="Trike" || name=="Raider" || name=="Raider Trike")
                 frame.model(trike,x,z,{1,1,1},-obj->facingOctant()*float(M_PI/4));
-            else if (name=="Windtrap") {
+            else if (name=="Harvester")
+                frame.model(harvester,x,z,{1,1,1},-obj->facingOctant()*float(M_PI/4));
+            else if (name=="Windtrap" || name=="Refinery") {
                 const auto size = obj->getSize();
-                frame.model(windtrap,x,z,{float(size.x)/BLOCKSIZE,2,float(size.y)/BLOCKSIZE},0);
+                const std::span<const Triangle> mesh = name=="Windtrap" ?
+                    std::span<const Triangle>(windtrap) : std::span<const Triangle>(refinery);
+                frame.model(mesh,x,z,{float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE},0);
             } else if (obj->hasAttribute(OBJECT_WEAPON))
                 marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},eyeHeight);
             else {

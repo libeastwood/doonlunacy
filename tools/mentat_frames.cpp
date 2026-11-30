@@ -35,8 +35,15 @@ int main(int argc, char** argv) try
         for (unsigned frame = 0; frame < frames.size(); ++frame) {
             const auto path = output / (name.stem().string()+"-"+std::to_string(frame)+".bmp");
             std::ofstream bmp(path,std::ios::binary);
-            if (!bmp || !frames.getSurface(frame).saveBMP(bmp) || !bmp.flush())
+            auto original = frames.getSurface(frame);
+            if (!bmp || !original.saveBMP(bmp) || !bmp.flush())
                 throw std::runtime_error("could not write " + path.string());
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+            const auto preview = output / (path.stem().string()+"-super-xbr.bmp");
+            std::ofstream display(preview,std::ios::binary);
+            if (!display || !original.getScaled(eastwood::SuperXbr2X).saveBMP(display) || !display.flush())
+                throw std::runtime_error("could not write " + preview.string());
+#endif
         }
         mentat.close();
     }
