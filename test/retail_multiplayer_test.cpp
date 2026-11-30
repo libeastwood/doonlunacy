@@ -115,6 +115,24 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
         if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
     };
+    // Both request the same pause. The guest resumes it from the HUD.
+    KeyInput pause{SDLK_F6, SDL_KMOD_NONE};
+    app->RootWidget()->handleKeyDown(&pause);
+    advanceTurn();
+    advanceTurn();
+    const auto frozen = matchStateDigest(game);
+    click(SPoint(size.x / 2, 43));
+    for (int i = 0; i < 8; ++i) advanceTurn();
+    check(matchStateDigest(game) == frozen && game.cityCaption().find("Tax 8%") != std::string::npos,
+          "paused battlefield changed or applied orders");
+    if (!host) click(SPoint(size.x - 8, 8));
+    advanceTurn();
+    advanceTurn();
+    if (host) click(SPoint(8, 43));
+    advanceTurn();
+    check(game.cityCaption().find("Tax 7%") != std::string::npos, "guest resume did not enable host orders");
+    if (host) click(SPoint(size.x / 2, 43));
+    advanceTurn();
     for (unsigned i = 0; i < 720; ++i) {
         if (!duel && i == 40) {
             // Suspend the host between turns. The guest must wait without simulating ahead.
@@ -411,6 +429,20 @@ void splitScreen() {
         check(game.cityCaption().find("Tax 7%") != std::string::npos && game.policeFunding() == 75,
               "second mouse lost its panel");
     }
+    event(31, SDL_EVENT_MOUSE_MOTION, size.x, -size.y);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP);
+    render(.05f);
+    const auto frozen = matchStateDigest(game);
+    event(61, SDL_EVENT_MOUSE_BUTTON_DOWN); // Police control in the right pane.
+    event(61, SDL_EVENT_MOUSE_BUTTON_UP);
+    for (int i = 0; i < 8; ++i) render(.05f);
+    check(matchStateDigest(game) == frozen, "paused split battlefield changed");
+    event(61, SDL_EVENT_MOUSE_MOTION, size.x, -size.y);
+    event(61, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(61, SDL_EVENT_MOUSE_BUTTON_UP);
+    render(.05f);
+    event(61, SDL_EVENT_MOUSE_MOTION, -4, 43);
     event(61, SDL_EVENT_MOUSE_REMOVED);
     event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
     event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
