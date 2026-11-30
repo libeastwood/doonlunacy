@@ -18,6 +18,7 @@ var cargo := 0.0
 var reload := 0.0
 var sim_time := 0.0
 var focus_point := Vector3.ZERO
+var map_bounds := Rect2(-FIELD_HALF, -FIELD_HALF, FIELD_HALF * 2, FIELD_HALF * 2)
 var view_size := 33.0
 var terrain := MeshInstance3D.new()
 var title := Label.new()
@@ -310,6 +311,10 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
             toggle_pilot()
             get_viewport().set_input_as_handled()
+        elif event.keycode == KEY_HOME and pilot < 0 and actors.has(selected):
+            focus_point = actors[selected].body.position
+            update_camera()
+            get_viewport().set_input_as_handled()
         elif event.keycode == KEY_TAB and pilot < 0:
             var options := actors.keys().filter(func(id): return actors[id].commandable or not actors[id].plans.is_empty())
             if not options.is_empty():
@@ -325,7 +330,12 @@ func _unhandled_input(event: InputEvent) -> void:
         return
     if event is InputEventMouseButton and event.pressed:
         if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            var anchor = ground_at(event.position)
             view_size = clampf(view_size + (3 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -3),12,75)
+            update_camera()
+            var after = ground_at(event.position)
+            if anchor != null and after != null:
+                focus_point += anchor - after
         elif event.button_index == MOUSE_BUTTON_LEFT:
             var hit := actor_at(event.position)
             if hit >= 0:
@@ -342,7 +352,7 @@ func order_at(screen: Vector2) -> void:
         if target >= 0:
             bridge.order("attack %d %d" % [selected,target])
             return
-    var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+    var point = ground_at(screen)
     if point == null: return
     if live:
         var world: Vector3 = (point + live_origin) * (16.0 / TILE)
@@ -369,8 +379,11 @@ func actor_at(screen: Vector2, hostile := false) -> int:
             nearest = gap
     return hit
 
+func ground_at(screen: Vector2):
+    return Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+
 func tile_at(screen: Vector2):
-    var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+    var point = ground_at(screen)
     if point == null: return null
     var map_pos: Vector3 = (point + live_origin) / TILE
     return Vector2i(floori(map_pos.x), floori(map_pos.z))
@@ -493,6 +506,8 @@ func update_camera() -> void:
         camera.position = eye
         camera.look_at(eye+Vector3(cos(heading),-.028,sin(heading)))
     else:
+        focus_point.x = clampf(focus_point.x, map_bounds.position.x, map_bounds.end.x)
+        focus_point.z = clampf(focus_point.z, map_bounds.position.y, map_bounds.end.y)
         camera.projection = Camera3D.PROJECTION_ORTHOGONAL
         camera.size = view_size
         var overhead := smoothstep(29,46,view_size)
@@ -525,6 +540,8 @@ func update_hud() -> void:
     hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     X  Stop     P  Pilot Trike"
+    if pilot < 0 and placing < 0:
+        hint.text += "     Home  Center selection"
     update_build_menu(orders_enabled)
     if placing >= 0:
         hint.text = "Place %s on open rock near your base     Left click  Build     Esc / right click  Cancel" % menu_plans[placing].name
@@ -623,6 +640,7 @@ func build_battle_terrain(data: Dictionary) -> void:
     # Each exported tile uses its original terrain class. Unexplored tiles are
     # masked separately and revealed by the simulation as player units move.
     var tiles: Array = data.map
+    map_bounds = Rect2(-live_origin.x, -live_origin.z, str(tiles[0]).length() * TILE, tiles.size() * TILE)
     var instance_mesh := BoxMesh.new()
     instance_mesh.size = Vector3(TILE,.12,TILE)
     var mat := ShaderMaterial.new()

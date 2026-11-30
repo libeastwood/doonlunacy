@@ -19,6 +19,31 @@ func click_map(button: MouseButton, point: Vector2) -> void:
     event.pressed = false
     root.push_input(event, true)
 
+func press_key(code: Key) -> void:
+    var key := InputEventKey.new()
+    key.keycode = code
+    key.pressed = true
+    root.push_input(key, true)
+    key.pressed = false
+    root.push_input(key, true)
+
+func check_navigation(field) -> void:
+    var point := root.get_visible_rect().size * Vector2(.62, .54)
+    var anchor: Vector3 = field.ground_at(point)
+    var size_before: float = field.view_size
+    click_map(MOUSE_BUTTON_WHEEL_UP, point)
+    check(field.view_size < size_before, "scroll did not zoom in")
+    check(anchor.distance_to(field.ground_at(point)) < .01, "zoom lost the ground under the cursor")
+    click_map(MOUSE_BUTTON_WHEEL_DOWN, point)
+    check(is_equal_approx(field.view_size, size_before), "scroll did not zoom back out")
+    field.focus_point = Vector3(10000, 0, -10000)
+    field.update_camera()
+    check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x) and
+        is_equal_approx(field.focus_point.z, field.map_bounds.position.y), "camera escaped the battlefield")
+    press_key(KEY_HOME)
+    check(field.focus_point.distance_to(field.actors[field.selected].body.position) < .01,
+        "Home did not center the selected actor")
+
 func await_feedback(field, expected: String) -> void:
     var deadline := Time.get_ticks_msec() + 3000
     while field.status.text != expected and Time.get_ticks_msec() < deadline:
@@ -128,12 +153,13 @@ func run() -> void:
             for sheet in field.sheets.values():
                 if sheet[2] != null:
                     check(sheet[2].get_size() == 2*sheet[0].get_size(), "Incorrect MMPX sprite size")
+            check_navigation(field)
             var id: int = field.selected
             var a: Dictionary = field.actors[id]
             field.view_size = 45
             field.update_camera()
             check(a.has("sprite") and a.sprite.visible,"strategic sprite is missing")
-            field.toggle_pilot()
+            press_key(KEY_P)
             var initial: Vector3 = a.body.position
             var gas := InputEventKey.new()
             gas.physical_keycode = KEY_W
@@ -147,12 +173,13 @@ func run() -> void:
             gas.pressed = false
             Input.parse_input_event(gas)
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
-            field.toggle_pilot()
+            press_key(KEY_P)
             check(field.pilot<0 and field.actors[id]==a,"returned to a different unit")
             await check_map_orders(field)
             await check_refinery_mission(field)
         field.bridge.close()
     else:
+        check_navigation(field)
         field.view_size = 48
         field.update_camera()
         check(field.actors[field.selected].sprite.visible,"distant representation is missing")
@@ -160,17 +187,17 @@ func run() -> void:
         field.update_camera()
         var trike: Dictionary = field.actors[field.selected]
         check(trike.visual.visible and not trike.sprite.visible,"close mesh representation is missing")
-        field.toggle_pilot()
+        press_key(KEY_P)
         check(field.pilot==trike.id and not trike.visual.visible,"Trike cockpit entry failed")
         var p: Vector3 = trike.body.position
         field.move_actor(trike,Vector3(.2,0,0))
         check(trike.body.position.x>p.x,"vehicle failed to move")
-        field.toggle_pilot()
+        press_key(KEY_P)
         check(field.pilot<0 and trike.visual.visible,"map return failed")
         field.selected = 12
-        field.toggle_pilot()
+        press_key(KEY_P)
         check(field.pilot==12,"Harvester possession failed")
-        field.toggle_pilot()
+        press_key(KEY_P)
         for i in range(6500):
             field._physics_process(1.0/60)
             field._process(1.0/60)
