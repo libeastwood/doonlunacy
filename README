@@ -332,7 +332,8 @@ with the middle mouse button. Zoom around the pointer with the wheel. Press Home
 to center the map on the selected unit or building. Click a vehicle or press
 Tab to select, or Shift+Tab to cycle back. Ctrl+0–9 assigns the selected
 unit or building to a digit for this mission. Press the digit to select it,
-then press it again to center the map. X stops the selected vehicle. In the
+then press it again to center the map. The map shows the selected name,
+assigned shortcuts and unit health. X stops the selected vehicle. In the
 field trial, right-click a destination to send it moving again. Double-click a unit to keep it centered as it moves. The wheel
 zooms around the followed unit. Pan or select another unit to release the camera.
 Use the mouse or A/D to steer and W/S to drive.
