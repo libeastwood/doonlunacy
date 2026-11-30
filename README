@@ -36,10 +36,13 @@ a separate configuration directory, for example for a test run.
 City building
 -------------
 
-Single Player > City campaign starts DuneCity's ten Atreides missions. The
-Mentat gives each briefing. Victory advances to the next map. The campaign
-button resumes at the start of your current city mission. For free play, use
-Single Player > Skirmish, choose a house and scenario, then select Start city.
+Single Player > City campaign opens DuneCity's ten Atreides missions. Choose
+a difficulty and select Play city mission. Each map sets how the difficulty
+changes enemy starting credits and the earliest enemy raid. The Mentat gives
+the briefing and raid time. Victory advances to the next map. Returning to
+the campaign resumes at the start of your current mission with the selected
+difficulty. For free play, use Single Player > Skirmish, choose a house and
+scenario, then select Start city.
 The original Dune II PAKs supply the RTS units, sounds and interface.
 
 Select a Construction Yard. Use Next building to choose a plan, click its

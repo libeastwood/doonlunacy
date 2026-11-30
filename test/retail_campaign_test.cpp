@@ -271,10 +271,33 @@ void checkCity()
 
     // Walk the campaign UI and its checkpoint boundary. Remove enemy buildings
     // to isolate the transitions from battle tactics, as in the retail campaign.
-    root->PushState(new SkirmishGameState(HOUSE_ATREIDES, 1, SkirmishGameState::Mode::CityCampaign));
+    ResMan::Instance()->writeText("CONFIG:city-campaign.txt", "1\n");
+    require(loadCityProgress().difficulty == CityDifficulty::Easiest, "old city checkpoint lost its default");
+    root->PushState(new SingleMenuState());
+    frame();
+    const auto resolution = Settings::Instance()->GetResolution();
+    const auto menuRow = [&](int row) {
+        click(SPoint(resolution.x / 2, resolution.y / 2 + 91 + row * 22));
+        frame();
+    };
+    menuRow(4);
+    require(active("CityCampaignMenu"), "city campaign setup did not open");
+    menuRow(1); // Easiest -> Easy -> Medium.
+    menuRow(1);
+    menuRow(0);
     for (int mission = 1; mission <= 10; ++mission) {
         dismissBriefing();
-        require(loadCityCheckpoint() == mission, "city campaign checkpoint");
+        const auto progress = loadCityProgress();
+        require(progress.mission == mission && progress.difficulty == CityDifficulty::Medium,
+                "city campaign checkpoint lost the mission or difficulty");
+        if (mission == 1)
+            require(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 25000 &&
+                    game.cityBriefing.find("2m 0s") != std::string::npos,
+                    "Sihaya Basin did not scale enemy credits and grace together");
+        if (mission == 3)
+            require(game.LocalPlayer().getCredits() == 14000 && game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 23100 &&
+                    game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200,
+                    "Ash Quarter starting funds did not respect each house and difficulty");
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)
                 for (const auto& [id, enemy] : group->second)
@@ -285,7 +308,10 @@ void checkCity()
         dismissBriefing();
         click({550, 83});
     }
-    require(!active("SkirmishGameState") && loadCityCheckpoint() == 1, "city finale or progress reset failed");
+    require(active("CityCampaignMenu") && loadCityCheckpoint() == 1 &&
+            loadCityProgress().difficulty == CityDifficulty::Medium, "city finale or progress reset failed");
+    root->PopState();
+    root->PopState();
 }
 
 void finishConquestObjective(GameMan& game)

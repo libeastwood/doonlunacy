@@ -45,26 +45,35 @@ std::string cityCampaignPath(int mission)
            std::to_string(mission) + ".INI";
 }
 
-int loadCityCheckpoint()
+CityCheckpoint loadCityProgress()
 {
     auto* resources = ResMan::Instance();
     try {
         if (resources->exists("CONFIG:city-campaign.txt")) {
             std::istringstream file(resources->readText("CONFIG:city-campaign.txt"));
-            int mission = 0;
-            if (file >> mission && (file >> std::ws).eof() && mission >= 1 && mission <= 10)
-                return mission;
+            CityCheckpoint progress;
+            if (!(file >> progress.mission) || progress.mission < 1 || progress.mission > 10)
+                return {};
+            if ((file >> std::ws).eof())
+                return progress;
+            std::string name;
+            if (file >> name && (file >> std::ws).eof()) {
+                for (size_t i = 0; i < cityDifficultyNames.size(); ++i)
+                    if (cityDifficultyNames[i] == name)
+                        return {progress.mission, static_cast<CityDifficulty>(i)};
+            }
         }
     } catch (const std::exception& error) {
         LOG(LV_WARNING, "City", "Cannot read city campaign progress: %s", error.what());
     }
-    return 1;
+    return {};
 }
 
-void saveCityCheckpoint(int mission)
+void saveCityCheckpoint(int mission, CityDifficulty difficulty)
 {
     try {
-        ResMan::Instance()->writeText("CONFIG:city-campaign.txt", std::to_string(mission) + "\n");
+        ResMan::Instance()->writeText("CONFIG:city-campaign.txt", std::to_string(mission) + " " +
+                                     cityDifficultyName(difficulty) + "\n");
     } catch (const std::exception& error) {
         LOG(LV_WARNING, "City", "Cannot save city campaign progress: %s", error.what());
     }

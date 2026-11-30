@@ -22,3 +22,6 @@ come from src/players/ and include/players/ at that revision. The default
 house and technology settings in python/city_ai.py come from QuantBotConfig.cpp
 and config/QuantBot Config.ini.default. The city factory prices, build times
 and house restrictions come from config/ObjectData.ini.default.
+
+City campaign difficulty and opening raid timing follow include/MissionObjectives.h,
+src/MissionBriefing.cpp and src/INIMap/INIMapLoader.cpp at that revision.

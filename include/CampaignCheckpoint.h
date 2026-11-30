@@ -3,7 +3,7 @@
 
 #include <optional>
 #include <string>
-#include "houses.h"
+#include "Campaign.h"
 
 struct CampaignCheckpoint {
     HOUSETYPE house;
@@ -12,7 +12,12 @@ struct CampaignCheckpoint {
 
 std::optional<CampaignCheckpoint> loadCampaignCheckpoint();
 std::string cityCampaignPath(int mission);
-int loadCityCheckpoint();
-void saveCityCheckpoint(int mission);
+struct CityCheckpoint {
+    int mission = 1;
+    CityDifficulty difficulty = CityDifficulty::Easiest;
+};
+CityCheckpoint loadCityProgress();
+inline int loadCityCheckpoint() { return loadCityProgress().mission; }
+void saveCityCheckpoint(int mission, CityDifficulty difficulty = CityDifficulty::Easiest);
 void saveCampaignCheckpoint(HOUSETYPE house, int scenario);
 #endif

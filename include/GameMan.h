@@ -34,7 +34,8 @@ class GameMan : public Singleton<GameMan>
     void Init();
     void Clear();
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
-                      bool computerOpponents = false, int mission = 0, bool city = false);
+                      bool computerOpponents = false, int mission = 0, bool city = false,
+                      CityDifficulty difficulty = CityDifficulty::Easiest);
     bool isCityGame() const { return !m_city.is_none(); }
     std::string cityCaption(int page = 0) const;
     std::string cityBriefing, cityVictory, cityDefeat;

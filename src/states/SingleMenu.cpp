@@ -10,6 +10,48 @@
 
 #include <boost/bind.hpp>
 
+namespace {
+class CityCampaignMenu final : public MainMenuBaseState {
+public:
+    CityCampaignMenu()
+    {
+        start = new BoringButton("");
+        start->setSize(SPoint(bw, bh));
+        start->onClick.connect([this] {
+            mp_parent->PushState(new SkirmishGameState(HOUSE_ATREIDES, progress.mission,
+                SkirmishGameState::Mode::CityCampaign, progress.difficulty));
+        });
+        m_vbox->addChild(start);
+        level = new BoringButton("");
+        level->setSize(SPoint(bw, bh));
+        level->onClick.connect([this] {
+            const auto next = (static_cast<size_t>(progress.difficulty) + 1) % cityDifficultyNames.size();
+            progress.difficulty = static_cast<CityDifficulty>(next);
+            showDifficulty();
+        });
+        m_vbox->addChild(level);
+        auto* back = new BoringButton("Back");
+        back->setSize(SPoint(bw, bh));
+        back->onClick.connect([this] { PopState(); });
+        m_vbox->addChild(back);
+    }
+
+    const char* GetName() override { return "CityCampaignMenu"; }
+    void JustMadeActive() override
+    {
+        MainMenuBaseState::JustMadeActive();
+        progress = loadCityProgress();
+        start->setCaption("Play city mission " + std::to_string(progress.mission));
+        showDifficulty();
+    }
+
+private:
+    void showDifficulty() { level->setCaption(std::string("Difficulty: ") + cityDifficultyName(progress.difficulty)); }
+    CityCheckpoint progress;
+    BoringButton* start;
+    BoringButton* level;
+};
+}
 
 SingleMenuState::SingleMenuState()
 {
@@ -47,8 +89,7 @@ SingleMenuState::SingleMenuState()
     auto* city = new BoringButton("City campaign");
     city->setSize(SPoint(bw, bh));
     city->onClick.connect([this] {
-        mp_parent->PushState(new SkirmishGameState(HOUSE_ATREIDES, loadCityCheckpoint(),
-                                                   SkirmishGameState::Mode::CityCampaign));
+        mp_parent->PushState(new CityCampaignMenu());
     });
     m_vbox->addChild(city);
 

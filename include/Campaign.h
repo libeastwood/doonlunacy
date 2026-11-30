@@ -1,11 +1,20 @@
 #ifndef DOONLUNACY_CAMPAIGN_H
 #define DOONLUNACY_CAMPAIGN_H
 
+#include <array>
 #include <string>
 #include <string_view>
 #include "houses.h"
 
 enum class SkirmishOutcome { Ongoing, Victory, Defeat, Draw };
+
+enum class CityDifficulty { Easiest, Easy, Medium, Hard, Brutal };
+inline constexpr std::array cityDifficultyNames{"Easiest", "Easy", "Medium", "Hard", "Brutal"};
+inline const char* cityDifficultyName(CityDifficulty difficulty)
+{
+    return cityDifficultyNames.at(static_cast<size_t>(difficulty));
+}
+int cityEnemyStrength(CityDifficulty difficulty, std::string_view value, std::string_view easy);
 
 struct CampaignObjective {
     int finishFlags = 0;
