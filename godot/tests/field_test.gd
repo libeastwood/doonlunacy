@@ -156,6 +156,11 @@ func check_navigation(field) -> void:
 func check_shortcuts(field) -> void:
     var scout: int = field.selected
     press_key(KEY_1, true)
+    var actor: Dictionary = field.actors[scout]
+    var health := roundi(100.0 * actor.health / actor.max_health)
+    check(field.selection_label.visible and field.selection_label.text.begins_with(actor.kind) and
+        field.selection_label.text.contains("Health %d%%" % health) and field.selection_label.text.ends_with("Shortcut 1"),
+        "map selection did not report the unit, health and assigned key")
     press_key(KEY_TAB)
     var other: int = field.selected
     check(other != scout, "Tab did not select the next actor")
@@ -172,6 +177,7 @@ func check_shortcuts(field) -> void:
     check(field.focus_point.is_equal_approx(field.actors[scout].body.position), "second recall did not center")
     press_key(KEY_P)
     press_key(KEY_0)
+    check(not field.selection_label.visible, "map details obscured the cockpit instruments")
     check(field.pilot == scout and field.selected == scout, "map shortcut changed the driver")
     press_key(KEY_ESCAPE)
 
@@ -271,6 +277,8 @@ func check_refinery_mission(field) -> void:
     await process_frame
     check(field.selected == yard.id and field.build_menu.visible, "selecting the yard did not show its plans")
     if not field.build_menu.visible: return
+    check(field.selection_label.visible and field.selection_label.text.begins_with(yard.kind) and
+        not field.selection_label.text.contains("Health"), "yard displayed the wrong selection details")
     var build: Button = field.build_menu.get_child(0)
     check(build.text.contains("Refinery") and not build.disabled, "refinery plan unavailable")
     var funds: int = field.credits

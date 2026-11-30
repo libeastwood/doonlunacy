@@ -31,6 +31,7 @@ var economy := Label.new()
 var hint := Label.new()
 var crosshair := Label.new()
 var instruments := Label.new()
+var selection_label := Label.new()
 var mode_button := Button.new()
 var build_menu := VBoxContainer.new()
 var menu_plans: Array = []
@@ -173,7 +174,7 @@ func build_hud() -> void:
     var column := VBoxContainer.new()
     column.position = Vector2(20,16)
     layer.add_child(column)
-    for label in [title,status,economy,hint,crosshair,instruments]:
+    for label in [title,status,economy,hint,crosshair,instruments,selection_label]:
         label.mouse_filter = Control.MOUSE_FILTER_IGNORE
         label.add_theme_color_override("font_outline_color",Color("#221a13"))
         label.add_theme_constant_override("outline_size",5)
@@ -184,6 +185,7 @@ func build_hud() -> void:
     column.add_child(economy)
     economy.hide()
     column.add_child(status)
+    column.add_child(selection_label)
     column.add_child(instruments)
     column.add_child(pause_button)
     pause_button.focus_mode = Control.FOCUS_NONE
@@ -382,6 +384,7 @@ func _unhandled_input(event: InputEvent) -> void:
             if event.ctrl_pressed:
                 if selectable(selected):
                     shortcuts[digit] = selected
+                    update_selection_label()
             elif shortcuts.has(digit) and selectable(shortcuts[digit]):
                 var target := shortcuts[digit]
                 if selected == target:
@@ -631,6 +634,24 @@ func fire(a: Dictionary) -> void:
     tracer.rotation.y = -a.heading
     get_tree().create_timer(.075).timeout.connect(tracer.queue_free)
 
+func health_percent(actor: Dictionary) -> int:
+    return clampi(roundi(100.0 * actor.health / actor.max_health), 0, 100)
+
+func update_selection_label() -> void:
+    selection_label.visible = pilot < 0 and selectable(selected)
+    if not selection_label.visible: return
+    var actor: Dictionary = actors[selected]
+    var parts := PackedStringArray([str(actor.kind)])
+    if actor.commandable and actor.max_health > 0:
+        parts.append("Health %d%%" % health_percent(actor))
+    var digits := PackedStringArray()
+    for digit in range(10):
+        if shortcuts.get(digit, -1) == selected:
+            digits.append(str(digit))
+    if not digits.is_empty():
+        parts.append("Shortcut " + ", ".join(digits))
+    selection_label.text = "     ".join(parts)
+
 func update_camera() -> void:
     crosshair.visible = pilot >= 0 and not paused and look_offset.is_zero_approx()
     instruments.visible = pilot >= 0 and actors.has(pilot)
@@ -641,7 +662,7 @@ func update_camera() -> void:
         var cardinal: String = ["N","NE","E","SE","S","SW","W","NW"][roundi(bearing / 45.0) % 8]
         instruments.text = "%s   %03d° %s" % [a.kind, bearing, cardinal]
         if a.max_health > 0:
-            instruments.text += "     Hull %d%%" % clampi(roundi(100.0 * a.health / a.max_health), 0, 100)
+            instruments.text += "     Hull %d%%" % health_percent(a)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
         camera.fov = 76
         var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
@@ -674,6 +695,7 @@ func update_camera() -> void:
             footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
 
 func update_hud() -> void:
+    update_selection_label()
     title.text = "Atreides  •  Mission %d" % mission if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
