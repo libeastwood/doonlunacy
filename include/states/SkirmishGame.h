@@ -10,7 +10,8 @@ class BoringButton;
 class SkirmishGameState : public GameMenuState {
     public:
         enum class Mode { Skirmish, Campaign, City, CityCampaign };
-	SkirmishGameState(HOUSETYPE house, int level, Mode mode = Mode::Skirmish);
+	SkirmishGameState(HOUSETYPE house, int level, Mode mode = Mode::Skirmish,
+                          CityDifficulty difficulty = CityDifficulty::Easiest);
         SkirmishGameState();
         static bool hasDemoScenario();
 
@@ -30,6 +31,7 @@ class SkirmishGameState : public GameMenuState {
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
+        CityDifficulty m_cityDifficulty = CityDifficulty::Easiest;
         int m_scenarioNumber = 1;
         std::string m_cityCaption;
         BoringButton* m_overlayButton = nullptr;

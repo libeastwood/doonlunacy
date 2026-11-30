@@ -1,5 +1,8 @@
 #include "Campaign.h"
+#include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -9,6 +12,21 @@ constexpr int enemyBaseGone = 1;
 constexpr int ownBaseGone = 2;
 constexpr int quotaReached = 4;
 constexpr int timeExpired = 8;
+}
+
+int cityEnemyStrength(CityDifficulty difficulty, std::string_view value, std::string_view easy)
+{
+    const bool useEasy = difficulty == CityDifficulty::Easiest && value.empty();
+    if (useEasy)
+        value = easy;
+    if (value.empty())
+        return 1000;
+    double multiplier = 1.0;
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), multiplier);
+    if (error != std::errc{} || end != value.data() + value.size() || !std::isfinite(multiplier))
+        return 1000;
+    const int strength = static_cast<int>(std::lround(std::clamp(multiplier, 0.25, 10.0) * 1000.0));
+    return useEasy ? std::min(strength, 1000) : strength;
 }
 
 bool countsAsCampaignBase(std::string_view name)

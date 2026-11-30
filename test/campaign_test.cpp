@@ -14,6 +14,14 @@ void check(bool pass, const char* message)
 
 int main()
 {
+    check(cityEnemyStrength(CityDifficulty::Easiest, "", "6.8") == 1000, "Easiest exceeds the authored strength");
+    check(cityEnemyStrength(CityDifficulty::Easiest, "", "0.6") == 600, "Easiest ignores a weaker Easy");
+    check(cityEnemyStrength(CityDifficulty::Easiest, "1.75", "0.6") == 1750, "explicit Easiest override");
+    check(cityEnemyStrength(CityDifficulty::Hard, "0.1", "") == 250 &&
+          cityEnemyStrength(CityDifficulty::Brutal, "90", "") == 10000, "strength bounds");
+    check(cityEnemyStrength(CityDifficulty::Medium, "2.3456", "") == 2346 &&
+          cityEnemyStrength(CityDifficulty::Easy, "nan", "") == 1000 &&
+          cityEnemyStrength(CityDifficulty::Hard, "3x", "") == 1000, "strength parsing");
     using enum SkirmishOutcome;
     const CampaignObjective harvest{6, 4, 1000};
     check(harvest.evaluate(true, false, 999, 180) == Ongoing, "No enemies is not a quota win");

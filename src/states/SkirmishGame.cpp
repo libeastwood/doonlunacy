@@ -155,9 +155,9 @@ private:
 
 }
 
-SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level, Mode mode)
+SkirmishGameState::SkirmishGameState(HOUSETYPE house, int level, Mode mode, CityDifficulty difficulty)
     : GameMenuState(house), m_scenario(mode == Mode::CityCampaign ? cityCampaignPath(level) : campaignScenarioPath(house, level)), m_mode(mode),
-      m_scenarioNumber(level)
+      m_cityDifficulty(difficulty), m_scenarioNumber(level)
 {
 }
 
@@ -174,7 +174,8 @@ bool SkirmishGameState::hasDemoScenario()
 bool SkirmishGameState::loadScenario()
 {
     auto* game = GameMan::Instance();
-    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign ? campaignMission(m_scenarioNumber) : 0, cityGame()))
+    if (!game->LoadScenario(m_scenario, m_house, true, m_mode == Mode::Campaign ? campaignMission(m_scenarioNumber) : 0,
+                            cityGame(), m_cityDifficulty))
         return false;
 
     // Maps with only one side can still serve as practice or editor maps.
@@ -187,7 +188,7 @@ bool SkirmishGameState::loadScenario()
     if (m_mode == Mode::Campaign)
         saveCampaignCheckpoint(m_house, m_scenarioNumber);
     if (m_mode == Mode::CityCampaign)
-        saveCityCheckpoint(m_scenarioNumber);
+        saveCityCheckpoint(m_scenarioNumber, m_cityDifficulty);
     return true;
 }
 
@@ -445,7 +446,7 @@ void SkirmishGameState::draw()
     m_restartButton->onClick.connect([this] {
         if (m_mode == Mode::CityCampaign && m_outcome == SkirmishOutcome::Victory) {
             if (m_scenarioNumber == 10) {
-                saveCityCheckpoint(1);
+                saveCityCheckpoint(1, m_cityDifficulty);
                 PopState();
             } else {
                 m_scenario = cityCampaignPath(++m_scenarioNumber);

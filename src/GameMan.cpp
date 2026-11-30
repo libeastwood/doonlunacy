@@ -213,7 +213,8 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission, bool city)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission,
+                           bool city, CityDifficulty difficulty)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -253,6 +254,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
 
     Clear();
     m_campaignMission = mission;
+    int enemyStrength = 1000;
     if (city) {
         m_cityTech = std::clamp(scenario.getIntValue("BASIC", "TechLevel", 8), 1, 9);
         const auto rules = python::import("city");
@@ -267,7 +269,14 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
         }
         initCityForces(strategySeed);
         if (cityMap) {
-            m_firstRaid = 60.0f * scenario.getIntValue("EVENTS", "FirstEnemyAttack", 0);
+            if (computerOpponents)
+                enemyStrength = cityEnemyStrength(difficulty,
+                    boost::trim_copy(scenario.getStringValue("DIFFICULTY", cityDifficultyName(difficulty))),
+                    boost::trim_copy(scenario.getStringValue("DIFFICULTY", "Easy")));
+            const int minutesToRaid = std::clamp(scenario.getIntValue("EVENTS", "FirstEnemyAttack", 0), 0, 120);
+            // Authored timers are quantized to 16 ms DuneCity game cycles.
+            const auto raidCycles = int64_t(minutesToRaid) * 60000 / 16 * 1000 / enemyStrength;
+            m_firstRaid = static_cast<float>(raidCycles * 16) / 1000;
             std::string event = scenario.getStringValue("EVENTS", "Breach1");
             std::replace(event.begin(), event.end(), ',', ' ');
             std::istringstream fields(event);
@@ -289,6 +298,11 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             m_city.attr("goals") = goals;
             m_city.attr("hold_seconds") = scenario.getIntValue("OBJECTIVES", "HoldSeconds", 30);
             cityBriefing = scenario.getStringValue("BRIEFING", "Name") + ". " + scenario.getStringValue("BRIEFING", "Text");
+            if (computerOpponents && raidCycles > 0) {
+                const int seconds = static_cast<int>(raidCycles * 16 / 1000);
+                cityBriefing += " Enemy raids can begin after " + std::to_string(seconds / 60) + "m " +
+                               std::to_string(seconds % 60) + "s.";
+            }
             cityVictory = scenario.getStringValue("BRIEFING", "Win");
             cityDefeat = scenario.getStringValue("BRIEFING", "Lose");
         }
@@ -309,7 +323,11 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     for (int house = 0; house < NUM_HOUSES; ++house)
     {
         const auto field = boost::trim_copy(scenario.getStringValue(houseNames[house], "Credits"));
-        const int credits = scenarioNumber(field, 0, std::numeric_limits<int>::max(), DEFAULT_STARTINGCREDITS);
+        int credits = scenarioNumber(field, 0, std::numeric_limits<int>::max(), DEFAULT_STARTINGCREDITS);
+        if (house != localHouse && enemyStrength != 1000) {
+            const int64_t scaled = int64_t(credits) * enemyStrength / 1000;
+            credits = static_cast<int>(std::min<int64_t>((scaled + 50) / 100 * 100, std::numeric_limits<int>::max()));
+        }
         AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse,
                   house == localHouse ? 1 : 2, credits);
     }
