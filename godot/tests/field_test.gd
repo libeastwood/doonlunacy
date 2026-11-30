@@ -137,6 +137,54 @@ func check_refinery_mission(field) -> void:
         "spice delivery did not finish the native mission after %d ticks: %s" % [advanced,field.economy.text])
     check(not field.build_menu.visible and field.mode_button.text == "Replay mission", "missing replay action")
 
+func check_production(field) -> void:
+    var yard: Dictionary = {}
+    for actor in field.actors.values():
+        if actor.owned and actor.kind == "Const Yard": yard = actor
+    check(not yard.is_empty(), "mission 2 has no yard")
+    if yard.is_empty(): return
+    field.focus_point = yard.body.position
+    field.update_camera()
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(yard.body.position))
+    await process_frame
+    check(field.selected == yard.id and field.build_menu.get_child_count() >= 2, "missing barracks plan")
+    if field.build_menu.get_child_count() < 2: return
+    var plan: Button = field.build_menu.get_child(1)
+    check(plan.text.contains("Barracks"), "wrong mission 2 construction plan")
+    click_map(MOUSE_BUTTON_LEFT, plan.get_global_rect().get_center())
+    var site: Vector3 = Vector3(44.5, 0, 21.5) * field.TILE - field.live_origin
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
+    await await_feedback(field, "Build Accepted")
+    var barracks: Dictionary = {}
+    for actor in field.actors.values():
+        if actor.owned and actor.kind == "Barracks": barracks = actor
+    check(not barracks.is_empty(), "new barracks missing")
+    if barracks.is_empty(): return
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(barracks.body.position))
+    await process_frame
+    check(field.selected == barracks.id and field.build_menu.visible, "barracks did not offer production")
+    if field.selected != barracks.id or not field.build_menu.visible: return
+    var button: Button = field.build_menu.get_child(0)
+    check(button.text == "Produce Infantry (100 cr)" and not button.disabled, "wrong infantry recipe")
+    var funds: int = field.credits
+    var previous: Array = field.actors.keys()
+    click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
+    await await_feedback(field, "Produce Accepted")
+    check(field.credits == funds - 100 and field.build_menu.get_child(0).disabled and
+        field.hint.text == "Producing Infantry", "queued infantry did not reserve its cost and barracks")
+    var deadline := Time.get_ticks_msec() + 10000
+    while Time.get_ticks_msec() < deadline:
+        for actor in field.actors.values():
+            if actor.id in previous or not actor.owned or actor.kind != "Infantry": continue
+            check(not field.build_menu.get_child(0).disabled, "barracks failed to reopen")
+            click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position))
+            check(field.selected == actor.id, "new infantry could not be selected")
+            press_key(KEY_X)
+            await await_feedback(field, "Stop Accepted")
+            return
+        await process_frame
+    check(false, "native barracks did not deploy the ordered infantry")
+
 func await_new_field(previous_field: WeakRef):
     var deadline := Time.get_ticks_msec() + 18000
     while Time.get_ticks_msec() < deadline:
@@ -220,6 +268,7 @@ func run() -> void:
                         field.economy.text.ends_with("/ 2700"), "region 15 loaded the wrong battlefield")
                     press_key(KEY_X)
                     await await_feedback(field, "Stop Accepted")
+                    await check_production(field)
         field.bridge.close()
     else:
         check_navigation(field)

@@ -237,6 +237,20 @@ void snapshot(GameMan& game, BattleView& view)
                 }
                 out << ']';
             }
+            if (builder && obj->getOwner() == player && !builder->unitOptions().empty()) {
+                out << ",\"products\":[";
+                for (size_t i = 0; i < builder->unitOptions().size(); ++i) {
+                    const auto& recipe = builder->unitOptions()[i];
+                    if (i) out << ',';
+                    out << "{\"name\":" << std::quoted(recipe.unit) << ",\"cost\":" << recipe.cost
+                        << ",\"available\":" << (!builder->isProducingUnit() && builder->canProduceUnit(i)) << '}';
+                }
+                out << ']';
+                if (const auto* queued = builder->queuedUnit()) {
+                    out << ",\"queued\":" << std::quoted(queued->unit)
+                        << ",\"exit_blocked\":" << builder->isExitBlocked();
+                }
+            }
             out << "}]";
             comma = true;
         }
@@ -290,13 +304,16 @@ int main(int argc,char** argv) try
         } else if (op=="leave" && pilot) {
             pilot->endPilot();
             pilot.reset();
-        } else if (!pilot && (op=="move" || op=="attack" || op=="stop" || op=="build") && in >> id) {
+        } else if (!pilot && (op=="move" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
             PlayerOrder order{OrderKind::Stop, id};
             if (op=="move") {
                 order.kind = OrderKind::Move;
                 if (!(in >> order.x >> order.y)) continue;
             } else if (op=="attack") {
                 order.kind = OrderKind::Attack;
+                if (!(in >> order.argument)) continue;
+            } else if (op=="produce") {
+                order.kind = OrderKind::Produce;
                 if (!(in >> order.argument)) continue;
             } else if (op=="build") {
                 order.kind = OrderKind::Build;

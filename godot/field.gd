@@ -229,7 +229,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
         "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false,
-        "commandable":false,"hostile":false,"plans":[]}
+        "commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
@@ -570,6 +570,9 @@ func update_hud() -> void:
     if pilot < 0 and placing < 0:
         hint.text += "     Home  Center selection"
     update_build_menu(orders_enabled)
+    if actors.has(selected) and not actors[selected].queued.is_empty():
+        var actor: Dictionary = actors[selected]
+        hint.text = ("Clear the exit for %s" if actor.exit_blocked else "Producing %s") % actor.queued
     if placing >= 0:
         hint.text = "Place %s on open rock near your base     Left click  Build     Esc / right click  Cancel" % menu_plans[placing].name
     if mission_result != "Ongoing":
@@ -590,14 +593,23 @@ func update_build_menu(orders_enabled: bool) -> void:
         menu_plans = plans
         for i in plans.size():
             var button := Button.new()
-            button.text = "Build %s (%d cr)" % [plans[i].name,plans[i].cost]
             button.focus_mode = Control.FOCUS_NONE
-            button.pressed.connect(begin_placement.bind(i))
+            var plan: Dictionary = plans[i]
+            if plan.has("available"):
+                button.text = "Produce %s (%d cr)" % [plan.name, plan.cost]
+                button.pressed.connect(request_production.bind(i))
+            else:
+                button.text = "Build %s (%d cr)" % [plan.name, plan.cost]
+                button.pressed.connect(begin_placement.bind(i))
             build_menu.add_child(button)
     for i in menu_plans.size():
-        build_menu.get_child(i).disabled = credits < menu_plans[i].cost
+        var plan: Dictionary = menu_plans[i]
+        build_menu.get_child(i).disabled = not bool(plan.get("available", credits >= plan.cost))
     build_menu.visible = not menu_plans.is_empty() and placing < 0
     mode_button.visible = menu_plans.is_empty()
+
+func request_production(index: int) -> void:
+    bridge.order("produce %d %d" % [selected, index])
 
 func show_error(message: String) -> void:
     if pilot >= 0: toggle_pilot()
@@ -645,7 +657,9 @@ func apply_snapshot(data: Dictionary) -> void:
         if row.size() > 10:
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
-            a.plans = row[10].get("plans", [])
+            a.plans = row[10].get("plans", row[10].get("products", []))
+            a.queued = row[10].get("queued", "")
+            a.exit_blocked = bool(row[10].get("exit_blocked", false))
         a["frame"] = int(row[9])
         a.body.position = pos
         a.heading = -float(row[4])*PI/4
