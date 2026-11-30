@@ -83,7 +83,17 @@ func check_trigger_tap(field) -> void:
         click_map(MOUSE_BUTTON_LEFT, root.get_visible_rect().size / 2)
         await physics_frame
         await process_frame
-        check(field.reload > 0, "brief mouse click did not fire the field Trike")
+        var scout: int = field.pilot
+        check(field.instruments.text.contains("Reloading"), "brief mouse click did not fire the field Trike")
+        press_key(KEY_ESCAPE)
+        press_key(KEY_TAB)
+        press_key(KEY_P)
+        check(field.pilot != scout and field.instruments.text.contains("Gun ready"),
+            "the escort inherited the scout's reload")
+        press_key(KEY_ESCAPE)
+        press_key(KEY_TAB, false, true)
+        press_key(KEY_P)
+        check(field.pilot == scout, "failed to return to the scout")
     if field.actors[field.pilot].kind == "Trike":
         check(field.instruments.text.contains("Reloading"), "cockpit did not show the spent gun reloading")
         deadline = Time.get_ticks_msec() + 6000

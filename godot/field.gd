@@ -18,7 +18,6 @@ var heading := 0.0
 var look_offset := Vector2.ZERO
 var delivered := 0
 var cargo := 0.0
-var reload := 0.0
 var fire_pressed := false
 var sim_time := 0.0
 var following := -1
@@ -268,7 +267,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
-        "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"trigger":false,
+        "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"gun_ready_at":0.0,
         "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
@@ -583,7 +582,6 @@ func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key)
 func _physics_process(dt: float) -> void:
     if paused: return
     sim_time += dt
-    reload = maxf(0,reload-dt)
     var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
     var steer := held(KEY_D,KEY_RIGHT,KEY_A,KEY_LEFT)
     var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -608,7 +606,7 @@ func _physics_process(dt: float) -> void:
                 a.heading = heading
                 a.body.rotation.y = -heading
                 move_actor(a,Vector3(cos(heading),0,sin(heading))*thrust*speed*dt)
-                if trigger and a.kind!="Harvester" and reload<=0: fire(a)
+                if trigger and a.kind!="Harvester" and sim_time >= a.gun_ready_at: fire(a)
             elif not a.stopped and not a.route.is_empty():
                 follow_route(a,speed*.53*dt)
         fire_pressed = false
@@ -649,7 +647,7 @@ func _process(dt: float) -> void:
         update_hud()
 
 func fire(a: Dictionary) -> void:
-    reload = .32
+    a.gun_ready_at = sim_time + .32
     var origin: Vector3 = a.body.position+Vector3.UP*.53
     var dir := Vector3(cos(a.heading),0,sin(a.heading))
     var reach := 18.0
@@ -709,7 +707,7 @@ func update_camera() -> void:
         var cardinal: String = ["N","NE","E","SE","S","SW","W","NW"][roundi(bearing / 45.0) % 8]
         instruments.text = "%s   %03d° %s" % [a.kind, bearing, cardinal]
         if not live and a.kind != "Harvester":
-            instruments.text += "     Gun ready" if reload <= 0 else "     Reloading"
+            instruments.text += "     Gun ready" if sim_time >= a.gun_ready_at else "     Reloading"
         elif a.has("weapon_ready"):
             instruments.text += "     Gun ready" if a.weapon_ready else "     Reloading"
         if a.max_health > 0:
