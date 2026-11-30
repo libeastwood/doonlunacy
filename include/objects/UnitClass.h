@@ -2,6 +2,7 @@
 #define DUNE_OBJECTS_UNITCLASS_H
 
 #include <list>
+#include <optional>
 #include <string>
 
 #include "objects/ObjectClass.h"
@@ -28,6 +29,10 @@ class UnitClass : public ObjectClass
     virtual void deploy(SPoint newPosition);
    	
     void setAngle(int newAngle);
+    bool canPilot() const;
+    void beginPilot();
+    void endPilot();
+    void pilotInput(float heading, int throttle, bool trigger);
 
     virtual void update(float dt);
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
@@ -60,6 +65,19 @@ class UnitClass : public ObjectClass
 
 	bool targeting();
 	void setGuardPoint(UPoint newGuardPoint);
+
+    struct Pilot {
+        SPoint previousDestination;
+        uint32_t previousOrder;
+        std::weak_ptr<ObjectClass> target;
+        bool hadRoute;
+        bool trackingTarget;
+        float heading;
+        int throttle = 0;
+        bool trigger = false;
+    };
+    std::optional<Pilot> m_pilot;
+    void updatePilot();
 
     float   m_speedCap;
 

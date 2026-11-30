@@ -312,6 +312,15 @@ void SkirmishGameState::updateProductionButton()
         m_overlayButton->setCaption(m_mapWidget->cityOverlayName());
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
+    if (m_mapWidget->canToggleCockpit()) {
+        m_nextBuildButton->setVisible(false);
+        const char* caption = m_mapWidget->inCockpit() ? "Return (P)" : "Pilot (P)";
+        if (m_productionButton->getCaption() != caption)
+            m_productionButton->setCaption(caption);
+        m_productionButton->setVisible(true);
+        m_productionButton->setEnabled(true);
+        return;
+    }
     const auto builder = m_mapWidget->getSelectedBuilder();
     if (builder && !builder->unitOptions().empty())
         m_buildChoice %= builder->unitOptions().size();
@@ -364,7 +373,7 @@ void SkirmishGameState::updateProductionButton()
 
 void SkirmishGameState::draw()
 {
-    m_mapWidget = new MapWidget();
+    m_mapWidget = new MapWidget(true);
     m_mapWidget->setMapPosition(GameMan::Instance()->getTacticalPos());
     m_backgroundFrame->addChild(m_mapWidget);
     GameMenuState::draw();
@@ -384,6 +393,10 @@ void SkirmishGameState::draw()
     m_productionButton->setSize(SPoint(98, 24));
     m_productionButton->setVisible(false);
     m_productionButton->onClick.connect([this] {
+        if (m_mapWidget->toggleCockpit()) {
+            updateProductionButton();
+            return;
+        }
         const auto builder = m_mapWidget->getSelectedBuilder();
         if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
             if (builder->canBuild(m_buildChoice))

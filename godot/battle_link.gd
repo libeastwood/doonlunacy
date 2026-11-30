@@ -1,0 +1,63 @@
+extends Node
+
+signal snapshot(data: Dictionary)
+signal failed(message: String)
+var process: Dictionary = {}
+var waiting := false
+var connected_to_battle := false
+var incoming := PackedByteArray()
+var orders: Array[String] = []
+var started := 0
+
+func start(program: String) -> void:
+    process = OS.execute_with_pipe(program,[],false)
+    if process.is_empty():
+        failed.emit("Could not start the Doon Lunacy battle engine")
+        return
+    started = Time.get_ticks_msec()
+    waiting = true
+
+func order(command: String) -> void:
+    orders.append(command)
+
+func step(dt: float, heading: float, throttle: int, trigger: bool) -> void:
+    if waiting or process.is_empty(): return
+    orders.append("tick %.5f %.5f %d %d" % [dt,heading,throttle,int(trigger)])
+    process.stdio.store_string("\n".join(orders)+"\n")
+    orders.clear()
+    waiting = true
+
+func _process(_dt: float) -> void:
+    if process.is_empty(): return
+    var errors: FileAccess = process.stderr
+    var error_count := errors.get_length()
+    if error_count>0: printerr(errors.get_buffer(error_count).get_string_from_utf8().strip_edges())
+    var stream: FileAccess = process.stdio
+    var count := stream.get_length()
+    if count>0:
+        incoming.append_array(stream.get_buffer(count))
+        var end := incoming.find(10)
+        while end>=0:
+            var line := incoming.slice(0,end).get_string_from_utf8()
+            incoming = incoming.slice(end+1)
+            if line.begins_with("{"):
+                var data = JSON.parse_string(line)
+                if data is Dictionary:
+                    connected_to_battle = true
+                    waiting = false
+                    snapshot.emit(data)
+            end = incoming.find(10)
+    if not OS.is_process_running(process.pid) or (not connected_to_battle and Time.get_ticks_msec()-started>15000):
+        close()
+        failed.emit("Battle engine stopped. Check the Doon Lunacy data directory.")
+
+func close() -> void:
+    if not process.is_empty():
+        if OS.is_process_running(process.pid):
+            process.stdio.store_string("quit\n")
+        process.clear()
+    connected_to_battle = false
+    waiting = false
+
+func _exit_tree() -> void:
+    close()

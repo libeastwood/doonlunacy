@@ -111,6 +111,9 @@ class ObjectClass : protected Rect
 
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
     bool attack();
+    const Image& baseSpriteSheet() const { return *m_graphic; }
+    int baseSpriteFrame() const { return m_numFrames > 1 ? m_drawnAngle : m_curAnimFrame; }
+    int facingOctant() const { return m_drawnAngle; }
     virtual void setPosition(SPoint pos);
     virtual void setRealPosition(SPoint realPos);
 
@@ -159,6 +162,7 @@ class ObjectClass : protected Rect
     ObjectPtr findTarget();
     //@}
   protected:
+    bool attackAt(SPoint aim);
     inline void setAttribute(uint32_t attribute) { m_attributes |= attribute; }
     ATTACKTYPE m_attackMode;
 

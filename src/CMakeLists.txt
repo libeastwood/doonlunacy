@@ -19,6 +19,7 @@ SET( DOONLUNACY_BASE_SRCS
   TerrainClass.cpp
   MapClass.cpp
   gui2/MapWidget.cpp
+  gui2/CockpitView.cpp
   MapGenerator.cpp
   mmath.cpp
   MapSeed.cpp
@@ -119,6 +120,13 @@ SET(DOONLUNACY_LIBRARIES
   SDL3_mixer::SDL3_mixer
 )
 
+set(mentat_meshes "${CMAKE_CURRENT_BINARY_DIR}/MentatMeshes.inc")
+add_custom_command(OUTPUT "${mentat_meshes}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/mentat_models.py" --header "${mentat_meshes}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/tools/mentat_models.py" "${CMAKE_SOURCE_DIR}/tools/sprite_footprints.json" VERBATIM)
+set_source_files_properties(gui2/CockpitView.cpp PROPERTIES OBJECT_DEPENDS "${mentat_meshes}"
+  INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+
 ADD_LIBRARY(doonlunacy-game-objects OBJECT ${DOONLUNACY_BASE_SRCS} ${DOONLUNACY_STATE_SRCS} ${DOONLUNACY_GUI_SRCS})
 TARGET_LINK_LIBRARIES(doonlunacy-game-objects PUBLIC ${DOONLUNACY_LIBRARIES})
 TARGET_COMPILE_DEFINITIONS(doonlunacy-game-objects PRIVATE RELATIVE_GAME_DIR="${DOONLUNACY_RELATIVE_GAME_DATA_DIR}")
@@ -148,6 +156,9 @@ IF(BUILD_TESTING)
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
+    ADD_TEST(NAME retail-cockpit COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
+      $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}" cockpit)
     ADD_TEST(NAME retail-city COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}" city)
@@ -173,3 +184,23 @@ IF(BUILD_UTIL)
     RELATIVE_GAME_DIR="${DOONLUNACY_UTIL_RELATIVE_GAME_DATA_DIR}")
   INSTALL(TARGETS gamedatautil DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/doonlunacy)
 ENDIF()
+
+# Optional offline authoring utility. Runtime models have no WSA dependency.
+add_executable(mentat-frames EXCLUDE_FROM_ALL ../tools/mentat_frames.cpp)
+target_link_libraries(mentat-frames PRIVATE ${LIBEASTWOOD_LIBRARIES})
+
+add_executable(doonlunacy-godot-battle misc/godot_battle.cpp)
+target_link_libraries(doonlunacy-godot-battle PRIVATE doonlunacy-game-objects)
+install(TARGETS doonlunacy-godot-battle DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_INCLUDES ${LIBEASTWOOD_INCLUDE_DIRS})
+check_cxx_source_compiles("#include <eastwood/Surface.h>
+int main(){ return eastwood::Mmpx2X == eastwood::SuperXbr2X; }" HAVE_EASTWOOD_ART_SCALERS)
+cmake_pop_check_state()
+if(HAVE_EASTWOOD_ART_SCALERS)
+  target_compile_definitions(mentat-frames PRIVATE HAVE_EASTWOOD_ART_SCALERS)
+  target_compile_definitions(doonlunacy-godot-battle PRIVATE HAVE_EASTWOOD_ART_SCALERS)
+endif()
