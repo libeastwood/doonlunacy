@@ -185,7 +185,7 @@ func build_hud() -> void:
     mode_button.offset_top = 16
     mode_button.offset_bottom = 54
     mode_button.focus_mode = Control.FOCUS_NONE
-    mode_button.pressed.connect(toggle_pilot)
+    mode_button.pressed.connect(on_mode_pressed)
     layer.add_child(build_menu)
     build_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
     build_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -273,6 +273,13 @@ func build_field() -> void:
 func pilotable(a: Dictionary) -> bool:
     if not a.owned: return false
     return a.kind in ["Trike","Raider","Raider Trike"] or (not live and a.kind=="Harvester")
+
+func on_mode_pressed() -> void:
+    if live and mission_result != "Ongoing":
+        if get_tree().reload_current_scene() != OK:
+            show_error("Could not restart the mission")
+    else:
+        toggle_pilot()
 
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
@@ -546,6 +553,8 @@ func update_hud() -> void:
     if placing >= 0:
         hint.text = "Place %s on open rock near your base     Left click  Build     Esc / right click  Cancel" % menu_plans[placing].name
     if mission_result != "Ongoing":
+        mode_button.text = "Replay mission" if mission_result == "Victory" else "Retry mission"
+        mode_button.disabled = false
         hint.text = "WASD  Pan     Wheel  Zoom"
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
@@ -568,7 +577,7 @@ func update_build_menu(orders_enabled: bool) -> void:
     for i in menu_plans.size():
         build_menu.get_child(i).disabled = credits < menu_plans[i].cost
     build_menu.visible = not menu_plans.is_empty() and placing < 0
-    mode_button.visible = menu_plans.is_empty() and mission_result == "Ongoing"
+    mode_button.visible = menu_plans.is_empty()
 
 func show_error(message: String) -> void:
     if pilot >= 0: toggle_pilot()

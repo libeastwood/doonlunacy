@@ -333,7 +333,8 @@ click Build Refinery. Move the footprint onto open rock near the base and
 left-click to place it. Right-click or Escape cancels placement. The refinery
 deploys its harvester and credits its deliveries. The HUD shows construction
 funds, stored spice and the mission quota. The simulation stops at victory
-or defeat.
+or defeat. Click Replay mission or Retry mission to start again with the
+original base, troops and funds.
 The complete campaign interface remains available in the SDL executable.
 
 The 3D models use the original silhouettes for their length and width and
