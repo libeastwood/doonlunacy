@@ -324,11 +324,12 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     {
         const auto field = boost::trim_copy(scenario.getStringValue(houseNames[house], "Credits"));
         int credits = scenarioNumber(field, 0, std::numeric_limits<int>::max(), DEFAULT_STARTINGCREDITS);
-        if (house != localHouse && enemyStrength != 1000) {
+        const bool computer = computerOpponents && house != localHouse && !(secondHuman && house == HOUSE_HARKONNEN);
+        if (computer && enemyStrength != 1000) {
             const int64_t scaled = int64_t(credits) * enemyStrength / 1000;
             credits = static_cast<int>(std::min<int64_t>((scaled + 50) / 100 * 100, std::numeric_limits<int>::max()));
         }
-        AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse && !(secondHuman && house == HOUSE_HARKONNEN),
+        AddPlayer(static_cast<HOUSETYPE>(house), computer,
                   house == localHouse ? 1 : 2, credits);
     }
 

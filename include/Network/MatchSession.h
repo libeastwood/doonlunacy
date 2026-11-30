@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Campaign.h"
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -21,7 +22,8 @@ class MatchSession {
 public:
     static constexpr uint16_t defaultPort = 28747;
     static constexpr size_t maxOrders = 512;
-    static std::unique_ptr<MatchSession> host(int mission, uint16_t port = defaultPort, bool duel = false);
+    static std::unique_ptr<MatchSession> host(int mission, uint16_t port = defaultPort, bool duel = false,
+                                              CityDifficulty difficulty = CityDifficulty::Easiest);
     static std::unique_ptr<MatchSession> join(const std::string& address, uint16_t port = defaultPort);
     ~MatchSession();
     MatchSession(const MatchSession&) = delete;
@@ -35,6 +37,7 @@ public:
     int mission() const;
     bool isHost() const;
     bool duel() const;
+    CityDifficulty difficulty() const;
     uint32_t seed() const;
     uint32_t cycle() const;
     uint16_t port() const;

@@ -10,7 +10,7 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0002; // Lobby setup and readiness precede the start packet.
+constexpr uint32_t protocol = 0x444c0003; // Mission setup includes the campaign difficulty.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
 
@@ -41,6 +41,7 @@ struct MatchSession::Impl {
     ENetHost *socket = nullptr;
     ENetPeer *peer = nullptr;
     int map = 1;
+    CityDifficulty difficulty = CityDifficulty::Easiest;
     uint32_t seed = 0, cycle = 0;
     uint64_t peerDigest = 0, sentDigest = 0;
     std::string failure;
@@ -83,11 +84,13 @@ struct MatchSession::Impl {
             return;
         }
         const auto type = word(data, 0);
-        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 20 &&
+        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 24 &&
+            word(data, 5) < cityDifficultyNames.size() &&
             word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
             map = static_cast<int>(word(data, 2));
             seed = word(data, 3);
             duel = word(data, 4) != 0;
+            difficulty = static_cast<CityDifficulty>(word(data, 5));
             inLobby = true;
             return;
         }
@@ -129,7 +132,9 @@ MatchSession::MatchSession(bool host) : impl(std::make_unique<Impl>(host)) {
 }
 MatchSession::~MatchSession() = default;
 
-std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel) {
+std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel, CityDifficulty difficulty) {
+    if (static_cast<size_t>(difficulty) >= cityDifficultyNames.size())
+        throw std::invalid_argument("Unknown city difficulty");
     if (mission < 1 || mission > 10)
         throw std::invalid_argument("Unknown city mission");
     auto session = std::unique_ptr<MatchSession>(new MatchSession(true));
@@ -142,6 +147,7 @@ std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, boo
     net.socket->maximumWaitingData = 128 * 1024;
     net.map = mission;
     net.duel = duel;
+    net.difficulty = difficulty;
     net.seed = std::random_device{}();
     return session;
 }
@@ -186,7 +192,8 @@ void MatchSession::poll() {
                 n.peer = event.peer;
                 std::vector<uint8_t> start;
                 for (uint32_t v :
-                     {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel)})
+                     {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel),
+                      uint32_t(n.difficulty)})
                     append(start, v);
                 n.send(start);
                 n.inLobby = true;
@@ -231,6 +238,7 @@ bool MatchSession::started() const { return impl->running && impl->failure.empty
 const std::string &MatchSession::error() const { return impl->failure; }
 bool MatchSession::isHost() const { return impl->hosting; }
 bool MatchSession::duel() const { return impl->duel; }
+CityDifficulty MatchSession::difficulty() const { return impl->difficulty; }
 int MatchSession::mission() const { return impl->map; }
 uint32_t MatchSession::seed() const { return impl->seed; }
 uint32_t MatchSession::cycle() const { return impl->cycle; }

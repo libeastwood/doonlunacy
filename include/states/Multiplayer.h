@@ -10,7 +10,8 @@ State* multiplayerMenu();
 
 class MultiplayerGame final : public State {
 public:
-    MultiplayerGame(int mission, std::unique_ptr<MatchSession> network = {}, bool duel = false);
+    MultiplayerGame(int mission, std::unique_ptr<MatchSession> network = {}, bool duel = false,
+                    CityDifficulty difficulty = CityDifficulty::Easiest);
     ~MultiplayerGame() override;
     int Execute(float dt) override;
     const char* GetName() override { return "MultiplayerGame"; }
