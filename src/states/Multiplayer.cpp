@@ -535,6 +535,7 @@ struct MultiplayerGame::Match final : Widget {
     uint32_t round = 0;
     // Each change consumes one revision, so simultaneous clicks only change state once.
     uint32_t pauseRevision = 0;
+    size_t pausedBy = 0;
     bool paused() const { return pauseRevision % 2 != 0; }
     bool finished() const { return outcome != SkirmishOutcome::Ongoing; }
     float accumulated = 0;
@@ -563,7 +564,8 @@ struct MultiplayerGame::Match final : Widget {
         if (status.empty() && network && network->reconnecting())
             message = "Reconnecting to match...";
         if (message.empty() && paused())
-            message = "Paused";
+            message = split() ? (pausedBy == 0 ? "Paused by P1" : "Paused by P2")
+                              : (pausedBy == 0 ? "Paused by host" : "Paused by guest");
         if (message.empty() && network && network->continuingAlone())
             message = "Guest left - " + std::to_string(GameMan::Instance()->LocalPlayer().getCredits()) + " cr";
         if (message.empty() && network && network->waitingForPeer())
@@ -612,7 +614,7 @@ struct MultiplayerGame::Match final : Widget {
             }
             return true;
         }
-        if (key->sym == SDLK_PAUSE || key->sym == SDLK_F6) {
+        if (key->sym == SDLK_SPACE || key->sym == SDLK_PAUSE || key->sym == SDLK_F6) {
             seats[keyboardSeat].requestPause();
             return true;
         }
@@ -787,8 +789,11 @@ int MultiplayerGame::Execute(float dt) {
                         Settings::Instance()->setNetworkGameSpeed(m.speed);
                     }
                 } else if (order.kind == OrderKind::MatchPause) {
-                    if (order.argument == m.pauseRevision)
+                    if (order.argument == m.pauseRevision) {
+                        if (!m.paused())
+                            m.pausedBy = seat;
                         ++m.pauseRevision;
+                    }
                 } else if (!wasPaused && order.kind != OrderKind::Ready) {
                     applyPlayerOrder(game, order);
                 }
