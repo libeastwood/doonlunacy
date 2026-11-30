@@ -85,6 +85,26 @@ func check_instruments(field) -> void:
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
     var initial: float = field.heading
     var turn := InputEventMouseMotion.new()
+    var forward: Vector3 = -field.camera.global_basis.z
+    var right := InputEventMouseButton.new()
+    right.button_index = MOUSE_BUTTON_RIGHT
+    right.position = root.get_visible_rect().size / 2
+    right.pressed = true
+    root.push_input(right, true)
+    turn.button_mask = MOUSE_BUTTON_MASK_RIGHT
+    turn.relative = Vector2(PI / 2 / .0025, -120)
+    root.push_input(turn, true)
+    for frame in 2: await physics_frame
+    var looking: Vector3 = -field.camera.global_basis.z
+    check(absf(forward.dot(looking)) < .05 and looking.y > .2 and is_equal_approx(field.heading, initial),
+        "looking right and up steered the vehicle or missed the view direction")
+    check(not field.crosshair.visible, "off-axis view showed a forward gun sight")
+    right.pressed = false
+    root.push_input(right, true)
+    for frame in 2: await physics_frame
+    check(field.crosshair.visible and forward.dot(-field.camera.global_basis.z) > .999,
+        "releasing right mouse did not restore forward sight")
+    turn.button_mask = 0
     for sample in [[-PI / 2, "000° N"], [PI / 4, "135° SE"], [-PI, "270° W"]]:
         turn.relative = Vector2(wrapf(float(sample[0]) - field.heading, -PI, PI) / .0025, 0)
         root.push_input(turn, true)

@@ -335,7 +335,9 @@ unit or building to a digit for this mission. Press the digit to select it,
 then press it again to center the map. X stops the selected vehicle. In the
 field trial, right-click a destination to send it moving again. Double-click a unit to keep it centered as it moves. The wheel
 zooms around the followed unit. Pan or select another unit to release the camera.
-The mouse and A/D turn, W/S moves,
+Use the mouse or A/D to steer and W/S to drive.
+Hold the right mouse button and move the mouse to look around. Release to
+face forward again. The compass and gun stay aligned with the vehicle.
 Space fires, P/Escape releases. F6 or the Pause button freezes play on the
 map or in the cockpit. Press F6 again or click Resume to continue. The cockpit shows the compass bearing and
 remaining hull strength. The other units continue their routes.
