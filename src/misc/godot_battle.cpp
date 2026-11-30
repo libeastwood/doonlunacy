@@ -307,10 +307,10 @@ int main(int argc,char** argv) try
         } else if (op=="leave" && pilot) {
             pilot->endPilot();
             pilot.reset();
-        } else if (!pilot && (op=="move" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
+        } else if (!pilot && (op=="move" || op=="attack_ground" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
             PlayerOrder order{OrderKind::Stop, id};
-            if (op=="move") {
-                order.kind = OrderKind::Move;
+            if (op=="move" || op=="attack_ground") {
+                order.kind = op=="move" ? OrderKind::Move : OrderKind::ForceAttack;
                 if (!(in >> order.x >> order.y)) continue;
             } else if (op=="attack") {
                 order.kind = OrderKind::Attack;

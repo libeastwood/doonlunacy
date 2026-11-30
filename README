@@ -333,8 +333,8 @@ Atreides campaign battles in the 3D client with
 
 The local C++ simulation owns movement, firing, terrain exploration and orders.
 Click an owned unit or press Tab to cycle through your troops. Right-click
-terrain to move, right-click an enemy to attack, or press X to stop the
-selected unit. Press P with a Trike selected to switch to cockpit control.
+terrain to move or an enemy to attack. Ctrl+right-click orders the selected
+unit to attack the ground at the pointer. Press X to stop. Press P with a Trike selected to switch to cockpit control.
 To meet the first mission's spice quota, select the Construction Yard and
 click Build Refinery. Move the footprint onto open rock near the base and
 left-click to place it. Right-click or Escape cancels placement. The refinery

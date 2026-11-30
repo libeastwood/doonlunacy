@@ -399,12 +399,12 @@ func _unhandled_input(event: InputEvent) -> void:
                 selected = hit
                 update_hud()
         elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
-            order_at(event.position)
+            order_at(event.position, event.ctrl_pressed)
         update_camera()
 
-func order_at(screen: Vector2) -> void:
-    if live:
-        if not bridge.connected_to_battle or mission_result != "Ongoing": return
+func order_at(screen: Vector2, attack_ground: bool) -> void:
+    if live and (not bridge.connected_to_battle or mission_result != "Ongoing"): return
+    if live and not attack_ground:
         var target := actor_at(screen, true)
         if target >= 0:
             bridge.order("attack %d %d" % [selected,target])
@@ -413,7 +413,8 @@ func order_at(screen: Vector2) -> void:
     if point == null: return
     if live:
         var world: Vector3 = (point + live_origin) * (16.0 / TILE)
-        bridge.order("move %d %d %d" % [selected,roundi(world.x),roundi(world.z)])
+        var command := "attack_ground" if attack_ground else "move"
+        bridge.order("%s %d %d %d" % [command,selected,roundi(world.x),roundi(world.z)])
     else:
         actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
 
@@ -608,7 +609,7 @@ func update_hud() -> void:
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
     hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
-        hint.text = "Click / Tab  Select     Right click  Move / attack     X  Stop     P  Pilot Trike"
+        hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
         hint.text += "     Home  Center selection"
     update_build_menu(orders_enabled)

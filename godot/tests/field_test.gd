@@ -10,8 +10,9 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
     run.call_deferred()
 
-func click_map(button: MouseButton, point: Vector2) -> void:
+func click_map(button: MouseButton, point: Vector2, ctrl := false) -> void:
     var event := InputEventMouseButton.new()
+    event.ctrl_pressed = ctrl
     event.button_index = button
     event.position = point
     event.pressed = true
@@ -138,10 +139,14 @@ func check_map_orders(field) -> void:
     while soldier.body.position.distance_to(start) < .1 and Time.get_ticks_msec() < deadline:
         await physics_frame
     check(soldier.body.position.distance_to(start) >= .1, "native infantry did not move after a map order")
+    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(3,0,0)), true)
+    await await_feedback(field, "Attack Ground Accepted")
     field.focus_point = enemy.body.position
     field.update_camera()
     click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(enemy.body.position))
     await await_feedback(field, "Attack Accepted")
+    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(enemy.body.position), true)
+    await await_feedback(field, "Attack Ground Accepted")
     var stop := InputEventKey.new()
     stop.keycode = KEY_X
     stop.pressed = true
