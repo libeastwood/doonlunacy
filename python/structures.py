@@ -160,6 +160,7 @@ structures = {
         'WOR' : WOR,
 
         #'Concrete' : Concrete,
+        'Palace' : Palace,
         'IX' : IX,
         'Outpost' : Radar,
         'Radar' : Radar,

@@ -69,6 +69,17 @@ class GameMan : public Singleton<GameMan>
     //void Unselect(List* objectList);
   protected:
 
+    struct Reinforcement {
+        HOUSETYPE house;
+        std::string unit;
+        bool enemyBase;
+        float due;
+        float repeat;
+    };
+    void updateCampaignSupport();
+    bool deployReinforcement(const Reinforcement& wave);
+    std::vector<Reinforcement> m_reinforcements;
+    float m_nextHarvesterCheck = 0;
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
     int m_campaignMission = 0;
