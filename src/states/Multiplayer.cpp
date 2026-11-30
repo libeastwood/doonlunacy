@@ -400,6 +400,13 @@ struct MultiplayerGame::Match final : Widget {
         return seats[keyboardSeat].map.handleKeyDown(key);
     }
     bool handleKeyUp(KeyInput *key) override { return loaded && seats[keyboardSeat].map.handleKeyUp(key); }
+    void focusKeyboard(Commander &seat) {
+        const unsigned slot = static_cast<unsigned>(&seat - seats.data());
+        if (keyboardSeat != slot) {
+            seats[keyboardSeat].map.releaseKeyboard();
+            keyboardSeat = slot;
+        }
+    }
     void cancelInput() override {
         if (split())
             mice.poll(false, [&](const SDL_Event &e) { device(e, 1, 1); });
@@ -432,24 +439,25 @@ struct MultiplayerGame::Match final : Widget {
             if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
                 return true;
             it = std::find_if(seats.begin(), seats.end(), [](const Commander &s) { return !s.mouse; });
-            if (it != seats.end())
+            if (it != seats.end()) {
                 it->mouse = id;
+                focusKeyboard(*it);
+            }
             return true;
         }
         if (e.type == SDL_EVENT_MOUSE_REMOVED) {
             it->mouse.reset();
             it->map.cancelInput();
+            if (&*it == &seats[keyboardSeat] && seats[1 - keyboardSeat].mouse)
+                focusKeyboard(seats[1 - keyboardSeat]);
         } else if (e.type == SDL_EVENT_MOUSE_MOTION) {
             it->x = std::clamp(it->x + e.motion.xrel * sx, 0.f, float(it->map.w - 1));
             it->y = std::clamp(it->y + e.motion.yrel * sy, 0.f, float(h - 1));
             GameMan::PlayerView view(*GameMan::Instance(), it->house);
             it->map.handleMotion(it->point());
         } else {
-            const auto slot = static_cast<unsigned>(it - seats.begin());
-            if (keyboardSeat != slot) {
-                seats[keyboardSeat].map.releaseKeyboard();
-                keyboardSeat = slot;
-            }
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+                focusKeyboard(*it);
             it->click(e.button.button, it->point(), e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.clicks);
         }
         return true;

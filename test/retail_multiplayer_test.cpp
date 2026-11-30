@@ -247,6 +247,24 @@ void splitScreen() {
     const auto stopped = match->viewport(1);
     render(.08f);
     check(match->viewport(1) == stopped, "inactive camera retained a held arrow");
+    auto checkKeyboardSeat = [&](unsigned seat) {
+        const auto own = match->viewport(seat), other = match->viewport(1 - seat);
+        KeyInput key{own.x ? SDLK_LEFT : SDLK_RIGHT, SDL_KMOD_NONE};
+        Application::Instance()->RootWidget()->handleKeyDown(&key);
+        render(.08f);
+        Application::Instance()->RootWidget()->handleKeyUp(&key);
+        check(match->viewport(seat).x != own.x && match->viewport(1 - seat) == other,
+              "keyboard input went to the wrong commander");
+    };
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(62, SDL_EVENT_MOUSE_BUTTON_UP);
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP);
+    checkKeyboardSeat(1);
+    event(62, SDL_EVENT_MOUSE_REMOVED);
+    checkKeyboardSeat(0);
+    event(63, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    checkKeyboardSeat(1);
     root->PopState();
     root->PushState(new MultiplayerGame(9));
     render(.05f);
