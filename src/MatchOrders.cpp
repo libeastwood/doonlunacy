@@ -99,6 +99,10 @@ uint64_t matchStateDigest(GameMan &game) {
 }
 
 uint64_t matchContentDigest(int mission) {
+    return matchContentDigest(mission, Settings::Instance()->GetGameSpeed());
+}
+
+uint64_t matchContentDigest(int mission, int gameSpeed) {
     namespace fs = std::filesystem;
     GameStateDigest::Hasher hash;
     for (unsigned char c : ResMan::Instance()->readText(cityCampaignPath(mission)))
@@ -122,6 +126,6 @@ uint64_t matchContentDigest(int mission) {
             throw std::runtime_error("Could not read match rules");
         hash.mixUint8(0);
     }
-    hash.mixInt32(Settings::Instance()->GetGameSpeed());
+    hash.mixInt32(gameSpeed);
     return hash.value();
 }

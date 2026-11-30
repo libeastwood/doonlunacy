@@ -31,7 +31,8 @@ public:
     bool inLobby() const;
     bool localReady() const;
     bool peerReady() const;
-    void confirmReady();
+    void confirmReady(uint64_t contentDigest);
+    bool rejectedContent() const;
     bool started() const;
     bool waitingForPeer() const;
     bool continuingAlone() const;

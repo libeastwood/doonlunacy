@@ -10,7 +10,8 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0006; // Host speed changes travel in the turn order list.
+constexpr uint32_t protocol = 0x444c0007; // Ready confirmations carry the selected mission and rules digest.
+constexpr uint32_t contentMismatch = 6; // Doon Lunacy disconnect reason.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
 
@@ -43,6 +44,8 @@ struct MatchSession::Impl {
     int map = 1, gameSpeed = 4;
     CityDifficulty difficulty = CityDifficulty::Easiest;
     uint32_t seed = 0, cycle = 0;
+    bool rejectedContent = false;
+    uint64_t localContent = 0, peerContent = 0;
     uint64_t peerDigest = 0, sentDigest = 0;
     std::string failure;
     PlayerOrders local;
@@ -74,6 +77,13 @@ struct MatchSession::Impl {
     }
     void startIfReady() {
         if (hosting && ready && peerReady && !running) {
+            if (localContent != peerContent) {
+                enet_peer_disconnect(peer, contentMismatch);
+                peer = nullptr;
+                inLobby = ready = peerReady = false;
+                rejectedContent = true;
+                return;
+            }
             signal(NETWORKPACKET_STARTGAME);
             running = failure.empty();
             lastProgress = Clock::now();
@@ -97,12 +107,13 @@ struct MatchSession::Impl {
             inLobby = true;
             return;
         }
-        if (inLobby && !running && type == NETWORKPACKET_JOIN_ACK && data.size() == 4) {
+        if (inLobby && !running && !peerReady && type == NETWORKPACKET_JOIN_ACK && data.size() == 12) {
+            peerContent = word(data, 1) | (uint64_t(word(data, 2)) << 32);
             peerReady = true;
             startIfReady();
             return;
         }
-        if (!hosting && ready && peerReady && !running && type == NETWORKPACKET_STARTGAME && data.size() == 4) {
+        if (!hosting && ready && peerReady && localContent == peerContent && !running && type == NETWORKPACKET_STARTGAME && data.size() == 4) {
             running = true;
             return;
         }
@@ -201,6 +212,7 @@ void MatchSession::poll() {
                     enet_peer_disconnect(event.peer, NETWORKDISCONNECT_GAME_FULL);
                     break;
                 }
+                n.rejectedContent = false;
                 n.peer = event.peer;
                 n.lastProgress = Clock::now();
                 std::vector<uint8_t> start;
@@ -227,6 +239,7 @@ void MatchSession::poll() {
                 if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT)
                     break; // The shared house remains under host control.
                 switch (event.data) {
+                case contentMismatch: n.failure = "Map or Python rules differ"; break;
                 case NETWORKDISCONNECT_GAME_FULL: n.failure = "Game is full"; break;
                 case NETWORKDISCONNECT_PROTOCOL_MISMATCH: n.failure = "Incompatible game version"; break;
                 case NETWORKDISCONNECT_QUIT: n.failure = n.hosting ? "Peer left the game" : "Host left - rejoin"; break;
@@ -245,9 +258,15 @@ void MatchSession::poll() {
 bool MatchSession::inLobby() const { return impl->inLobby && !impl->running && impl->failure.empty(); }
 bool MatchSession::localReady() const { return impl->ready; }
 bool MatchSession::peerReady() const { return impl->peerReady; }
-void MatchSession::confirmReady() {
+bool MatchSession::rejectedContent() const { return impl->rejectedContent; }
+void MatchSession::confirmReady(uint64_t contentDigest) {
     if (inLobby() && !impl->ready) {
-        impl->signal(NETWORKPACKET_JOIN_ACK);
+        std::vector<uint8_t> data;
+        append(data, NETWORKPACKET_JOIN_ACK);
+        append(data, uint32_t(contentDigest));
+        append(data, uint32_t(contentDigest >> 32));
+        impl->localContent = contentDigest;
+        impl->send(data);
         impl->ready = true;
         impl->startIfReady();
     }

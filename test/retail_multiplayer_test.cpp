@@ -49,7 +49,8 @@ void setLobbyPort(int x, int menuRow, const std::string &port) {
     app->RootWidget()->handleKeyDown(&enter);
 }
 
-void network(bool host, const std::filesystem::path &portFile, bool duel) {
+void network(const std::string &role, const std::filesystem::path &portFile, bool duel) {
+    const bool host = role == "host";
     auto &game = *GameMan::Instance();
     const int localSpeed = Settings::Instance()->GetGameSpeed();
     check(localSpeed == (host ? 5 : 3), "expected distinct local speeds");
@@ -72,13 +73,16 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     const auto timeout = Clock::now() + std::chrono::seconds(45);
     while (!session->started()) {
         session->poll();
-        if (session->inLobby())
-            session->confirmReady();
+        if (session->inLobby() && !session->localReady())
+            session->confirmReady(matchContentDigest(session->mission(), session->gameSpeed()));
+        if (role == "mismatched-guest" && session->error() == "Map or Python rules differ")
+            return;
         if (!session->error().empty())
             throw std::runtime_error(session->error());
         check(Clock::now() < timeout, "multiplayer handshake timed out");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    check(role != "mismatched-guest", "incompatible guest started the battlefield");
     auto *wire = session.get();
     Application::Instance()->RootState()->PushState(multiplayerMenu());
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
@@ -347,7 +351,7 @@ void checkLobbyPort(int menuRow) {
     setLobbyPort(x, menuRow, std::to_string(port));
     click({x, menuRow + 7 * 22});
     ready(*host, 7);
-    host->confirmReady();
+    host->confirmReady(matchContentDigest(host->mission(), host->gameSpeed()));
     auto enterMatch = [&] {
         const auto deadline = Clock::now() + std::chrono::seconds(5);
         while (!dynamic_cast<MultiplayerGame*>(app->RootState()->GetCurrentState())) {
@@ -367,7 +371,7 @@ void checkLobbyPort(int menuRow) {
     host = MatchSession::host(2, port);
     click({x, menuRow + 7 * 22}); // Rejoin on the same address and port.
     ready(*host, 7);
-    host->confirmReady();
+    host->confirmReady(matchContentDigest(host->mission(), host->gameSpeed()));
     enterMatch();
     auto &game = *GameMan::Instance();
     click({2 * x - 8, 43}); // Reduce police funding through the rejoined guest's HUD.
@@ -588,7 +592,7 @@ int main(int argc, char **argv) try {
     if (argc == 2 && std::string(argv[1]) == "split")
         splitScreen();
     else if (argc == 4)
-        network(std::string(argv[1]) == "host", argv[2], std::string(argv[3]) == "duel");
+        network(argv[1], argv[2], std::string(argv[3]) == "duel");
     else
         throw std::invalid_argument("invalid test arguments");
     Application::Destroy();

@@ -40,7 +40,9 @@ Open Multi Player on both computers. Pick a city mission, difficulty and mode on
 host, then choose Host network game. On the second computer, click Host,
 type the host's IPv4 address or DNS name, press Enter, and choose Join
 network game. Review the displayed mission, speed, difficulty and house, then both click Confirm
-ready. Back cancels before the match starts. If a guest leaves the lobby,
+ready. The lobby compares the selected map and Python rules before loading
+the battlefield. If they differ, the guest sees the reason and the host can
+accept another guest on the same port. Back cancels before the match starts. If a guest leaves the lobby,
 the host can accept another guest and both confirm again.
 Both computers default to UDP port 28747. Click UDP port before hosting or
 joining to enter a different port (1 through 65535). For an Internet game
