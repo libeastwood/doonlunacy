@@ -51,8 +51,8 @@ class MapWidget : public Widget {
     bool issueUnitOrder(SPoint worldPosition);
     void setOrdersEnabled(bool enabled);
     std::shared_ptr<BuilderClass> getSelectedBuilder();
-    void beginRefineryPlacement(uint32_t builderId);
-    bool isPlacingRefinery() const { return m_refineryBuilder.has_value(); }
+    void beginBuildingPlacement(uint32_t builderId, std::size_t option);
+    bool isPlacingBuilding() const { return m_buildingPlacement.has_value(); }
     void resetScenario(SPoint pos);
     //@}
 
@@ -63,7 +63,8 @@ class MapWidget : public Widget {
   
     bool m_mouseButtonDown;
     bool m_ordersEnabled = true;
-    std::optional<uint32_t> m_refineryBuilder;
+    struct Placement { uint32_t builder; std::size_t option; };
+    std::optional<Placement> m_buildingPlacement;
     KeyModifiers m_modPressed;
     SPoint m_selectStart;
     SPoint m_selectEnd;

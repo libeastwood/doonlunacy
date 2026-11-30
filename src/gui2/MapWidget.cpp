@@ -130,7 +130,7 @@ bool MapWidget::handleMotion(SPoint p)
 
 void MapWidget::cancelInput()
 {
-    m_refineryBuilder.reset();
+    m_buildingPlacement.reset();
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
     m_scrollKeys = 0;
@@ -166,8 +166,8 @@ bool MapWidget::handleKeyDown(KeyInput* key)
                 GameMan::Instance()->TakeMapScreenshot();
             return true;
         case SDLK_ESCAPE:
-            if (isPlacingRefinery())
-                m_refineryBuilder.reset();
+            if (isPlacingBuilding())
+                m_buildingPlacement.reset();
             else
                 Application::Instance()->RootState()->PopState();
             return true;
@@ -275,12 +275,12 @@ void MapWidget::setOrdersEnabled(bool enabled)
 {
     m_ordersEnabled = enabled;
     if (!enabled)
-        m_refineryBuilder.reset();
+        m_buildingPlacement.reset();
 }
 
-void MapWidget::beginRefineryPlacement(uint32_t builderId)
+void MapWidget::beginBuildingPlacement(uint32_t builderId, std::size_t option)
 {
-    m_refineryBuilder = builderId;
+    m_buildingPlacement = Placement{builderId, option};
 }
 
 bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
@@ -300,10 +300,11 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     if (!map || !map->cellExists(tile))
         return false;
 
-    if (m_refineryBuilder) {
-        const auto builder = std::dynamic_pointer_cast<BuilderClass>(game->getObject(*m_refineryBuilder));
-        if (!builder || !builder->canBuildRefinery() || builder->placeRefinery(game->LocalPlayer(), tile))
-            m_refineryBuilder.reset();
+    if (m_buildingPlacement) {
+        const auto builder = std::dynamic_pointer_cast<BuilderClass>(game->getObject(m_buildingPlacement->builder));
+        if (!builder || !builder->canBuild(m_buildingPlacement->option) ||
+            builder->placeBuilding(game->LocalPlayer(), tile, m_buildingPlacement->option))
+            m_buildingPlacement.reset();
         return true;
     }
 
@@ -337,8 +338,8 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
 
 bool MapWidget::issueUnitOrder(SPoint worldPosition)
 {
-    if (isPlacingRefinery()) {
-        m_refineryBuilder.reset();
+    if (isPlacingBuilding()) {
+        m_buildingPlacement.reset();
         return true;
     }
 

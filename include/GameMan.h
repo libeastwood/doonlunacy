@@ -32,9 +32,10 @@ class GameMan : public Singleton<GameMan>
     void Init();
     void Clear();
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
-                      bool computerOpponents = false, bool campaign = false);
+                      bool computerOpponents = false, int mission = 0);
     SkirmishOutcome getSkirmishOutcome() const;
     SkirmishOutcome getCampaignOutcome() const;
+    int getCampaignMission() const { return m_campaignMission; }
     const CampaignObjective& campaignObjective() const { return m_objective; }
     
     void AddPlayer(HOUSETYPE House, bool ai, int team, int credits = DEFAULT_STARTINGCREDITS);
@@ -70,7 +71,7 @@ class GameMan : public Singleton<GameMan>
 
     MapClass *m_map = nullptr;
     HOUSETYPE m_localHouse = HOUSE_ATREIDES;
-    bool m_campaign = false;
+    int m_campaignMission = 0;
     CampaignObjective m_objective;
     float m_elapsed = 0;
     bool m_localStartedWithUnits = false;

@@ -37,6 +37,8 @@ class SkirmishGameState : public GameMenuState {
         bool m_restartRequested = false;
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
         BoringButton* m_pauseButton = nullptr;
+        std::size_t m_buildChoice = 0;
+        BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
         BoringButton* m_restartButton = nullptr;
         Widget* m_radar = nullptr;

@@ -38,6 +38,7 @@ class Ornithopter(AirUnit):
 class Devastator(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
+        self.weapons = [Shell(), Shell()]
         self.graphic = ObjPic_Devastator_Base()
         self.topGraphic = ObjPic_Devastator_Gun()
         self.topOffset = [(2, -4), (-1, -3), (0, -4), (1, -3),
@@ -64,6 +65,7 @@ class Deviator(GroundUnit):
 class Launcher(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
+        self.weapons = [MediumRocket(), MediumRocket()]
         self.graphic = ObjPic_Tank_Base()
         self.topGraphic = ObjPic_Launcher_Gun()
         self.topOffset = [(3, -1), (3, 0), (3, 0), (3, 0)]
@@ -126,6 +128,7 @@ class Sandworm(GroundUnit):
 class SiegeTank(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
+        self.weapons = [Shell(), Shell()]
         self.graphic = ObjPic_Siegetank_Base()
         self.topGraphic = ObjPic_Siegetank_Gun()
         self.topOffset = [(2,-4),(1,-5),(0,-5),(-1,-5),
@@ -139,6 +142,7 @@ class SiegeTank(GroundUnit):
 class SonicTank(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
+        self.weapons = [Sonic()]
         self.graphic = ObjPic_Tank_Base()
         self.topGraphic = ObjPic_Sonictank_Gun()
         self.topOffset = [(3, 1)]
@@ -151,6 +155,7 @@ class SonicTank(GroundUnit):
 class Tank(GroundUnit):
     def __init__(self):
         GroundUnit.__init__(self)
+        self.weapons = [Shell()]
         self.graphic = ObjPic_Tank_Base()
         self.topGraphic = ObjPic_Tank_Gun()
         self.topOffset = [(0,-1)]

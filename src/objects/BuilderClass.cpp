@@ -1,11 +1,15 @@
 #include <algorithm>
 
-#include "MapClass.h"
+#include "GameMan.h"
+#include "PythonObjects.h"
+#include <string_view>
 #include "objects/BuilderClass.h"
 #include "objects/RefineryClass.h"
 
 namespace {
 constexpr UnitProduction infantry{"Infantry", 100, 3};
+constexpr UnitProduction troopers{"Troopers", 200, 5};
+constexpr UnitProduction tank{"Tank", 300, 8};
 constexpr UnitProduction quad{"Quad", 200, 5};
 
 const UnitProduction* productionFor(const std::string& structure)
@@ -14,6 +18,12 @@ const UnitProduction* productionFor(const std::string& structure)
         return &infantry;
     if (structure == "Light Fctry")
         return &quad;
+    if (GameMan::Instance()->getCampaignMission() > 0) {
+        if (structure == "WOR")
+            return &troopers;
+        if (structure == "Heavy Fctry")
+            return &tank;
+    }
     return nullptr;
 }
 }
@@ -22,6 +32,18 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
     : StructureClass(newOwner, structureName, attribute | OBJECT_BUILDER),
       m_recipe(productionFor(structureName))
 {
+    const int mission = GameMan::Instance()->getCampaignMission();
+    if (!mission || structureName != "Const Yard" || newOwner.getHouse() > HOUSE_HARKONNEN)
+        return;
+    const auto catalog = python::import("structures").attr("campaign_construction");
+    for (const auto& row : getPyObjectVector<python::object>(catalog)) {
+        const std::string houses = python::extract<std::string>(row[3]);
+        if (mission < python::extract<int>(row[2])() || houses.find("AOH"[newOwner.getHouse()]) == houses.npos)
+            continue;
+        const std::string name = python::extract<std::string>(row[0]);
+        const auto definition = DataCache::Instance()->getPyObject("objects", name);
+        m_options.push_back({name, python::extract<int>(row[1]), python::extract<SPoint>(definition.attr("size"))});
+    }
 }
 
 bool BuilderClass::canProduceUnit() const
@@ -40,21 +62,20 @@ bool BuilderClass::queueUnit(PlayerClass& player)
     return true;
 }
 
-bool BuilderClass::canBuildRefinery() const
+bool BuilderClass::canBuild(std::size_t option) const
 {
-    return getObjectName() == "Const Yard" && !getStatus(STATUS_DESTROYED) &&
-           getOwner().getCredits() >= refineryCost;
+    return option < m_options.size() && !getStatus(STATUS_DESTROYED) &&
+           getOwner().getCredits() >= m_options[option].cost;
 }
 
-bool BuilderClass::placeRefinery(PlayerClass& player, SPoint tile) const
+bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const
 {
-    if (player != getOwner() || !canBuildRefinery())
+    if (player != getOwner() || !canBuild(option))
         return false;
 
     auto* map = player.getMap();
-    // Match the footprint in the refinery's structure definition.
-    constexpr int width = 3;
-    constexpr int height = 2;
+    const auto& plan = m_options[option];
+    const int width = plan.footprint.x, height = plan.footprint.y;
     for (int row = 0; row < height; ++row)
         for (int column = 0; column < width; ++column) {
             const auto position = tile + SPoint(column, row);
@@ -65,18 +86,23 @@ bool BuilderClass::placeRefinery(PlayerClass& player, SPoint tile) const
                 return false;
         }
 
-    // The new building must touch the base, with up to one empty tile between.
-    const auto yard = getPosition();
-    const Rect reach(yard - SPoint(2, 2),
-                     UPoint((w + BLOCKSIZE - 1) / BLOCKSIZE + 4,
-                            (h + BLOCKSIZE - 1) / BLOCKSIZE + 4));
-    if (!reach.containsPartial(Rect(tile, UPoint(width, height))))
+    // Allow expansion from any owned building, including a refinery built earlier.
+    bool touchesBase = false;
+    for (int row = tile.y - 2; row < tile.y + height + 2 && !touchesBase; ++row)
+        for (int column = tile.x - 2; column < tile.x + width + 2 && !touchesBase; ++column) {
+            const SPoint adjacent(column, row);
+            if (map->cellExists(adjacent)) {
+                const auto object = map->getCell(adjacent)->getGroundObject();
+                touchesBase = object && object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() == player;
+            }
+        }
+    if (!touchesBase)
         return false;
 
-    const auto structure = player.placeStructure(getObjectID(), yard, "Refinery", tile);
+    const auto structure = player.placeStructure(getObjectID(), getPosition(), plan.structure, tile);
     if (!structure)
         return false;
-    player.spendCredits(refineryCost);
+    player.spendCredits(plan.cost);
     static_cast<StructureClass&>(*structure).setJustPlaced();
     if (auto* refinery = dynamic_cast<RefineryClass*>(structure.get()))
         refinery->requestHarvester();
