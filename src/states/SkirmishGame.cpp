@@ -4,6 +4,8 @@
 #include <cstdio>
 
 #include "Colours.h"
+#include "CampaignCheckpoint.h"
+#include "states/CutSceneState2.h"
 #include "states/CampaignRegionMenu.h"
 #include "states/MentatInfoMenu.h"
 #include <eastwood/StringFile.h>
@@ -182,6 +184,8 @@ bool SkirmishGameState::loadScenario()
     m_trackOutcome = m_mode == Mode::Campaign || game->getSkirmishOutcome() == SkirmishOutcome::Ongoing;
     m_outcome = SkirmishOutcome::Ongoing;
     m_paused = false;
+    if (m_mode == Mode::Campaign)
+        saveCampaignCheckpoint(m_house, m_scenarioNumber);
     return true;
 }
 
@@ -370,9 +374,13 @@ void SkirmishGameState::draw()
     m_restartButton->onClick.connect([this] {
         if (m_mode == Mode::Campaign && m_outcome == SkirmishOutcome::Victory) {
             const int mission = campaignMission(m_scenarioNumber);
-            if (mission == 9)
+            if (mission == 9) {
+                static constexpr const char* finales[] = {"atreides_finale", "ordos_finale", "harkonnen_finale"};
+                auto* finale = new CutSceneState(finales[m_house]);
+                saveCampaignCheckpoint(m_house, 0);
                 PopState();
-            else
+                mp_parent->PushState(finale);
+            } else
                 mp_parent->PushState(new CampaignRegionMenu(m_house, mission, [this](int next) {
                     m_scenarioNumber = next;
                     m_scenario = campaignScenarioPath(m_house, next);

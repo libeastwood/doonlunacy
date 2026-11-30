@@ -35,7 +35,7 @@ CampaignRegionMenu::CampaignRegionMenu(HOUSETYPE house, int completedMission, st
             auto* button = new BoringButton(std::to_string(region));
             button->onClick.connect([this, select, scenario] { select(scenario); PopState(); });
             m_backgroundFrame->addChild(button);
-            m_regions.push_back({button, SPoint(std::clamp(x, 8, 285), std::clamp(y, 24, 132))});
+            m_regions.push_back({button, SPoint(std::clamp(x, 8, 296), std::clamp(y, 24, 132))});
         }
     }
     auto* label = new Label(m_regions.empty() ? "Next scenario unavailable" : "Choose the next region");
@@ -48,7 +48,7 @@ void CampaignRegionMenu::resize()
     MenuBaseState::resize();
     m_backgroundFrame->changeBackground(m_map->getResized(set->GetResolution()));
     for (const auto& region : m_regions) {
-        region.button->setSize(SPoint(22, 11).getScaled());
+        region.button->setSize(SPoint(16, 11).getScaled());
         region.button->setPosition(region.position.getScaled());
     }
 }
