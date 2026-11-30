@@ -325,6 +325,12 @@ The local C++ simulation owns movement, firing, terrain exploration and orders.
 Click an owned unit or press Tab to cycle through your troops. Right-click
 terrain to move, right-click an enemy to attack, or press X to stop the
 selected unit. Press P with a Trike selected to switch to cockpit control.
+To meet the first mission's spice quota, select the Construction Yard and
+click Build Refinery. Move the footprint onto open rock near the base and
+left-click to place it. Right-click or Escape cancels placement. The refinery
+deploys its harvester and credits its deliveries. The HUD shows construction
+funds, stored spice and the mission quota. The simulation stops at victory
+or defeat.
 The complete campaign interface remains available in the SDL executable.
 
 The 3D models use the original silhouettes for their length and width and
