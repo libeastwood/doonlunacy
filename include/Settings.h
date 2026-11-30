@@ -5,6 +5,7 @@
 #include <boost/python.hpp>
 #include "PlatformSDL.h"
 #include <string>
+#include <optional>
 
 #include "Point.h"
 
@@ -80,6 +81,7 @@ class Settings: public Singleton<Settings>
 
 	//! Used for frame independent movement.
 	int m_gameSpeed;
+	std::optional<int> m_networkGameSpeed;
 
 	//! @name SFX
 	//@{
@@ -124,7 +126,8 @@ class Settings: public Singleton<Settings>
 	void ParseFile(const char* fn);
 	void ParseOptions(int argc, char* argv[]);
 
-	inline int GetGameSpeed() { return m_gameSpeed; }
+	inline int GetGameSpeed() { return m_networkGameSpeed.value_or(m_gameSpeed); }
+	void setNetworkGameSpeed(std::optional<int> speed) { m_networkGameSpeed = speed; }
 
 	inline int GetMaxSearchPath() { return m_maxPathSearch; }
 

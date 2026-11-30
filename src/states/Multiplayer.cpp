@@ -124,7 +124,8 @@ class Lobby final : public MainMenuBaseState {
                 status->setCaption(reason);
             } else if (session->inLobby()) {
                 if (!showingSetup) {
-                    map->setCaption("City mission " + std::to_string(session->mission()));
+                    map->setCaption("City mission " + std::to_string(session->mission()) +
+                                    " - speed " + std::to_string(session->gameSpeed()));
                     mode->setCaption(session->duel() ? (session->isHost() ? "House: Atreides" : "House: Harkonnen")
                                                      : "Shared Atreides");
                     showDifficulty(session->difficulty());
@@ -183,7 +184,8 @@ class Lobby final : public MainMenuBaseState {
         restore();
         status = server ? host : join;
         try {
-            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel, difficulty)
+            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel, difficulty,
+                                                  Settings::Instance()->GetGameSpeed())
                              : MatchSession::join(address->address);
             status->setCaption(server ? "Waiting for player..." : "Connecting...");
             for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address)})
@@ -477,6 +479,8 @@ bool MultiplayerGame::mouseEvent(const SDL_Event &e, float sx, float sy) {
 }
 void MultiplayerGame::JustMadeActive() {
     State::JustMadeActive();
+    if (match->network)
+        Settings::Instance()->setNetworkGameSpeed(match->network->gameSpeed());
     Application::Instance()->RootWidget()->addChild(match.get());
     if (split())
         Application::Instance()->setSplitMouseRouter([this](const SDL_Event& event, float sx, float sy) {
@@ -488,6 +492,8 @@ void MultiplayerGame::JustMadeInactive() {
         Application::Instance()->setSplitMouseRouter({});
     Application::Instance()->RootWidget()->deleteChild(match.get());
     GameMan::Instance()->Clear();
+    if (match->network)
+        Settings::Instance()->setNetworkGameSpeed(std::nullopt);
     State::JustMadeInactive();
 }
 int MultiplayerGame::Execute(float dt) {
