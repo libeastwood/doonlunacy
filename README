@@ -321,7 +321,7 @@ Tab to select. The mouse and A/D turn, W/S moves,
 Space fires, P/Escape releases. The other units continue their routes.
 
 With the original Dune II data configured for Doon Lunacy, run the actual
-first Atreides mission in the 3D client with
+Atreides campaign battles in the 3D client with
 
     godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
 
@@ -335,7 +335,8 @@ left-click to place it. Right-click or Escape cancels placement. The refinery
 deploys its harvester and credits its deliveries. The HUD shows construction
 funds, stored spice and the mission quota. The simulation stops at victory
 or defeat. Click Replay mission or Retry mission to start again with the
-original base, troops and funds.
+original base, troops and funds. After victory, choose an available region to
+advance to its battlefield. Region choices come from the local campaign files.
 The complete campaign interface remains available in the SDL executable.
 
 The 3D models use the original silhouettes for their length and width and
