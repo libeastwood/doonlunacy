@@ -339,6 +339,8 @@ funds, stored spice and the mission quota. The simulation stops at victory
 or defeat. Click Replay mission or Retry mission to start again with the
 original base, troops and funds. After victory, choose an available region to
 advance to its battlefield. Region choices come from the local campaign files.
+Select a barracks or factory and click Produce to order an available unit.
+The building reports when its exit needs to be cleared.
 The complete campaign interface remains available in the SDL executable.
 
 The 3D models use the original silhouettes for their length and width and
