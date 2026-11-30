@@ -135,11 +135,12 @@ func check_refinery_mission(field) -> void:
     check(harvester, "refinery failed to deploy its harvester")
     check(field.mission_result == "Victory" and field.status.text == "Victory",
         "spice delivery did not finish the native mission after %d ticks: %s" % [advanced,field.economy.text])
-    check(not field.build_menu.visible and not field.mode_button.visible, "finished mission still offered gameplay actions")
+    check(not field.build_menu.visible and field.mode_button.text == "Replay mission", "missing replay action")
 
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
+    current_scene = field
     for asset in field.models:
         check(field.models[asset].find_children("*", "MeshInstance3D", true, false).size()>0,
             "Missing geometry for %s" % asset)
@@ -175,8 +176,31 @@ func run() -> void:
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
             press_key(KEY_P)
             check(field.pilot<0 and field.actors[id]==a,"returned to a different unit")
+            var starting_credits: int = field.credits
             await check_map_orders(field)
             await check_refinery_mission(field)
+            if field.mission_result == "Victory":
+                var old_bridge = weakref(field.bridge)
+                click_map(MOUSE_BUTTON_LEFT, field.mode_button.get_global_rect().get_center())
+                var previous_field = weakref(field)
+                deadline = Time.get_ticks_msec() + 18000
+                while Time.get_ticks_msec() < deadline:
+                    if current_scene != null and previous_field.get_ref() == null and current_scene.selected >= 0:
+                        break
+                    await process_frame
+                field = current_scene
+                if field == null:
+                    push_error("Replay did not load the field scene")
+                    quit(1)
+                    return
+                check(old_bridge.get_ref() == null and field.bridge.connected_to_battle and field.mission_result == "Ongoing",
+                    "replay did not start a fresh native mission")
+                check(field.credits == starting_credits, "replay did not restore the starting funds")
+                check(not field.actors.values().any(func(a): return a.owned and a.kind == "Refinery"),
+                    "replayed mission retained the completed base")
+                press_key(KEY_P)
+                check(field.pilot >= 0, "fresh mission did not accept cockpit input")
+                press_key(KEY_ESCAPE)
         field.bridge.close()
     else:
         check_navigation(field)
