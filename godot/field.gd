@@ -350,6 +350,9 @@ func _unhandled_input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
         return
     if paused: return
+    if pilot < 0 and navigate_map(event):
+        get_viewport().set_input_as_handled()
+        return
     if placing >= 0:
         if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
             end_placement()
@@ -411,23 +414,8 @@ func _unhandled_input(event: InputEvent) -> void:
         if event is InputEventMouseMotion:
             heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
         return
-    if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
-        var previous = ground_at(event.position - event.relative)
-        var current = ground_at(event.position)
-        if previous != null and current != null:
-            release_follow()
-            focus_point += previous - current
-            update_camera()
-            get_viewport().set_input_as_handled()
     if event is InputEventMouseButton and event.pressed:
-        if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-            var anchor = ground_at(event.position)
-            view_size = clampf(view_size + (3 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -3),12,75)
-            update_camera()
-            var after = ground_at(event.position)
-            if following < 0 and anchor != null and after != null:
-                focus_point += anchor - after
-        elif event.button_index == MOUSE_BUTTON_LEFT:
+        if event.button_index == MOUSE_BUTTON_LEFT:
             var hit := actor_at(event.position)
             if hit >= 0:
                 if selected != hit:
@@ -439,6 +427,25 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
             order_at(event.position, event.ctrl_pressed)
         update_camera()
+
+func navigate_map(event: InputEvent) -> bool:
+    if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+        var previous = ground_at(event.position - event.relative)
+        var current = ground_at(event.position)
+        if previous != null and current != null:
+            release_follow()
+            focus_point += previous - current
+    elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+        var anchor = ground_at(event.position)
+        view_size = clampf(view_size + (3 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -3), 12, 75)
+        update_camera()
+        var after = ground_at(event.position)
+        if following < 0 and anchor != null and after != null:
+            focus_point += anchor - after
+    else:
+        return false
+    update_camera()
+    return true
 
 func order_at(screen: Vector2, attack_ground: bool) -> void:
     if live and (not bridge.connected_to_battle or mission_result != "Ongoing"): return
