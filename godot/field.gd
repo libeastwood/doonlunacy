@@ -16,6 +16,7 @@ var heading := 0.0
 var delivered := 0
 var cargo := 0.0
 var reload := 0.0
+var fire_pressed := false
 var sim_time := 0.0
 var focus_point := Vector3.ZERO
 var map_bounds := Rect2(-FIELD_HALF, -FIELD_HALF, FIELD_HALF * 2, FIELD_HALF * 2)
@@ -315,8 +316,10 @@ func toggle_pilot() -> void:
         if live and bridge.connected_to_battle: bridge.order("leave")
         focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
         pilot = -1
+        fire_pressed = false
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif actors.has(selected) and pilotable(actors[selected]):
+        fire_pressed = false
         pilot = selected
         heading = actors[pilot].heading
         if live: bridge.order("pilot %d" % pilot)
@@ -330,6 +333,7 @@ func _notification(what: int) -> void:
 
 func toggle_pause() -> void:
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
+    fire_pressed = false
     paused = not paused
     live_clock = 0
     if pilot >= 0 and DisplayServer.get_name() != "headless":
@@ -374,6 +378,10 @@ func _unhandled_input(event: InputEvent) -> void:
             bridge.order("stop %d" % selected)
             get_viewport().set_input_as_handled()
     if pilot >= 0:
+        if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+            fire_pressed = true
+        elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+            fire_pressed = true
         if event is InputEventMouseMotion:
             heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
         return
@@ -457,7 +465,7 @@ func _physics_process(dt: float) -> void:
     reload = maxf(0,reload-dt)
     var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
     var steer := held(KEY_D,KEY_RIGHT,KEY_A,KEY_LEFT)
-    var trigger := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
     if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
     else:
         focus_point += Vector3(steer,0,-thrust)*dt*view_size*.48
@@ -465,6 +473,7 @@ func _physics_process(dt: float) -> void:
         live_clock += dt
         if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
             bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0)
+            fire_pressed = false
             live_clock = 0
     else:
         for id in actors.keys():
@@ -478,6 +487,7 @@ func _physics_process(dt: float) -> void:
                 if trigger and a.kind!="Harvester" and reload<=0: fire(a)
             elif not a.route.is_empty():
                 follow_route(a,speed*.53*dt)
+        fire_pressed = false
     update_camera()
 
 func move_actor(a: Dictionary, step: Vector3) -> void:
