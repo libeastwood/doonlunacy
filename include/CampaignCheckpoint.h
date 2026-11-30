@@ -16,8 +16,10 @@ struct CityCheckpoint {
     int mission = 1;
     CityDifficulty difficulty = CityDifficulty::Easiest;
 };
-CityCheckpoint loadCityProgress();
+enum class CityCampaignSlot { SinglePlayer, Cooperative };
+CityCheckpoint loadCityProgress(CityCampaignSlot slot = CityCampaignSlot::SinglePlayer);
 inline int loadCityCheckpoint() { return loadCityProgress().mission; }
-void saveCityCheckpoint(int mission, CityDifficulty difficulty = CityDifficulty::Easiest);
+void saveCityCheckpoint(int mission, CityDifficulty difficulty = CityDifficulty::Easiest,
+                        CityCampaignSlot slot = CityCampaignSlot::SinglePlayer);
 void saveCampaignCheckpoint(HOUSETYPE house, int scenario);
 #endif

@@ -6,6 +6,11 @@
 #include <sstream>
 
 namespace {
+const char* cityProgressPath(CityCampaignSlot slot)
+{
+    return slot == CityCampaignSlot::Cooperative ? "CONFIG:city-coop.txt" : "CONFIG:city-campaign.txt";
+}
+
 constexpr const char* checkpointPath = "CONFIG:campaign.txt";
 }
 
@@ -45,12 +50,12 @@ std::string cityCampaignPath(int mission)
            std::to_string(mission) + ".INI";
 }
 
-CityCheckpoint loadCityProgress()
+CityCheckpoint loadCityProgress(CityCampaignSlot slot)
 {
     auto* resources = ResMan::Instance();
     try {
-        if (resources->exists("CONFIG:city-campaign.txt")) {
-            std::istringstream file(resources->readText("CONFIG:city-campaign.txt"));
+        if (resources->exists(cityProgressPath(slot))) {
+            std::istringstream file(resources->readText(cityProgressPath(slot)));
             CityCheckpoint progress;
             if (!(file >> progress.mission) || progress.mission < 1 || progress.mission > 10)
                 return {};
@@ -69,10 +74,10 @@ CityCheckpoint loadCityProgress()
     return {};
 }
 
-void saveCityCheckpoint(int mission, CityDifficulty difficulty)
+void saveCityCheckpoint(int mission, CityDifficulty difficulty, CityCampaignSlot slot)
 {
     try {
-        ResMan::Instance()->writeText("CONFIG:city-campaign.txt", std::to_string(mission) + " " +
+        ResMan::Instance()->writeText(cityProgressPath(slot), std::to_string(mission) + " " +
                                      cityDifficultyName(difficulty) + "\n");
     } catch (const std::exception& error) {
         LOG(LV_WARNING, "City", "Cannot save city campaign progress: %s", error.what());

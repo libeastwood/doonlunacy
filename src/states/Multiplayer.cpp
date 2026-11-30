@@ -97,8 +97,10 @@ class Lobby final : public MainMenuBaseState {
         });
         local = add(new BoringButton("Split screen - two mice"));
         local->onClick.connect([this] {
-            if (!session)
+            if (!session) {
+                restoreCoop = !duel;
                 mp_parent->PushState(new MultiplayerGame(mission, {}, duel, difficulty));
+            }
         });
         level = add(new BoringButton(""));
         level->onClick.connect([this] {
@@ -151,6 +153,7 @@ class Lobby final : public MainMenuBaseState {
                     status->setEnabled(!session->localReady());
                 }
             } else if (session->started()) {
+                restoreCoop = session->isHost() && !session->duel();
                 int selected = session->mission();
                 auto* game = new MultiplayerGame(selected, std::move(session));
                 game->onConnectionLost = [this](const std::string& reason) { lastMatchError = reason; };
@@ -166,6 +169,12 @@ class Lobby final : public MainMenuBaseState {
     }
     void JustMadeActive() override {
         MainMenuBaseState::JustMadeActive();
+        if (restoreCoop) {
+            const auto progress = loadCityProgress(CityCampaignSlot::Cooperative);
+            mission = progress.mission;
+            difficulty = progress.difficulty;
+            restoreCoop = false;
+        }
         restore();
         if (!lastMatchError.empty()) {
             join->setCaption(std::exchange(lastMatchError, {}));
@@ -220,6 +229,7 @@ class Lobby final : public MainMenuBaseState {
     }
     CityDifficulty difficulty = CityDifficulty::Easiest;
     int mission = 1;
+    bool restoreCoop = true;
     bool showingSetup = false;
     std::string readyLabel, lastMatchError;
     bool duel = false;
@@ -379,6 +389,7 @@ struct MultiplayerGame::Match final : Widget {
     bool loaded = false, quit = false;
     unsigned keyboardSeat = 0;
     bool split() const { return !network; }
+    bool ownsCoopProgress() const { return !duel && (split() || network->isHost()); }
     void layout() {
         const auto size = Settings::Instance()->GetResolution();
         if (getSize() == size && seats[0].surface)
@@ -551,6 +562,8 @@ int MultiplayerGame::Execute(float dt) {
             seat.map.centerMapOn(centre);
             seat.design = 0;
         }
+        if (m.ownsCoopProgress())
+            saveCityCheckpoint(m.mission, m.difficulty, CityCampaignSlot::Cooperative);
         m.loaded = true;
     }
     m.layout();
@@ -600,8 +613,11 @@ int MultiplayerGame::Execute(float dt) {
         m.accumulated -= turn;
         if (m.finished()) {
             if (m.ready[0] && (m.ready[1] || (m.network && m.network->continuingAlone()))) {
-                if (!m.duel && m.outcome == SkirmishOutcome::Victory && m.mission == 10)
+                if (!m.duel && m.outcome == SkirmishOutcome::Victory && m.mission == 10) {
+                    if (m.ownsCoopProgress())
+                        saveCityCheckpoint(1, m.difficulty, CityCampaignSlot::Cooperative);
                     return -1;
+                }
                 if (!m.duel && m.outcome == SkirmishOutcome::Victory)
                     ++m.mission;
                 ++m.round;

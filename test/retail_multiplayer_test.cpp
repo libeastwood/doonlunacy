@@ -38,6 +38,17 @@ std::map<uint32_t, SPoint> destinations(GameMan &game, HOUSETYPE house) {
     return out;
 }
 
+void setLobbyPort(int x, int menuRow, const std::string &port) {
+    auto *app = Application::Instance();
+    click({x, menuRow + 6 * 22});
+    for (char c : port) {
+        KeyInput key{static_cast<SDL_Keycode>(c), SDL_KMOD_NONE};
+        check(app->RootWidget()->handleKeyDown(&key), "port field rejected digit");
+    }
+    KeyInput enter{SDLK_RETURN, SDL_KMOD_NONE};
+    app->RootWidget()->handleKeyDown(&enter);
+}
+
 void network(bool host, const std::filesystem::path &portFile, bool duel) {
     auto &game = *GameMan::Instance();
     const int localSpeed = Settings::Instance()->GetGameSpeed();
@@ -46,6 +57,8 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     if (host)
         check(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true),
               "could not load earlier scenario");
+    saveCityCheckpoint(8, CityDifficulty::Hard);
+    saveCityCheckpoint(6, CityDifficulty::Hard, CityCampaignSlot::Cooperative);
     std::unique_ptr<MatchSession> session;
     if (host) {
         session = MatchSession::host(3, 0, duel, CityDifficulty::Medium, localSpeed);
@@ -228,20 +241,57 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
           "host departure did not return to multiplayer lobby");
     app->RootState()->PopState();
     check(Settings::Instance()->GetGameSpeed() == localSpeed, "local speed lost after match");
+    const auto coop = loadCityProgress(CityCampaignSlot::Cooperative);
+    const bool advanced = host && !duel;
+    check(coop.mission == (advanced ? 5 : 6) &&
+          coop.difficulty == (advanced ? CityDifficulty::Medium : CityDifficulty::Hard),
+          "wrong co-op checkpoint after leaving the match");
+    check(loadCityProgress().mission == 8, "multiplayer overwrote the single-player campaign");
+    if (!duel) {
+        // Reopen the lobby on each peer, host again and enter the saved mission.
+        auto *root = app->RootState();
+        root->PushState(multiplayerMenu());
+        render(0);
+        const int x = size.x / 2;
+        const int row = std::min(size.y / 2 + 36, size.y - (9 * 22 + 55)) + 55;
+        unsigned port = 0;
+        std::ifstream(portFile) >> port;
+        setLobbyPort(x, row, std::to_string(port));
+        const SPoint connect{x, row + (host ? 4 : 7) * 22};
+        click(connect);
+        while (!dynamic_cast<MultiplayerGame *>(root->GetCurrentState())) {
+            render(0);
+            if (!dynamic_cast<MultiplayerGame *>(root->GetCurrentState())) {
+                app->RootWidget()->handleButtonDown(SDL_BUTTON_LEFT, connect);
+                app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect);
+            }
+            check(Clock::now() < timeout, "could not rehost the cooperative checkpoint");
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        render(0);
+        check(game.cityBriefing.starts_with("Cielago Watch"), "lobby resumed the wrong mission");
+        if (host) click(SPoint(size.x - 8, 43));
+        else click(SPoint(size.x / 2, 43));
+        while (game.policeFunding() != 75 || game.cityCaption().find("Tax 8%") == std::string::npos) {
+            render(.048f);
+            check(Clock::now() < timeout, "resumed players could not issue new orders");
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        const auto done = portFile.string() + (host ? ".resumed-host" : ".resumed-guest");
+        std::ofstream(done) << matchStateDigest(game);
+        const auto other = portFile.string() + (host ? ".resumed-guest" : ".resumed-host");
+        while (!std::filesystem::exists(other)) {
+            check(Clock::now() < timeout, "other peer did not resume");
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        root->PopState();
+        root->PopState();
+    }
 }
 
 void checkLobbyPort(int menuRow) {
     auto *app = Application::Instance();
     const int x = Settings::Instance()->GetResolution().x / 2;
-    auto setPort = [&](const std::string &port) {
-        click({x, menuRow + 6 * 22});
-        for (char c : port) {
-            KeyInput key{static_cast<SDL_Keycode>(c), SDL_KMOD_NONE};
-            check(app->RootWidget()->handleKeyDown(&key), "port field rejected digit");
-        }
-        KeyInput enter{SDLK_RETURN, SDL_KMOD_NONE};
-        app->RootWidget()->handleKeyDown(&enter);
-    };
     auto ready = [&](MatchSession &peer, int row) {
         const auto deadline = Clock::now() + std::chrono::seconds(4);
         while (!peer.peerReady()) {
@@ -257,9 +307,9 @@ void checkLobbyPort(int menuRow) {
     };
     auto host = MatchSession::host(1, 0);
     const auto port = host->port();
-    setPort("65536");
+    setLobbyPort(x, menuRow, "65536");
     click({x, menuRow + 7 * 22});
-    setPort(std::to_string(port));
+    setLobbyPort(x, menuRow, std::to_string(port));
     click({x, menuRow + 7 * 22});
     ready(*host, 7);
     host->confirmReady();
@@ -459,11 +509,13 @@ void splitScreen() {
     render(.05f);
     render(.05f);
     check(game.cityBriefing.starts_with("All Against Atreides"), "both seats failed to advance the campaign");
+    check(loadCityProgress(CityCampaignSlot::Cooperative).mission == 10, "split campaign progress lost");
     win();
     event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
     event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
     render(.05f);
     check(std::string(root->GetCurrentState()->GetName())=="MultiplayerLobby", "final mission did not return to lobby");
+    check(loadCityProgress(CityCampaignSlot::Cooperative).mission == 1, "completed campaign did not reset");
     root->PopState();
 }
 } // namespace
