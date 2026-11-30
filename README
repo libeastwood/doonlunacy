@@ -338,6 +338,8 @@ then press it again to center the map. The map shows the selected name,
 assigned shortcuts and unit health. X stops the selected vehicle. In the
 field trial, right-click a destination to send it moving again. Double-click a unit to keep it centered as it moves. The wheel
 zooms around the followed unit. Pan or select another unit to release the camera.
+Ctrl+F1 through Ctrl+F4 save the current map position and zoom for this mission.
+Press the matching function key to return there with the same unit selected.
 Use the mouse or A/D to steer and W/S to drive.
 Hold the right mouse button and move the mouse to look around. Release to
 face forward again. The compass and gun stay aligned with the vehicle.

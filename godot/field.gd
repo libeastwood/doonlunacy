@@ -21,6 +21,7 @@ var reload := 0.0
 var fire_pressed := false
 var sim_time := 0.0
 var following := -1
+var map_views: Dictionary[int, Dictionary] = {}
 var focus_point := Vector3.ZERO
 var map_bounds := Rect2(-FIELD_HALF, -FIELD_HALF, FIELD_HALF * 2, FIELD_HALF * 2)
 var view_size := 33.0
@@ -442,7 +443,19 @@ func _unhandled_input(event: InputEvent) -> void:
         update_camera()
 
 func navigate_map(event: InputEvent) -> bool:
-    if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+    if event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
+        if event.alt_pressed or event.meta_pressed or event.shift_pressed:
+            return false
+        if event.ctrl_pressed:
+            map_views[event.keycode] = {"center": focus_point, "zoom": view_size}
+        elif map_views.has(event.keycode):
+            var view := map_views[event.keycode]
+            release_follow()
+            focus_point = view.center
+            view_size = view.zoom
+        else:
+            return false
+    elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
         var previous = ground_at(event.position - event.relative)
         var current = ground_at(event.position)
         if previous != null and current != null:
