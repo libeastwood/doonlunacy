@@ -64,6 +64,10 @@ construction yard, click Next to cycle designs, then click the design to
 produce a unit or place a building. The bottom row adjusts taxes and police
 funding. After a result, both players click to continue. A cooperative victory
 advances the campaign and a defeat retries the mission. Escape returns to the lobby.
+The host or local split-screen pair can resume a shared campaign from the
+start of the current mission. The lobby remembers its mission and difficulty
+across restarts. A guest can join the newly hosted match as usual. Single-player
+progress is saved separately.
 
 For local play choose Split screen - two mice. Click the first physical mouse
 to claim the left side and the other to claim the right. Move a pointer to a
