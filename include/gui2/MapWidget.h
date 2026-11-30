@@ -83,6 +83,7 @@ class MapWidget : public Widget {
     Overlay m_overlay = Overlay::None;
     void pruneSelection();
     void useControlGroup(std::size_t index, KeyModifiers modifiers);
+    void selectNextBuilder(bool yard);
     void selectMatchingUnits(bool combat, bool wholeMap);
     void replaceSelection(ObjectMap selection);
   

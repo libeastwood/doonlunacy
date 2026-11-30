@@ -74,7 +74,8 @@ Shared house gives both players control of Atreides. In Versus, player one
 controls Atreides and player two controls Harkonnen with its scenario allies.
 Each commander has a separate selection, camera and view of the map. Left
 click or drag to select and right click to order. Select a factory or
-construction yard, click Next to cycle designs, then click the design to
+construction yard, or press G to cycle your yards and F to cycle your unit producers.
+The camera centers on the selected building. Click Next to cycle designs, then click the design to
 produce a unit or place a building. The bottom row adjusts taxes and police
 funding. Either player can press Space or F6, or click Pause, to freeze the
 battlefield after the current turn. The heading shows who paused. Either player
