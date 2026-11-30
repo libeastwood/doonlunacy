@@ -10,6 +10,54 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
     run.call_deferred()
 
+func click_map(button: MouseButton, point: Vector2) -> void:
+    var event := InputEventMouseButton.new()
+    event.button_index = button
+    event.position = point
+    event.pressed = true
+    root.push_input(event, true)
+    event.pressed = false
+    root.push_input(event, true)
+
+func await_feedback(field, expected: String) -> void:
+    var deadline := Time.get_ticks_msec() + 3000
+    while field.status.text != expected and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(field.status.text == expected, "Expected '%s', got '%s'" % [expected, field.status.text])
+
+func check_map_orders(field) -> void:
+    var soldier: Dictionary = {}
+    var enemy: Dictionary = {}
+    for actor in field.actors.values():
+        if actor.kind == "Soldier" and actor.owned: soldier = actor
+        if actor.hostile: enemy = actor
+        if actor.kind == "Const Yard": check(not actor.commandable, "a building received unit orders")
+    check(not soldier.is_empty() and not enemy.is_empty(), "mission lacks troops for map orders")
+    if soldier.is_empty() or enemy.is_empty(): return
+    field.focus_point = soldier.body.position
+    field.update_camera()
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(soldier.body.position))
+    check(field.selected == soldier.id and field.mode_button.disabled, "click did not select infantry independently of cockpit control")
+    if field.selected != soldier.id: return
+    var start: Vector3 = soldier.body.position
+    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(4,0,0)))
+    await await_feedback(field, "Move Accepted")
+    var deadline := Time.get_ticks_msec() + 5000
+    while soldier.body.position.distance_to(start) < .1 and Time.get_ticks_msec() < deadline:
+        await physics_frame
+    check(soldier.body.position.distance_to(start) >= .1, "native infantry did not move after a map order")
+    field.focus_point = enemy.body.position
+    field.update_camera()
+    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(enemy.body.position))
+    await await_feedback(field, "Attack Accepted")
+    var stop := InputEventKey.new()
+    stop.keycode = KEY_X
+    stop.pressed = true
+    root.push_input(stop, true)
+    stop.pressed = false
+    root.push_input(stop, true)
+    await await_feedback(field, "Stop Accepted")
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -47,6 +95,7 @@ func run() -> void:
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
             field.toggle_pilot()
             check(field.pilot<0 and field.actors[id]==a,"returned to a different unit")
+            await check_map_orders(field)
         field.bridge.close()
     else:
         field.view_size = 48

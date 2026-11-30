@@ -112,6 +112,7 @@ struct BattleView {
     std::vector<std::string> known;
     std::vector<std::vector<int>> tiles;
     std::set<std::string> sheets;
+    std::string orderFeedback;
 };
 
 std::string sheetKey(std::string name, int house)
@@ -131,6 +132,10 @@ void snapshot(GameMan& game, BattleView& view)
     const auto& player = game.LocalPlayer();
     std::ostringstream out;
     out << '{';
+    if (!view.orderFeedback.empty()) {
+        out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
+        view.orderFeedback.clear();
+    }
     if (!initial) out << "\"tiles\":[";
     bool comma = false;
     for (int y=0; y<map->h; ++y) {
@@ -198,7 +203,9 @@ void snapshot(GameMan& game, BattleView& view)
             out << '[' << id << ',' << std::quoted(shot ? "Projectile" : obj->getObjectName())
                 << ',' << p.x << ',' << p.y << ',' << (obj->hasAttribute(OBJECT_UNIT) ? obj->facingOctant() : 0)
                 << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
-                << ',' << obj->baseSpriteFrame() << ']';
+                << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
+                << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
+                                       obj->getOwner().getTeam() != player.getTeam()) << "}]";
             comma = true;
         }
     }
@@ -239,10 +246,16 @@ int main(int argc,char** argv) try
         } else if (op=="leave" && pilot) {
             pilot->endPilot();
             pilot.reset();
-        } else if (op=="move" && !pilot) {
-            int x,y;
-            if (in >> id >> x >> y && x>=0 && y>=0 && x<game.GetMap()->w*BLOCKSIZE && y<game.GetMap()->h*BLOCKSIZE)
-                applyPlayerOrder(game,{OrderKind::Move,id,x,y});
+        } else if (!pilot && (op=="move" || op=="attack" || op=="stop") && in >> id) {
+            PlayerOrder order{OrderKind::Stop, id};
+            if (op=="move") {
+                order.kind = OrderKind::Move;
+                if (!(in >> order.x >> order.y)) continue;
+            } else if (op=="attack") {
+                order.kind = OrderKind::Attack;
+                if (!(in >> order.argument)) continue;
+            }
+            view.orderFeedback = op + (applyPlayerOrder(game, order) ? " accepted" : " declined");
         } else if (op=="tick") {
             float dt=0,heading=0;
             int throttle=0,trigger=0;
