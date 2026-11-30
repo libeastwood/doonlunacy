@@ -1,3 +1,4 @@
+#include <array>
 #include "states/CutSceneState2.h"
 
 #include <algorithm>
@@ -42,7 +43,7 @@ private:
 UPoint scaledSize(UPoint size)
 {
     const auto scaled = size.getScaled();
-    return {std::max<int>(scaled.x, 1), std::max<int>(scaled.y, 1)};
+    return UPoint(std::max<int>(scaled.x, 1), std::max<int>(scaled.y, 1));
 }
 
 void appendFrames(std::vector<ImagePtr>& timeline, const std::vector<ImagePtr>& frames,
@@ -62,10 +63,16 @@ void appendFrames(std::vector<ImagePtr>& timeline, const std::vector<ImagePtr>& 
 
 }
 
-CutSceneState::CutSceneState(std::string scene)
+CutSceneState::CutSceneState(std::string name)
+    : CutSceneState(python::import("cutscenes").attr(name.c_str())) {}
+
+CutSceneState::CutSceneState(HOUSETYPE house, int mission)
+    : CutSceneState(python::import("cutscenes").attr("palace_interludes")[
+          python::make_tuple(std::array{"atreides", "ordos", "harkonnen"}.at(house), mission)]) {}
+
+CutSceneState::CutSceneState(const python::object& scenes)
 {
-    const auto definitions = python::import("cutscenes");
-    scenes_ = getPyObjectVector<python::object>(definitions.attr(scene.c_str()));
+    scenes_ = getPyObjectVector<python::object>(scenes);
     font_ = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
 
     picture_ = new Frame();
@@ -123,10 +130,16 @@ void CutSceneState::loadScene()
         auto& data = ResMan::Instance()->getFile(filename);
         try {
             eastwood::WsaFile wsa(data, colors, continuation ? lastFrame_ : eastwood::Surface());
-            for (uint32_t i = 0; i < wsa.size(); ++i) {
+            const python::object still = scene.attr("stillFrame");
+            const bool single = !nonePyObject(still);
+            const uint32_t first = single ? python::extract<uint32_t>(still)() : 0;
+            if (first >= wsa.size())
+                throw std::runtime_error("Missing cutscene frame in " + filename);
+            const auto end = single ? first + 1 : wsa.size();
+            for (uint32_t i = first; i < end; ++i) {
                 auto frame = wsa.getSurface(i);
                 images.push_back(std::make_shared<Image>(frame));
-                if (i + 1 == wsa.size())
+                if (i + 1 == end)
                     lastFrame_ = std::move(frame);
             }
         } catch (const eastwood::Exception& error) {
@@ -160,9 +173,13 @@ void CutSceneState::loadScene()
             const auto frame = python::extract<std::size_t>(entry[0])();
             const auto value = entry[1];
             python::extract<int> index(value);
-            text_[frame] = index.check()
-                ? DataCache::Instance()->getIntroString(index())
-                : python::extract<std::string>(value)();
+            if (!index.check())
+                text_[frame] = python::extract<std::string>(value)();
+            else if (python::extract<std::string>(scene.attr("textTable"))() == "game")
+                text_[frame] = DataCache::Instance()->getInterludeString(index());
+            else
+                text_[frame] = DataCache::Instance()->getIntroString(index());
+            std::replace(text_[frame].begin(), text_[frame].end(), '\r', '\n');
         }
     }
     if (set->GetSound() && !nonePyObject(scene.attr("sound"))) {

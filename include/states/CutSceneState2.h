@@ -10,6 +10,7 @@
 #include <eastwood/Surface.h>
 
 #include "Definitions.h"
+#include "houses.h"
 #include "Point.h"
 #include "states/MenuBase.h"
 
@@ -20,12 +21,14 @@ class CutSceneState : public MenuBaseState
 {
 public:
     explicit CutSceneState(std::string scene);
+    CutSceneState(HOUSETYPE house, int mission);
 
     const char* GetName() override { return "CutSceneState"; }
     int Execute(float dt) override;
     void JustMadeInactive() override;
 
 private:
+    explicit CutSceneState(const boost::python::object& scenes);
     void loadScene();
     void enterFrame();
     void updateLayout();

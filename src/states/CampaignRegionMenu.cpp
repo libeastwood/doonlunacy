@@ -41,6 +41,7 @@ CampaignRegionMenu::CampaignRegionMenu(HOUSETYPE house, int completedMission, st
     auto* label = new Label(m_regions.empty() ? "Next scenario unavailable" : "Choose the next region");
     label->setPosition(SPoint(9, 4).getScaled());
     m_backgroundFrame->addChild(label);
+    resize();
 }
 
 void CampaignRegionMenu::resize()

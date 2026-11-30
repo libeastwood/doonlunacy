@@ -284,5 +284,42 @@ ordos_finale = finale([
     ("OFINALD", [], False)
 ], 3, 177)
 
+def palace_interlude(base, visitor, color, speakers):
+    scenes = []
+    for line, speaker in enumerate(speakers):
+        shot = CutsceneClass()
+        shot.palette = "DUNE:IBM.PAL"
+        shot.textTable = "game"
+        shot.text = [(0, base + line)]
+        shot.textColor = color if speaker in ("title", "visitor") else 149
+        shot.hold = 32
+        if speaker == "emperor":
+            shot.filename = "FINALE:EFINALA.WSA"
+        elif speaker == "visitor":
+            shot.filename = "FINALE:MEANWHIL.WSA"
+            shot.stillFrame = visitor
+        else:
+            shot.textPosition = (0, 0)
+        scenes.append(shot)
+    scenes[0].song = ("SOUND:DUNE16.ADL", 8)
+    scenes[-1].fadeOut = True
+    return scenes
+
+
+palace_interludes = {}
+for house, base, color, first_frame, last_frame in (
+    ("atreides", 287, 161, 2, 5),
+    ("ordos", 298, 177, 0, 4),
+    ("harkonnen", 309, 145, 1, 3),
+):
+    palace_interludes[(house, 4)] = palace_interlude(
+        base, first_frame, color, ("title", "emperor", "visitor", "emperor", "visitor", "emperor"))
+    speakers = {
+        "atreides": ("title", "emperor", "emperor", "visitor", "emperor"),
+        "ordos": ("title", "emperor", "visitor", "emperor", "emperor"),
+        "harkonnen": ("title", "emperor", "visitor", "emperor", "emperor", "emperor"),
+    }
+    palace_interludes[(house, 8)] = palace_interlude(base + 6, last_frame, color, speakers[house])
+
 # vim:ts=4:sw=4:et
 

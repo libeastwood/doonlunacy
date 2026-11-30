@@ -8,6 +8,8 @@ class CutsceneClass(object):
         self.hold = 0
         self.sound = None
         self.text = None
+        self.textTable = "intro"
+        self.stillFrame = None
         self.textColor = 49
         self.textFadeIn = False
         self.textPosition = (0, 70)

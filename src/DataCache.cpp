@@ -119,6 +119,17 @@ std::string	DataCache::getIntroString(uint16_t i){
     return IntroStrings->getString(i);
 }
 
+std::string DataCache::getInterludeString(uint16_t index)
+{
+    if (!gameStrings_)
+        gameStrings_ = std::make_unique<eastwood::StringFile>(
+            ResMan::Instance()->getFile("ENGLISH:DUNE.ENG"));
+    // The 1.0 English release lacks two rank names before the palace dialogue.
+    if (gameStrings_->size() == 335)
+        index -= 2;
+    return gameStrings_->getString(index);
+}
+
 std::string	DataCache::getCreditsString(uint16_t i){
     return CreditsStrings ? CreditsStrings->getString(i) : std::string();
 }
