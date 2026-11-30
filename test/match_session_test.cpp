@@ -13,6 +13,38 @@ int main() try {
             throw std::runtime_error("ENet turn timed out");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
+    auto joinLobby = [&] {
+        while (!host->inLobby() || !guest->inLobby()) {
+            host->poll();
+            guest->poll();
+            wait();
+        }
+    };
+    joinLobby();
+    host->confirmReady();
+    while (!guest->peerReady()) {
+        host->poll();
+        guest->poll();
+        wait();
+    }
+    if (guest->started() || host->started())
+        throw std::runtime_error("one player started the match");
+    guest.reset();
+    while (host->inLobby()) {
+        host->poll();
+        wait();
+    }
+    guest = MatchSession::join("127.0.0.1", host->port());
+    joinLobby();
+    if (host->localReady() || guest->peerReady())
+        throw std::runtime_error("new guest inherited old readiness");
+    guest->confirmReady();
+    while (!host->peerReady()) {
+        host->poll();
+        guest->poll();
+        wait();
+    }
+    host->confirmReady();
     while (!host->started() || !guest->started()) {
         host->poll();
         guest->poll();

@@ -4,6 +4,8 @@
 #include "PlatformSDL.h"
 #include <memory>
 
+struct Rect;
+
 State* multiplayerMenu();
 
 class MultiplayerGame final : public State {
@@ -15,6 +17,7 @@ public:
     void JustMadeActive() override;
     void JustMadeInactive() override;
     bool split() const;
+    Rect viewport(unsigned seat) const;
     bool mouseEvent(const SDL_Event& event, float scaleX, float scaleY);
 private:
     struct Match;

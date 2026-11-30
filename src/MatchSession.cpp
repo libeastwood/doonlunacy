@@ -10,7 +10,7 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0001; // Doon Lunacy, protocol version 1.
+constexpr uint32_t protocol = 0x444c0002; // Lobby setup and readiness precede the start packet.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
 
@@ -36,6 +36,7 @@ uint32_t word(std::span<const uint8_t> bytes, size_t index) {
 
 struct MatchSession::Impl {
     bool duel = false;
+    bool inLobby = false, ready = false, peerReady = false;
     bool hosting, running = false, sent = false;
     ENetHost *socket = nullptr;
     ENetPeer *peer = nullptr;
@@ -64,17 +65,38 @@ struct MatchSession::Impl {
         }
         enet_host_flush(socket);
     }
+    void signal(uint32_t type) {
+        std::vector<uint8_t> data;
+        append(data, type);
+        send(data);
+    }
+    void startIfReady() {
+        if (hosting && ready && peerReady && !running) {
+            signal(NETWORKPACKET_STARTGAME);
+            running = failure.empty();
+            lastProgress = Clock::now();
+        }
+    }
     void receive(std::span<const uint8_t> data) {
         if (data.size() < 4 || data.size() % 4) {
             failure = "Invalid match packet";
             return;
         }
         const auto type = word(data, 0);
-        if (!running && !hosting && type == NETWORKPACKET_STARTGAME && data.size() == 20 &&
+        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 20 &&
             word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
             map = static_cast<int>(word(data, 2));
             seed = word(data, 3);
             duel = word(data, 4) != 0;
+            inLobby = true;
+            return;
+        }
+        if (inLobby && !running && type == NETWORKPACKET_JOIN_ACK && data.size() == 4) {
+            peerReady = true;
+            startIfReady();
+            return;
+        }
+        if (!hosting && ready && peerReady && !running && type == NETWORKPACKET_STARTGAME && data.size() == 4) {
             running = true;
             return;
         }
@@ -164,10 +186,10 @@ void MatchSession::poll() {
                 n.peer = event.peer;
                 std::vector<uint8_t> start;
                 for (uint32_t v :
-                     {uint32_t(NETWORKPACKET_STARTGAME), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel)})
+                     {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel)})
                     append(start, v);
                 n.send(start);
-                n.running = true;
+                n.inLobby = true;
             }
             break;
         case ENET_EVENT_TYPE_RECEIVE:
@@ -178,6 +200,10 @@ void MatchSession::poll() {
         case ENET_EVENT_TYPE_DISCONNECT:
             if (event.peer == n.peer) {
                 n.peer = nullptr;
+                if (n.hosting && !n.running) {
+                    n.inLobby = n.ready = n.peerReady = false;
+                    break;
+                }
                 n.failure = event.data == NETWORKDISCONNECT_PROTOCOL_MISMATCH ? "Incompatible game version"
                                                                               : "Peer disconnected";
             }
@@ -186,8 +212,19 @@ void MatchSession::poll() {
             break;
         }
     }
-    if (n.peer && Clock::now() - n.lastProgress > std::chrono::seconds(30))
+    if (n.peer && (!n.inLobby || n.running) && Clock::now() - n.lastProgress > std::chrono::seconds(30))
         n.failure = "Peer timed out";
+}
+
+bool MatchSession::inLobby() const { return impl->inLobby && !impl->running && impl->failure.empty(); }
+bool MatchSession::localReady() const { return impl->ready; }
+bool MatchSession::peerReady() const { return impl->peerReady; }
+void MatchSession::confirmReady() {
+    if (inLobby() && !impl->ready) {
+        impl->signal(NETWORKPACKET_JOIN_ACK);
+        impl->ready = true;
+        impl->startIfReady();
+    }
 }
 
 bool MatchSession::started() const { return impl->running && impl->failure.empty(); }

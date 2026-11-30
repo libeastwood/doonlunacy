@@ -116,9 +116,28 @@ class Lobby final : public MainMenuBaseState {
                 session.reset();
                 restore();
                 status->setCaption(reason);
+            } else if (session->inLobby()) {
+                if (!showingSetup) {
+                    map->setCaption("City mission " + std::to_string(session->mission()));
+                    mode->setCaption(session->duel() ? (session->isHost() ? "House: Atreides" : "House: Harkonnen")
+                                                     : "Shared Atreides");
+                    showingSetup = true;
+                }
+                const std::string label = session->localReady() ? "Waiting for peer..." :
+                                          session->peerReady() ? "Peer ready - confirm" : "Confirm ready";
+                if (label != readyLabel) {
+                    readyLabel = label;
+                    status->setCaption(label);
+                    status->setEnabled(!session->localReady());
+                }
             } else if (session->started()) {
                 int selected = session->mission();
                 mp_parent->PushState(new MultiplayerGame(selected, std::move(session)));
+            } else if (showingSetup) {
+                showingSetup = false;
+                readyLabel.clear();
+                status->setCaption("Waiting for player...");
+                status->setEnabled(false);
             }
         }
         return result;
@@ -130,14 +149,21 @@ class Lobby final : public MainMenuBaseState {
 
   private:
     void restore() {
+        showingSetup = false;
+        readyLabel.clear();
+        map->setCaption("City mission " + std::to_string(mission));
+        mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
         host->setCaption("Host network game");
         join->setCaption("Join network game");
         for (auto *b : {host, join, map, mode, local, static_cast<BoringButton *>(address)})
             b->setEnabled(true);
     }
     void connect(bool server) {
-        if (session)
+        if (session) {
+            if (showingSetup && server == session->isHost())
+                session->confirmReady();
             return;
+        }
         restore();
         status = server ? host : join;
         try {
@@ -151,6 +177,8 @@ class Lobby final : public MainMenuBaseState {
         }
     }
     int mission = 1;
+    bool showingSetup = false;
+    std::string readyLabel;
     bool duel = false;
     BoringButton *map, *mode, *local, *host, *join, *status = nullptr;
     AddressButton *address;
@@ -398,7 +426,11 @@ struct MultiplayerGame::Match final : Widget {
             GameMan::PlayerView view(*GameMan::Instance(), it->house);
             it->map.handleMotion(it->point());
         } else {
-            keyboardSeat = static_cast<unsigned>(it - seats.begin());
+            const auto slot = static_cast<unsigned>(it - seats.begin());
+            if (keyboardSeat != slot) {
+                seats[keyboardSeat].map.releaseKeyboard();
+                keyboardSeat = slot;
+            }
             it->click(e.button.button, it->point(), e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.clicks);
         }
         return true;
@@ -409,6 +441,7 @@ MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> sess
     : match(std::make_unique<Match>(mission, std::move(session), duel)) {}
 MultiplayerGame::~MultiplayerGame() = default;
 bool MultiplayerGame::split() const { return match->split(); }
+Rect MultiplayerGame::viewport(unsigned seat) const { return match->seats.at(seat).map.visibleTiles(); }
 bool MultiplayerGame::mouseEvent(const SDL_Event &e, float sx, float sy) {
     return match->mice.active()
                ? (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
