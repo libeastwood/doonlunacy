@@ -176,7 +176,43 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         check(Clock::now() < timeout, "peer did not finish");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    if (host) {
+    if (!duel) {
+        const auto sent = portFile.string() + ".sent";
+        if (host) {
+            click(SPoint(size.x - 8, 43)); // Deliberately leave one sent turn awaiting the guest.
+            const auto turn = wire->cycle();
+            app->RootState()->Execute(.048f);
+            check(wire->cycle() == turn && game.policeFunding() == 100, "pending turn ran early");
+            std::ofstream(sent) << turn;
+            while (wire->cycle() == turn) {
+                app->RootState()->Execute(0);
+                check(Clock::now() < timeout, "shared campaign stalled after guest departure");
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            check(wire->continuingAlone() && game.policeFunding() == 75, "host lost the pending order");
+            click(SPoint(size.x - 8, 43));
+            render(.05f);
+            check(game.policeFunding() == 50, "host could not issue fresh solo orders");
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto &[id, object] : group->second)
+                    if (object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() != game.LocalPlayer())
+                        object->destroy();
+            game.Update(120);
+            render(.05f);
+            check(game.cityMissionOutcome() == SkirmishOutcome::Victory, "host did not win alone");
+            click({size.x / 2, size.y / 2});
+            render(.05f);
+            render(0);
+            check(game.cityBriefing.starts_with("Cielago Watch") && wire->continuingAlone(),
+                  "campaign still required the departed guest");
+        } else {
+            while (!std::filesystem::exists(sent)) {
+                check(Clock::now() < timeout, "host did not send its pending order");
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+    }
+    if (host || !duel) {
         KeyInput escape{SDLK_ESCAPE, SDL_KMOD_NONE};
         app->RootWidget()->handleKeyDown(&escape);
         render(0);

@@ -34,6 +34,7 @@ public:
     void confirmReady();
     bool started() const;
     bool waitingForPeer() const;
+    bool continuingAlone() const;
     const std::string& error() const;
     int mission() const;
     bool isHost() const;
