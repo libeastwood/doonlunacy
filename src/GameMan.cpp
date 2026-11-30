@@ -20,10 +20,19 @@
 #include "objects/RefineryClass.h"
 #include "objects/AirUnit.h"
 #include "objects/GroundUnit.h"
+#include "objects/CitySandworm.h"
 #include "objects/InfantryClass.h"
 
 namespace {
-constexpr int scenarioWidth = 64;
+std::string cityObjectName(const std::string& name)
+{
+    static const std::map<std::string, std::string> aliases{
+        {"Gun-Turret", "Turret"}, {"Rocket-Turret", "R-Turret"}, {"Heavy Factory", "Heavy Fctry"},
+        {"Hightech Factory", "Hi-Tech"}, {"House IX", "IX"}, {"Light Factory", "Light Fctry"},
+        {"Starport", "Star Port"}};
+    const auto it = aliases.find(name);
+    return it == aliases.end() ? name : it->second;
+}
 constexpr int fullScenarioHealth = 256;
 constexpr const char* houseNames[] = {"Atreides", "Ordos", "Harkonnen", "Sardaukar", "Fremen", "Mercenary"};
 
@@ -107,6 +116,19 @@ void GameMan::Clear()
     m_nextHarvesterCheck = 15;
     m_campaignMission = 0;
     m_localStartedWithUnits = false;
+    m_city = python::object();
+    m_cityClock = 0;
+    m_cityRoads.clear();
+    m_districts.clear();
+    m_breach.reset();
+    m_breachText.clear();
+    m_noticeUntil = 0;
+    m_natives.reset();
+    m_firstRaid = 0;
+    m_nextCityAI = 15;
+    cityBriefing.clear();
+    cityVictory.clear();
+    cityDefeat.clear();
 }
 
 ObjectPtr GameMan::getObject(uint32_t objectID) {
@@ -161,8 +183,10 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 
     if(objectClass == "AirUnit")
 	newObject.reset(new AirUnit(Owner, itemName));
-    else if (m_campaignMission && objectClass == "GroundUnit" && itemName == "Harvester")
+    else if ((m_campaignMission || isCityGame()) && objectClass == "GroundUnit" && itemName == "Harvester")
         newObject.reset(new Harvester(Owner));
+    else if (isCityGame() && objectClass == "GroundUnit" && itemName == "Sandworm")
+        newObject = std::make_shared<CitySandworm>(Owner);
     else if(objectClass == "GroundUnit")
 	newObject.reset(new GroundUnit(Owner, itemName));
     else if(objectClass == "InfantryUnit")
@@ -187,7 +211,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
     return newObject;
 }
 
-bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission)
+bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission, bool city)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -198,7 +222,24 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
 
     eastwood::IniFile scenario(resources->getFile(scenarioName));
     int seed = scenario.getIntValue("MAP", "Seed", -1);
-    if (seed == -1)
+    const bool cityMap = city && scenario.getIntValue("BASIC", "Version", 1) == 2;
+    int scenarioWidth = 64, scenarioHeight = 64;
+    std::vector<std::string> rows;
+    if (cityMap) {
+        scenarioWidth = scenario.getIntValue("MAP", "SizeX", 0);
+        scenarioHeight = scenario.getIntValue("MAP", "SizeY", 0);
+        if (scenarioWidth < 1 || scenarioWidth > 512 || scenarioHeight < 1 || scenarioHeight > 512)
+            return false;
+        for (int y = 0; y < scenarioHeight; ++y) {
+            char key[4];
+            std::snprintf(key, sizeof(key), "%03d", y);
+            auto row = scenario.getStringValue("MAP", key);
+            if (row.size() != static_cast<std::size_t>(scenarioWidth) ||
+                row.find_first_not_of("-^%@~+") != std::string::npos)
+                return false;
+            rows.push_back(std::move(row));
+        }
+    } else if (seed == -1)
     {
         LOG(LV_ERROR, "GameMan", "Cannot find seed in %s", scenarioName.c_str());
         return false;
@@ -210,13 +251,47 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
 
     Clear();
     m_campaignMission = mission;
+    if (city) {
+        const auto rules = python::import("city");
+        m_city = rules.attr("City")();
+        if (cityMap) {
+            m_firstRaid = 60.0f * scenario.getIntValue("EVENTS", "FirstEnemyAttack", 0);
+            std::string event = scenario.getStringValue("EVENTS", "Breach1");
+            std::replace(event.begin(), event.end(), ',', ' ');
+            std::istringstream fields(event);
+            Breach breach{};
+            int minutes = 0;
+            if (fields >> minutes >> breach.x >> breach.y >> breach.width >> breach.height >> breach.worms &&
+                minutes >= 0 && minutes <= 65535 && breach.x >= 0 && breach.y >= 0 &&
+                breach.width > 0 && breach.height > 0 && breach.x < scenarioWidth && breach.y < scenarioHeight &&
+                breach.width <= scenarioWidth && breach.height <= scenarioHeight && breach.worms >= 0 &&
+                breach.worms <= 16) {
+                breach.seconds = minutes * 60;
+                m_breach = breach;
+                m_breachText = scenario.getStringValue("EVENTS", "Breach1Message");
+            }
+            python::dict goals;
+            for (const char* key : {"Population", "Credits", "MaxCrime", "MinLandValue", "MaxPollution"})
+                if (const int value = scenario.getIntValue("OBJECTIVES", key, -1); value >= 0)
+                    goals[key] = value;
+            m_city.attr("goals") = goals;
+            m_city.attr("hold_seconds") = scenario.getIntValue("OBJECTIVES", "HoldSeconds", 30);
+            cityBriefing = scenario.getStringValue("BRIEFING", "Name") + ". " + scenario.getStringValue("BRIEFING", "Text");
+            cityVictory = scenario.getStringValue("BRIEFING", "Win");
+            cityDefeat = scenario.getStringValue("BRIEFING", "Lose");
+        }
+        m_cityDayLength = python::extract<double>(rules.attr("DAY_SECONDS"));
+        if (!(m_cityDayLength > 0))
+            throw std::invalid_argument("City day length must be positive");
+    }
     m_elapsed = 0;
     m_objective = {scenario.getIntValue("BASIC", "WinFlags", 0),
                    scenario.getIntValue("BASIC", "LoseFlags", 0),
                    scenario.getIntValue(houseNames[localHouse], "Quota", 0),
                    60.0f * scenario.getIntValue("BASIC", "TimeOut", 0)};
     m_tacticalPos = SPoint(tacticalPos % scenarioWidth, tacticalPos / scenarioWidth);
-    m_map = MapGenerator::Instance()->createOldMap(fields, seed, blooms);
+    m_map = cityMap ? MapGenerator::Instance()->createCityMap(rows)
+                    : MapGenerator::Instance()->createOldMap(fields, seed, blooms);
     m_localHouse = localHouse;
     m_players.reserve(NUM_HOUSES);
     for (int house = 0; house < NUM_HOUSES; ++house)
@@ -227,6 +302,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
                   house == localHouse ? 1 : 2, credits);
     }
 
+    std::optional<SPoint> startingYard, startingMCV;
     for (const std::string section : {"UNITS", "STRUCTURES"})
     {
         const bool units = section == "UNITS";
@@ -236,7 +312,8 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             const std::string key = scenario.KeyList_GetNextKey(&entries);
             std::istringstream entry(scenario.getStringValue(section, key));
             const std::string houseName = scenarioField(entry);
-            const std::string item = scenarioField(entry);
+            const std::string rawName = scenarioField(entry);
+            const std::string item = cityMap ? cityObjectName(rawName) : rawName;
             std::string health, position;
             const bool terrain = !units && key.compare(0, 3, "GEN") == 0;
             if (terrain)
@@ -247,7 +324,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
                 position = scenarioField(entry);
             }
 
-            const int tile = scenarioNumber(position, 0, scenarioWidth * scenarioWidth - 1, -1);
+            const int tile = scenarioNumber(position, 0, scenarioWidth * scenarioHeight - 1, -1);
             if (tile < 0 || houseName.empty() || item.empty())
             {
                 LOG(LV_WARNING, "GameMan", "LoadScenario: invalid %s entry %s",
@@ -259,7 +336,9 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             const UPoint coords(tile % scenarioWidth, tile / scenarioWidth);
             if (terrain)
             {
-                if (item == "Concrete")
+                if (cityMap && item == "Road")
+                    addCityRoad(coords, player.getHouse());
+                else if (item == "Concrete")
                     player.placeStructure(INVALID_POS, INVALID_POS, "Slab1", coords);
                 else if (item == "Wall")
                     player.placeStructure(INVALID_POS, INVALID_POS, "Wall", coords);
@@ -278,6 +357,12 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
                 continue;
             }
 
+            if (cityMap && player.getHouse() == localHouse) {
+                if (item == "Const Yard" && !startingYard)
+                    startingYard = coords;
+                if (item == "MCV" && !startingMCV)
+                    startingMCV = coords;
+            }
             object->setStartingHealth(static_cast<float>(initialHealth) / fullScenarioHealth);
             if (units)
             {
@@ -294,7 +379,11 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
         }
         scenario.KeyList_Close(&entries);
     }
-    if (m_campaignMission) {
+    if (cityMap && !tacticalPos && (startingYard || startingMCV)) {
+        const SPoint start = startingYard ? *startingYard : *startingMCV;
+        m_tacticalPos = SPoint(std::max(0, start.x - 6), std::max(0, start.y - 5));
+    }
+    if (m_campaignMission || cityMap) {
         auto entries = scenario.KeyList_Open("REINFORCEMENTS");
         while (!scenario.KeyList_EOF(entries)) {
             const auto key = scenario.KeyList_GetNextKey(&entries);
@@ -303,8 +392,8 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             auto unit = scenarioField(entry);
             const auto location = scenarioField(entry);
             auto minutes = scenarioField(entry);
-            const bool repeat = minutes.ends_with('+');
-            if (repeat)
+            const bool repeat = minutes.ends_with('+') || scenarioField(entry) == "+";
+            if (minutes.ends_with('+'))
                 minutes.pop_back();
             const int delay = scenarioNumber(minutes, 1, 65535, 0);
             const bool enemyBase = boost::iequals(location, "Enemybase");
@@ -511,9 +600,16 @@ void GameMan::updateCampaignSupport()
 
 void GameMan::Update(float dt, bool advanceBattle)
 {
-    if (m_campaignMission && advanceBattle) {
+    if ((m_campaignMission || isCityGame()) && advanceBattle) {
         m_elapsed += dt;
         updateCampaignSupport();
+    }
+    if (advanceBattle && isCityGame()) {
+        updateCityEvents();
+        updateCity(dt);
+        updateCityOpponents();
+        if (!cityBriefing.empty())
+            m_city.attr("check_goals")(static_cast<int>(m_localHouse), LocalPlayer().getCredits(), dt);
     }
     // Objects created during an update start ticking on the next frame.
     const uint32_t lastObject = m_objectIDCounter;

@@ -299,7 +299,7 @@ void Application::HandleEvents()
             break;
         case SDL::EVENT_MOUSE_BUTTON_UP:
             m_rootWidget->handleButtonUp(event->button.button,
-                                        windowPoint(event->button.x, event->button.y));
+                                        windowPoint(event->button.x, event->button.y), event->button.clicks);
             break;
         case SDL::EVENT_KEY_DOWN:
         case SDL::EVENT_KEY_UP: {

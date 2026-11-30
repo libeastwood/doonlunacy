@@ -1,5 +1,4 @@
 from UnitClass import *
-from common import *
 from gamedata import *
 from weapons import *
 
@@ -9,7 +8,6 @@ class Carryall(AirUnit):
         self.graphic = ObjPic_Carryall()
         self.armor = 2
         self.health = self.maxHealth = 100
-        self.offset = Point(8,8)
         self.speed = 1.8
         self.turnSpeed = 0.125
         self.viewRange = 5
@@ -30,7 +28,6 @@ class Ornithopter(AirUnit):
         self.graphic = ObjPic_Ornithopter()
         self.armor = 3
         self.health = self.maxHealth = 100
-        self.offset = Point(8,8)
         self.speed = 1.8
         self.turnSpeed = 0.125
         self.viewRange = 5
@@ -226,6 +223,7 @@ units = {
         'Devastator' : Devastator,
         'Harvester' : Harvester,
         'MCV' : MCV,
+        'Launcher' : Launcher,
         'Quad' : Quad,
         'Raider' : Raider,
         'Raider Trike' : Raider,

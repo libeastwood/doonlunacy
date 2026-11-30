@@ -104,6 +104,7 @@ class ObjectClass : protected Rect
 	//@{
 
     void handleDamage(int16_t damage, ObjectPtr damager = ObjectPtr());
+    int maxHealth() const { return m_maxHealth; }
     inline int16_t getHealth() const { return m_health; }
     void setStartingHealth(float fraction);
     void setVisible(bool status, int team = -1);
@@ -152,6 +153,7 @@ class ObjectClass : protected Rect
     //@}
 	//! @name  Attack related functions
 	//@{
+    bool hasWeapons() const { return !m_weapons.empty(); }
     bool canAttack(const ObjectPtr& object) const;
     ObjectPtr findTarget();
     //@}

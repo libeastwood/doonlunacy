@@ -20,7 +20,7 @@ class MessageLabel : public GraphicsLabel
 public:
     using GraphicsLabel::GraphicsLabel;
     bool handleButtonDown(uint8_t, SPoint) override { return false; }
-    bool handleButtonUp(uint8_t, SPoint) override { return false; }
+    bool handleButtonUp(uint8_t, SPoint, uint8_t clicks) override { return false; }
 };
 }
 

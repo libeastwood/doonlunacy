@@ -44,6 +44,14 @@ SingleMenuState::SingleMenuState()
    
     m_vbox->addChild(m_butLoad);
 
+    auto* city = new BoringButton("City campaign");
+    city->setSize(SPoint(bw, bh));
+    city->onClick.connect([this] {
+        mp_parent->PushState(new SkirmishGameState(HOUSE_ATREIDES, loadCityCheckpoint(),
+                                                   SkirmishGameState::Mode::CityCampaign));
+    });
+    m_vbox->addChild(city);
+
     m_butCancel = new BoringButton("Cancel");
     m_butCancel->setSize(SPoint(bw, bh));
     m_butCancel->onClick.connect(

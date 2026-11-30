@@ -45,6 +45,7 @@ class MapGenerator : public Singleton<MapGenerator>
     //No idea which one actually loads the map. I'll get random map running first.
     bool loadMap(std::string mapName);
     bool loadNewMap(std::string fileName);
+    MapClass* createCityMap(const std::vector<std::string>& rows);
     MapClass* createOldMap(std::string FieldString, int SeedNum, std::string BloomString);
     //@}
 

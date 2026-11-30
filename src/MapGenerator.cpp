@@ -98,13 +98,34 @@ bool MapGenerator::fixCell(SPoint& cellPos)
         error = true;
     }
 
-    else if (cellPos.y >= m_map->w)
+    else if (cellPos.y >= m_map->h)
     {
-        cellPos.y = m_map->w - 1;
+        cellPos.y = m_map->h - 1;
         error = true;
     }
 
     return error;
+}
+
+MapClass* MapGenerator::createCityMap(const std::vector<std::string>& rows)
+{
+    m_map = new MapClass(UPoint(rows.front().size(), rows.size()));
+    for (int y = 0; y < m_map->h; ++y)
+        for (int x = 0; x < m_map->w; ++x) {
+            auto* cell = m_map->getCell(SPoint(x,y));
+            int terrain = Terrain_Sand;
+            switch (rows[y][x]) {
+                case '^': terrain = Terrain_Dunes; break;
+                case '%': terrain = Terrain_Rock; break;
+                case '@': terrain = Terrain_Mountain; break;
+                case '~': terrain = Terrain_Spice; break;
+                case '+': terrain = Terrain_ThickSpice; break;
+            }
+            cell->setType(terrain);
+            cell->setTile(Terrain_a1);
+        }
+    smoothTerrain();
+    return m_map;
 }
 
 MapClass* MapGenerator::createOldMap(std::string FieldString, int SeedNum, std::string BloomString)

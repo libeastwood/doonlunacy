@@ -72,7 +72,7 @@ bool Container::handleButtonDown(uint8_t button, SPoint p)
     return false;
 }
 
-bool Container::handleButtonUp(uint8_t button, SPoint p)
+bool Container::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (!m_visible) return false;
     if (!contains(p)) return false;
@@ -84,7 +84,7 @@ bool Container::handleButtonUp(uint8_t button, SPoint p)
           it != m_children.end();
           ++it )
     {
-        if ((*it)->handleButtonUp(button, op)) return true;
+        if ((*it)->handleButtonUp(button, op, clicks)) return true;
     };
 
     return false;

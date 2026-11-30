@@ -468,13 +468,13 @@ class ObjPic_Carryall(GameDataConst):
     def __init__(self):
         GameDataConst.__init__(self)
         self.filename = "DUNE:UNITS.SHP"
-        tiles = airunit_row(45) + airunit_row(48)
+        self.tiles = airunit_row(45) + airunit_row(48)
 
 class ObjPic_Frigate(GameDataConst):
     def __init__(self):
         GameDataConst.__init__(self)
         self.filename = "DUNE:UNITS.SHP"
-        tiles = airunit_row(60)
+        self.tiles = airunit_row(60)
 
 class ObjPic_Ornithopter(GameDataConst):
     def __init__(self):

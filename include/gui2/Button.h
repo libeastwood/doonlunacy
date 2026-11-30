@@ -12,7 +12,7 @@ class Button : public Widget
     public:
         boost::signals2::signal<void ()> onClick;
         
-        virtual bool handleButtonUp(uint8_t button, SPoint p);
+        virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);
 };
 
 
@@ -27,7 +27,7 @@ class GraphicButton : public Button
         virtual void draw(Image& dest, SPoint off);
 
         virtual bool handleButtonDown(uint8_t button, SPoint p);
-        virtual bool handleButtonUp(uint8_t button, SPoint p);
+        virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);
 
     protected:
     	friend class SelectionBox;

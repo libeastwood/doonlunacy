@@ -2,6 +2,7 @@
 #define DOONLUNACY_CAMPAIGNCHECKPOINT_H
 
 #include <optional>
+#include <string>
 #include "houses.h"
 
 struct CampaignCheckpoint {
@@ -10,5 +11,8 @@ struct CampaignCheckpoint {
 };
 
 std::optional<CampaignCheckpoint> loadCampaignCheckpoint();
+std::string cityCampaignPath(int mission);
+int loadCityCheckpoint();
+void saveCityCheckpoint(int mission);
 void saveCampaignCheckpoint(HOUSETYPE house, int scenario);
 #endif

@@ -56,6 +56,21 @@ void TerrainClass::draw(Image& dest, SPoint pos)
     {
         Rect source(m_tile*BLOCKSIZE, 0, BLOCKSIZE, BLOCKSIZE);
         m_img->blitTo(dest, source, pos);
+        if (m_roadOwner >= 0) {
+            // Connect the centre of each road tile to its cardinal neighbours.
+            auto* map = GameMan::Instance()->GetMap();
+            const auto roadAt = [map](SPoint tile) {
+                return map->cellExists(tile) && map->getCell(tile)->roadOwner() >= 0;
+            };
+            const SPoint tile(x,y);
+            const int left = roadAt(tile + SPoint(-1,0)) ? 0 : 5;
+            const int top = roadAt(tile + SPoint(0,-1)) ? 0 : 5;
+            const int right = roadAt(tile + SPoint(1,0)) ? BLOCKSIZE : 11;
+            const int bottom = roadAt(tile + SPoint(0,1)) ? BLOCKSIZE : 11;
+            dest.fillRect(COLOUR_DARKGREY, Rect(pos.x+left,pos.y+5,right-left,6));
+            dest.fillRect(COLOUR_DARKGREY, Rect(pos.x+5,pos.y+top,6,bottom-top));
+            dest.fillRect(COLOUR_LIGHTGREY, Rect(pos.x+7,pos.y+7,2,2));
+        }
         
         if (m_hideTile != Terrain_HiddenFull)
         {

@@ -33,6 +33,42 @@ The default is DUNE2 relative to the working directory. The game_dir setting
 points to the directory containing python/. DOONLUNACY_CONFIG_DIR can select
 a separate configuration directory, for example for a test run.
 
+City building
+-------------
+
+Single Player > City campaign starts DuneCity's ten Atreides missions. The
+Mentat gives each briefing. Victory advances to the next map. The campaign
+button resumes at the start of your current city mission. For free play, use
+Single Player > Skirmish, choose a house and scenario, then select Start city.
+The original Dune II PAKs supply the RTS units, sounds and interface.
+
+Select a Construction Yard. Use Next building to choose a plan, click its
+name and price in the top bar, then click the map to build. A zone costs 100
+credits and occupies a two-by-two plot. It can extend onto sand if some rock
+anchors it. Roads cost 10 credits, extend your construction reach, and allow
+vehicles through. With a yard selected, Shift+R activates the road tool. Drag
+across explored terrain to lay a connected road, click again to continue, or
+press Escape to stop. A stationary MCV on an open patch of rock deploys a yard
+with D. Build windtraps to supply power and roads between homes, shops and
+industry. Parks raise local land value. Police funding affects both coverage
+and expenses.
+
+The city clock has 48 days per 120-second year. Tax and expenses settle daily.
+The HUD shows population and the house tax rate. Tax - and Tax + adjust it
+between 0 and 20 percent. The Police button cycles funding in 25-percent
+steps. Tax receipts are limited by storage and kept separate from harvested
+spice. The sidebar Map button cycles through power, traffic, pollution, land
+value, crime, population and windtrap radius. Shift+C toggles housing, commerce
+and industry demand. Shift+B shows tax revenue, police expenses, storage and
+power production and consumption. Shift+1 through Shift+8 select the layers
+directly. Outlines run from grey (zero) through blue, yellow and orange to red
+(high). Policy and building data live in python/city.py and city_buildings.py.
+Use the Box button or Ctrl+Shift+F to cycle Box, Pincer, Column, Staggered
+and Echelon. The selected ground units form up immediately. A group move
+faces its target and travels at the slowest member's pace. MCVs get a protected
+slot, and sonic units keep clear firing lanes. Aircraft and harvesters receive
+their ordinary movement orders. The map and sprite credits are in city/SOURCES.
+
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click
 an empty tile to move it or a visible enemy to attack it. Drag a selection
@@ -41,7 +77,12 @@ across nearby open tiles. Left-click the radar to center the camera on that
 part of the map. Right-click it to move or attack with your selected units.
 Pan the camera with the arrow keys or by moving the mouse to a map edge.
 Press S to stop the selected units. Use Ctrl plus a number key to save a
-control group and the number key on its own to recall it.
+control group. Alt+number adds units to a saved group. A number recalls the
+group, Shift+number adds it to your selection, and recalling the selected
+group again centers the camera. T selects matching unit types on screen,
+Ctrl+T selects those types across the map, and Ctrl+A selects your armed units.
+Double-click an owned unit for matching types on screen. Ctrl+double-click
+includes matching units outside the view.
 Use Pause in the top bar to stop the battle while you inspect the map and
 select units. Use Resume to continue and issue orders again.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory

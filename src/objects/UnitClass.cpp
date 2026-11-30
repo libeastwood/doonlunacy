@@ -281,6 +281,7 @@ bool UnitClass::setDestination(ConstSPoint realDestination, uint32_t status)
     if (!ObjectClass::setDestination(realDestination, status))
         return false;
 
+    m_speedCap = NONE;
     m_trackingTarget = false;
     m_pathList.clear();
     m_checkTimer = 0;
@@ -294,6 +295,12 @@ bool UnitClass::setDestination(ConstSPoint realDestination, uint32_t status)
         playConfirmSound();
 
     return true;
+}
+
+void UnitClass::setFormationDestination(SPoint tile, float pace)
+{
+    if (setDestination(tile * BLOCKSIZE + BLOCKSIZE / 2, STATUS_DEFAULT))
+        m_speedCap = pace;
 }
 
 void UnitClass::setGuardPoint(UPoint newGuardPoint)

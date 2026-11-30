@@ -23,6 +23,7 @@ class StructureClass : public ObjectClass
 	inline int getPowerRequirement() { return m_powerRequirement; }
 	
     void setJustPlaced();
+    void setCityFrame(int frame) { m_curAnimFrame = m_firstAnimFrame = m_lastAnimFrame = frame; }
 
   protected:
     ObjectPtr deployUnitNearby(const char* unit);

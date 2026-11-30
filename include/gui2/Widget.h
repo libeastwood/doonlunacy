@@ -45,7 +45,7 @@ class Widget : public Rect
 			@param p cursor location relative to the widget
 			@return true if the event was handled
 		*/
-        virtual bool handleButtonUp(uint8_t button, SPoint p);
+        virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);
 
 		/*!
 			called when a key is pressed

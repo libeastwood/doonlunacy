@@ -1,6 +1,8 @@
 #ifndef DUNE_MAPWIDGET_H
 #define DUNE_MAPWIDGET_H
 
+#include "FormationPlanner.h"
+
 #include "gui2/Widget.h"
 #include "GameMan.h"
 #include "MapClass.h"
@@ -9,6 +11,7 @@
 
 #include <array>
 #include <optional>
+#include <set>
 #include <vector>
 #include <list>
 
@@ -42,7 +45,7 @@ class MapWidget : public Widget {
     bool handleKeyDown(KeyInput* key);
     bool handleKeyUp(KeyInput* key);
     bool handleButtonDown(uint8_t button, SPoint p);
-    bool handleButtonUp(uint8_t button, SPoint p);    
+    bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);
 
     void setMapPosition(SPoint pos) { m_view = pos; }
     Rect visibleTiles() const;
@@ -51,19 +54,39 @@ class MapWidget : public Widget {
     bool issueUnitOrder(SPoint worldPosition);
     void setOrdersEnabled(bool enabled);
     std::shared_ptr<BuilderClass> getSelectedBuilder();
+    bool isLayingRoad() const { return m_buildingPlacement && m_buildingPlacement->road; }
     void beginBuildingPlacement(uint32_t builderId, std::size_t option);
     bool isPlacingBuilding() const { return m_buildingPlacement.has_value(); }
     void resetScenario(SPoint pos);
+    const char* cycleCityOverlay();
+    int cityHudPage() const { return m_cityHudPage; }
+    const char* formationName() const { return FormationPlanner::shapeName(m_formation); }
+    void cycleFormation();
+    const char* cityOverlayName() const;
     //@}
 
   private:
+    FormationPlanner::Shape m_formation = FormationPlanner::Shape::Box;
+    void moveInFormation(std::vector<UnitClass*>& units, SPoint destination, bool inPlace);
     void clearSelection();
+    void drawCityOverlay(Image& dest, SPoint origin, const Rect& view);
+    enum class Overlay { None, Power, Traffic, Pollution, Land, Crime, Population, Windtraps, Count };
+    int m_cityHudPage = 0;
+    Overlay m_overlay = Overlay::None;
     void pruneSelection();
-    void useControlGroup(std::size_t index, bool save);
+    void useControlGroup(std::size_t index, KeyModifiers modifiers);
+    void selectMatchingUnits(bool combat, bool wholeMap);
+    void replaceSelection(ObjectMap selection);
   
     bool m_mouseButtonDown;
     bool m_ordersEnabled = true;
-    struct Placement { uint32_t builder; std::size_t option; };
+    struct Placement {
+        uint32_t builder;
+        std::size_t option;
+        bool road = false;
+        std::optional<SPoint> stroke;
+    };
+    void paintRoadTo(SPoint tile);
     std::optional<Placement> m_buildingPlacement;
     KeyModifiers m_modPressed;
     SPoint m_selectStart;
@@ -85,7 +108,7 @@ class MapWidget : public Widget {
      */
     SPoint m_view;
     ObjectMap m_selectedList;
-    std::array<std::vector<uint32_t>, 10> m_controlGroups;
+    std::array<std::set<uint32_t>, 10> m_controlGroups;
 };
 
 #endif // DUNE_MAPWIDGET_H

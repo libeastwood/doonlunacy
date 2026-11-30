@@ -13,6 +13,7 @@
 #include "Settings.h"
 #include "objects/BuilderClass.h"
 #include "states/SingleMenu.h"
+#include "states/SkirmishGame.h"
 
 namespace {
 
@@ -63,7 +64,7 @@ void watchCutscene()
     require(frames > 30 && !active("CutSceneState"), "cutscene stalled or ended prematurely");
 }
 
-void harvestQuota(GameMan& game)
+std::shared_ptr<BuilderClass> localYard(GameMan& game)
 {
     auto& player = game.LocalPlayer();
     std::shared_ptr<BuilderClass> yard;
@@ -72,6 +73,13 @@ void harvestQuota(GameMan& game)
             if (object->getOwner() == player && object->getObjectName() == "Const Yard")
                 yard = std::dynamic_pointer_cast<BuilderClass>(object);
     require(yard && !yard->constructionOptions().empty(), "missing construction yard");
+    return yard;
+}
+
+void harvestQuota(GameMan& game)
+{
+    auto& player = game.LocalPlayer();
+    const auto yard = localYard(game);
     const auto& options = yard->constructionOptions();
     auto refinery = std::find_if(options.begin(), options.end(),
         [](const auto& plan) { return plan.structure == "Refinery"; });
@@ -84,6 +92,142 @@ void harvestQuota(GameMan& game)
     for (int i = 0; i < 100000 && game.getCampaignOutcome() == SkirmishOutcome::Ongoing; ++i)
         game.Update(.08f);
     require(player.getStoredSpice() >= game.campaignObjective().quota, "harvest quota not reached");
+}
+
+void checkCity()
+{
+    auto* root = Application::Instance()->RootState();
+    auto& game = *GameMan::Instance();
+    for (int mission = 1; mission <= 10; ++mission) {
+        require(game.LoadScenario(cityCampaignPath(mission), HOUSE_ATREIDES, true, 0, true),
+                "city campaign map did not load");
+        require(game.GetMap()->w >= 96 && game.GetMap()->h >= 96 && !game.cityBriefing.empty(),
+                "missing city map or briefing");
+        if (mission == 8) {
+            ObjectPtr mcv;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, unit] : group->second)
+                    if (unit->getOwner() == game.LocalPlayer() && unit->getObjectName() == "MCV")
+                        mcv = unit;
+            require(bool(mcv), "Tuono Crossing did not supply an MCV");
+            auto* map = game.GetMap();
+            bool deployed = false;
+            for (int y = 1; y < map->h - 1 && !deployed; ++y)
+                for (int x = 1; x < map->w - 1 && !deployed; ++x) {
+                    const SPoint tile(x, y);
+                    if (map->getCell(tile)->isRock() && !map->getCell(tile)->hasAGroundObject()) {
+                        mcv->setPosition(tile);
+                        deployed = game.deployCityMCV(mcv);
+                    }
+                }
+            require(deployed, "MCV failed to deploy on open rock");
+        }
+        localYard(game);
+        if (mission == 7) {
+            // The authored wall opens twelve minutes into the mission.
+            game.Update(720.0f);
+            require(game.cityCaption().find("breached") != std::string::npos, "missing Shield Wall event");
+            int worms = 0;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getObjectName() == "Sandworm")
+                        ++worms;
+            require(worms == 2, "missing breach worms");
+        }
+        game.Update(.04f);
+    }
+    root->PushState(new SkirmishGameState(HOUSE_ATREIDES, 1, SkirmishGameState::Mode::City));
+    frame();
+    frame();
+    auto& player = game.LocalPlayer();
+    const auto yard = localYard(game);
+    const auto& options = yard->constructionOptions();
+    auto* map = game.GetMap();
+    bool roadDrawn = false;
+    const auto road = std::find_if(options.begin(), options.end(), [](const auto& option) {
+        return option.structure == "Road";
+    });
+    require(road != options.end(), "missing road construction plan");
+    MapWidget drawing;
+    drawing.setSize(UPoint(3 * BLOCKSIZE, BLOCKSIZE));
+    for (int y = 0; y < map->h && !roadDrawn; ++y)
+        for (int x = 0; x + 2 < map->w && !roadDrawn; ++x) {
+            bool clear = true;
+            for (int dx = 0; dx < 3; ++dx) {
+                auto* cell = map->getCell(SPoint(x+dx, y));
+                clear &= cell->isRock() && !cell->isMountain() && !cell->hasAGroundObject() &&
+                         cell->isExplored(player.getPlayerNumber()) && cell->roadOwner() < 0;
+            }
+            if (!clear)
+                continue;
+            drawing.setMapPosition(SPoint(x, y));
+            drawing.beginBuildingPlacement(yard->getObjectID(), road - options.begin());
+            drawing.handleButtonDown(SDL_BUTTON_LEFT, SPoint(1, 1));
+            if (map->getCell(SPoint(x, y))->roadOwner() == player.getHouse()) {
+                const int afterFirst = player.getCredits();
+                drawing.handleMotion(SPoint(2*BLOCKSIZE+1, 1));
+                require(player.getCredits() == afterFirst - 2 * road->cost &&
+                        map->getCell(SPoint(x+2, y))->roadOwner() == player.getHouse(), "disconnected road stroke");
+                roadDrawn = true;
+            }
+            drawing.handleButtonUp(SDL_BUTTON_LEFT, SPoint(2*BLOCKSIZE+1, 1));
+        }
+    require(roadDrawn, "could not draw a road through the native map widget");
+    const auto build = [&](const char* name) {
+        const auto plan = std::find_if(options.begin(), options.end(), [name](const auto& option) {
+            return option.structure == name;
+        });
+        require(plan != options.end(), name);
+        auto* map = game.GetMap();
+        const int balance = player.getCredits();
+        for (int y = 0; y < map->h; ++y)
+            for (int x = 0; x < map->w; ++x)
+                if (yard->placeBuilding(player, SPoint(x,y), plan - options.begin())) {
+                    require(player.getCredits() == balance - plan->cost, "wrong city construction cost");
+                    return;
+                }
+        throw std::runtime_error(std::string("could not place ") + name);
+    };
+    build("Road");
+    build("Windtrap");
+    build("Residential Zone");
+    build("Commercial Zone");
+    build("Industrial Zone");
+    frame();
+    const int balance = player.getCredits();
+    for (int day = 0; day < 96; ++day)
+        game.Update(2.5f);
+    require(game.cityCaption().find("Pop 0 ") == std::string::npos, "city did not grow");
+    require(player.getCredits() > balance && player.getStoredSpice() == 0, "tax counted as harvested spice");
+    const auto running = game.cityCaption();
+    game.Update(120, false);
+    require(game.cityCaption() == running, "city advanced with battle paused");
+    game.changeCityTax(20);
+    require(game.cityCaption().find("Tax 20%") != std::string::npos, "tax cap");
+    game.changePoliceFunding(-25);
+    require(game.policeFunding() == 75, "police budget");
+    frame();
+    root->PopState();
+    frame();
+    require(!game.isCityGame(), "city rules leaked into next game");
+
+    // Walk the campaign UI and its checkpoint boundary. Remove enemy buildings
+    // to isolate the transitions from battle tactics, as in the retail campaign.
+    root->PushState(new SkirmishGameState(HOUSE_ATREIDES, 1, SkirmishGameState::Mode::CityCampaign));
+    for (int mission = 1; mission <= 10; ++mission) {
+        dismissBriefing();
+        require(loadCityCheckpoint() == mission, "city campaign checkpoint");
+        for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+            if (group->first & OBJECT_STRUCTURE)
+                for (const auto& [id, enemy] : group->second)
+                    if (enemy->getOwner() != game.LocalPlayer())
+                        enemy->destroy();
+        game.Update(120.0f);
+        require(game.cityMissionOutcome() == SkirmishOutcome::Victory, "city conquest failed");
+        dismissBriefing();
+        click({550, 83});
+    }
+    require(!active("SkirmishGameState") && loadCityCheckpoint() == 1, "city finale or progress reset failed");
 }
 
 void finishConquestObjective(GameMan& game)
@@ -192,10 +336,16 @@ void playHouse(HOUSETYPE house)
 
 } // namespace
 
-int main() try
+int main(int argc, char** argv) try
 {
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
+    if (argc == 2 && std::string_view(argv[1]) == "city") {
+        checkCity();
+        Application::Destroy();
+        Settings::Destroy();
+        return 0;
+    }
     checkResumeAndRetry();
     for (HOUSETYPE house : {HOUSE_ATREIDES, HOUSE_ORDOS, HOUSE_HARKONNEN}) {
         for (int scenario = 1; scenario <= 22; ++scenario) {
@@ -208,6 +358,9 @@ int main() try
     Application::Destroy();
     Settings::Destroy();
     return 0;
+} catch (const python::error_already_set&) {
+    PyErr_Print();
+    return 1;
 } catch (const eastwood::Exception& error) {
     std::cerr << error.getLocation() << ": " << error.getMessage() << '\n';
     return 1;

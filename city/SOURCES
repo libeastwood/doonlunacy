@@ -1,0 +1,18 @@
+DuneCity 1.0.880
+https://github.com/dunecity-project/dunecity/tree/2c8c3deb139ac09e26b5d779aecbff20acf9440e
+
+The ten unmodified maps in campaign/ are by DuneCity. Their BASIC sections
+identify the author and CC-BY-SA license. They come from data/maps/singleplayer/.
+
+The PCX tile graphics are adapted from imported_sprites/micropolis/ at that
+revision. The 2x2 composites are repacked for libeastwood. The park uses a
+16x16 tile from atlases/park.png. The art notices and license are in NOTICE.txt
+and COPYING. Upstream made the composites from Micropolis tile art.
+
+City population tiers, tax weights, building parameters and the city calendar
+in python/city.py are adapted from DuneCity's include/dunecity/ and
+config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code license.
+
+The C++ formation planner is adapted from include/FormationPlanner.h and
+src/FormationPlanner.cpp at the same revision. It uses Doon Lunacy's unit
+types, speeds, map occupancy and movement orders.

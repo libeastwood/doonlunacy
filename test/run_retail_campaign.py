@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 
 def main():
-    executable, data = sys.argv[1:]
+    executable, data, *arguments = sys.argv[1:]
     config = {
         "data_dir": str(Path(data).resolve()),
         "sound": {"music_on": False, "sound_on": False},
@@ -19,7 +19,7 @@ def main():
         environment = dict(os.environ, DOONLUNACY_CONFIG_DIR=directory,
                            SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
                            PYTHONDONTWRITEBYTECODE="1")
-        subprocess.run([executable], env=environment, check=True)
+        subprocess.run([executable, *arguments], env=environment, check=True)
 
 
 if __name__ == "__main__":

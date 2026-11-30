@@ -5,7 +5,7 @@
 #include "Application.h"
 #include "Gfx.h"
 
-bool Button::handleButtonUp(uint8_t button, SPoint p)
+bool Button::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (!m_visible) return false;
     if (!contains(p)) return false;
@@ -67,12 +67,12 @@ bool GraphicButton::handleButtonDown(uint8_t button, SPoint p)
     return true;
 }
 
-bool GraphicButton::handleButtonUp(uint8_t button, SPoint p)
+bool GraphicButton::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (!m_visible) return false;   
     m_pressed = false;
 	m_surface = m_surfNormal;
-    return Button::handleButtonUp(button, p);
+    return Button::handleButtonUp(button, p, clicks);
 }
 
 // ------------------------------------------------------------------
