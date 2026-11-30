@@ -315,7 +315,10 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         std::optional<LanDiscovery> joiningObserver;
         if (discover) {
             auto alternate = MatchSession::host(1, 0, true);
-            LanDiscovery announcer(false), observer(true);
+            LanDiscovery announcer(false);
+            // Begin searching just after the host broadcast, with its next heartbeat a second away.
+            announcer.announce(alternate->port(), LanDiscovery::Details{1, true});
+            LanDiscovery observer(true);
             bool sawLegacy = false, sawVersus = false, sawCampaign = false;
             auto browseFor = [&](int milliseconds, bool advertise) {
                 const auto end = Clock::now() + std::chrono::milliseconds(milliseconds);
@@ -335,6 +338,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
             };
             click(browse);
             browseFor(250, true);
+            check(sawLegacy && sawVersus, "opening LAN search did not solicit a fresh host announcement");
             std::ofstream(firstListed) << alternate->port();
             waitForMark(reopened);
             browseFor(2200, true); // Repeated announcements, two ports on the same address.

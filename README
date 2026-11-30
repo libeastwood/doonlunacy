@@ -45,7 +45,8 @@ the battlefield. If they differ, the guest sees the reason and the host can
 accept another guest on the same port. Back cancels before the match starts. If a guest leaves the lobby,
 the host can accept another guest and both confirm again.
 On the same IPv4 LAN, click Find LAN game to fill in the address and game port
-of a waiting host. When several hosts appear, click the LAN button to cycle
+of a waiting host. Opening the list asks waiting hosts to announce immediately.
+Periodic announcements also appear in the list. When several hosts appear, click the LAN button to cycle
 through their addresses and ports. The LAN button shows the selected host’s
 mission number and Co-op or Versus mode when advertised. Click Join network game
 to confirm the setup with the host. When a host closes its lobby or accepts a guest, its game disappears from
