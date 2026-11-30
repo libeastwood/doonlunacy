@@ -160,7 +160,7 @@ class Lobby final : public MainMenuBaseState {
             session->poll();
             if (discovery && session->isHost() && !session->inLobby() &&
                 !session->started() && session->error().empty())
-                discovery->announce(session->port());
+                discovery->announce(session->port(), LanDiscovery::Details{session->mission(), session->duel()});
             if (!session->error().empty()) {
                 const auto reason = session->error();
                 session.reset();
@@ -224,6 +224,8 @@ class Lobby final : public MainMenuBaseState {
     struct LanGame {
         LanDiscovery::Endpoint endpoint;
         LanDiscovery::Clock::time_point lastSeen;
+        std::optional<LanDiscovery::Details> details;
+        LanDiscovery::Clock::time_point detailsSeen;
     };
     std::vector<LanGame>::iterator selectedHost() {
         return std::find_if(lanGames.begin(), lanGames.end(), [this](const LanGame& game) {
@@ -245,7 +247,13 @@ class Lobby final : public MainMenuBaseState {
             caption = selectedLan ? "Host left - searching" : "Searching LAN...";
         else if (current == lanGames.end())
             caption = "Host left - choose next";
-        else if (lanGames.size() == 1)
+        else if (current->details) {
+            caption = "M" + std::to_string(current->details->mission) +
+                      (current->details->duel ? " Versus" : " Co-op");
+            if (lanGames.size() > 1)
+                caption += "  " + std::to_string(current - lanGames.begin() + 1) + "/" +
+                           std::to_string(lanGames.size()) + " >";
+        } else if (lanGames.size() == 1)
             caption = "Found - click Join";
         else
             caption = "LAN " + std::to_string(current - lanGames.begin() + 1) + "/" +
@@ -258,16 +266,23 @@ class Lobby final : public MainMenuBaseState {
         constexpr auto lifetime = std::chrono::seconds(4);
         bool changed = std::erase_if(lanGames, [&](const LanGame& game) { return now - game.lastSeen >= lifetime; }) != 0;
         if (auto found = discovery->receive()) {
-            const auto entry = std::find_if(lanGames.begin(), lanGames.end(),
-                [&](const LanGame& game) { return game.endpoint == *found; });
-            if (entry != lanGames.end())
-                entry->lastSeen = now;
-            else if (lanGames.size() < 64) {
-                lanGames.push_back({*found, now});
+            auto entry = std::find_if(lanGames.begin(), lanGames.end(),
+                [&](const LanGame& game) { return game.endpoint == found->endpoint; });
+            if (entry == lanGames.end() && lanGames.size() < 64) {
+                lanGames.push_back({found->endpoint, now, {}, {}});
+                entry = std::prev(lanGames.end());
                 changed = true;
             }
-            if (!selectedLan)
-                selectHost(*found);
+            if (entry != lanGames.end()) {
+                entry->lastSeen = now;
+                if (found->details || (entry->details && now - entry->detailsSeen >= lifetime)) {
+                    changed |= entry->details != found->details;
+                    entry->details = found->details;
+                    entry->detailsSeen = now;
+                }
+                if (!selectedLan)
+                    selectHost(entry->endpoint);
+            }
         }
         if (lanGames.empty() && now >= searchUntil && !selectedLan) {
             cancelSearch();
