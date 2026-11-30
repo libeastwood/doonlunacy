@@ -293,10 +293,11 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         root->PushState(multiplayerMenu());
         render(0);
         const int x = size.x / 2;
-        const int row = std::min(size.y / 2 + 36, size.y - (9 * 22 + 55)) + 55;
+        const int row = std::min(size.y / 2 + 36, size.y - (10 * 22 + 55)) + 55;
         unsigned port = 0;
         std::ifstream(portFile) >> port;
-        setLobbyPort(x, row, std::to_string(port));
+        const bool discover = !host && std::getenv("DOON_TEST_LAN_DISCOVERY");
+        setLobbyPort(x, row, discover ? "0" : std::to_string(port));
         const SPoint connect{x, row + (host ? 4 : 7) * 22};
         // The host may still be playing alone on the old port after the guest leaves.
         const auto reopened = portFile.string() + ".reopened";
@@ -304,6 +305,14 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
             while (!std::filesystem::exists(reopened)) {
                 check(Clock::now() < timeout, "host did not reopen its lobby");
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        if (discover) {
+            click({x, row + 8 * 22});
+            const auto searchEnd = Clock::now() + std::chrono::seconds(2);
+            while (Clock::now() < searchEnd) {
+                render(0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
         }
         click(connect);
@@ -405,7 +414,7 @@ void checkLobbyPort(int menuRow) {
     click({x, menuRow + 4 * 22});
     auto guest = MatchSession::join("127.0.0.1", port);
     ready(*guest, 4);
-    click({x, menuRow + 8 * 22});
+    click({x, menuRow + 9 * 22});
 }
 
 void splitScreen() {
@@ -413,7 +422,7 @@ void splitScreen() {
     root->PushState(multiplayerMenu());
     render(.02f);
     const auto size = Settings::Instance()->GetResolution();
-    const int menuRow = std::min(size.y / 2 + 36, size.y - (9 * 22 + 55)) + 55;
+    const int menuRow = std::min(size.y / 2 + 36, size.y - (10 * 22 + 55)) + 55;
     checkLobbyPort(menuRow);
     for (int step = 0; step < 2; ++step)
         click({size.x / 2, menuRow + 66}); // Select Medium.
