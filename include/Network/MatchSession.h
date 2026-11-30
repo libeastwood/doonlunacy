@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-enum class OrderKind : uint32_t { Move, ForceAttack, Attack, Formation, Stop, Build, Produce, Deploy, Tax, Police, Ready };
+enum class OrderKind : uint32_t { Move, ForceAttack, Attack, Formation, Stop, Build, Produce, Deploy, Tax, Police, Ready, MatchPause };
 
 struct PlayerOrder {
     OrderKind kind;

@@ -10,7 +10,7 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0004; // Mission setup includes the host game speed.
+constexpr uint32_t protocol = 0x444c0005; // Shared pause requests travel in the turn order list.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
 
@@ -119,7 +119,7 @@ struct MatchSession::Impl {
         remote.emplace();
         peerDigest = word(data, 2) | (uint64_t(word(data, 3)) << 32);
         for (size_t i = frameHeader; i < data.size() / 4; i += orderWords) {
-            if (word(data, i) > static_cast<uint32_t>(OrderKind::Ready)) {
+            if (word(data, i) > static_cast<uint32_t>(OrderKind::MatchPause)) {
                 failure = "Unknown order";
                 return;
             }

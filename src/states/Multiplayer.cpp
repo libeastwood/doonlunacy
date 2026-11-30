@@ -22,6 +22,7 @@
 
 namespace {
 constexpr int toolbarHeight = 56;
+constexpr int pauseWidth = 52;
 
 class ConnectionField final : public BoringButton {
   public:
@@ -242,6 +243,8 @@ struct Commander {
     HOUSETYPE house = HOUSE_ATREIDES;
     MapWidget map;
     std::function<bool()> acknowledge;
+    std::function<void()> requestPause;
+    Label pauseLabel{"Pause"}, resumeLabel{"Resume"};
     Label heading, action, city;
     Label next{"Next"}, lower{"Tax -"}, raise{"Tax +"};
     std::string headingText, actionText, cityText;
@@ -274,6 +277,10 @@ struct Commander {
             map.handleButtonUp(button, point, clicks);
             return;
         }
+        if (button == SDL_BUTTON_LEFT && point.y < 16 && point.x >= map.w - pauseWidth) {
+            requestPause();
+            return;
+        }
         if (point.y >= toolbarHeight) {
             map.handleButtonDown(button, point);
             return;
@@ -304,7 +311,7 @@ struct Commander {
                 map.cycleFormation();
         }
     }
-    void draw(bool split, int slot, int mission, const std::string &status, Image &target, SPoint offset) {
+    void draw(bool split, int slot, int mission, const std::string &status, bool finished, bool paused, Image &target, SPoint offset) {
         GameMan::PlayerView view(*GameMan::Instance(), house);
         surface->fillRect(0);
         map.draw(*surface, {});
@@ -327,6 +334,8 @@ struct Commander {
         label(action, actionText, choice);
         label(city, cityText, "Police " + std::to_string(game.policeFunding()) + "%");
         heading.draw(*surface, {2, 1});
+        if (!finished)
+            (paused ? resumeLabel : pauseLabel).draw(*surface, {map.w - pauseWidth, 1});
         next.draw(*surface, {2, 18});
         action.draw(*surface, SPoint(map.w / 3 + 2, 18));
         lower.draw(*surface, {2, 38});
@@ -357,8 +366,12 @@ struct MultiplayerGame::Match final : Widget {
                 seats[0].house = HOUSE_HARKONNEN;
         }
         for (size_t i = 0; i < seats.size(); ++i) {
+            seats[i].requestPause = [this, i] {
+                if (!finished() && status.empty() && pending[i].size() < MatchSession::maxOrders * 8)
+                    pending[i].push_back({OrderKind::MatchPause, 0, 0, 0, pauseRevision});
+            };
             seats[i].map.sendOrder = [this, i](const PlayerOrder &order) {
-                if (!status.empty() || finished() || pending[i].size() >= MatchSession::maxOrders * 8)
+                if (!status.empty() || finished() || paused() || pending[i].size() >= MatchSession::maxOrders * 8)
                     return false;
                 pending[i].push_back(order);
                 return true;
@@ -383,6 +396,9 @@ struct MultiplayerGame::Match final : Widget {
     SkirmishOutcome outcome = SkirmishOutcome::Ongoing;
     std::array<bool, 2> ready{};
     uint32_t round = 0;
+    // Each change consumes one revision, so simultaneous clicks only change state once.
+    uint32_t pauseRevision = 0;
+    bool paused() const { return pauseRevision % 2 != 0; }
     bool finished() const { return outcome != SkirmishOutcome::Ongoing; }
     float accumulated = 0;
     uint64_t content = 0;
@@ -407,13 +423,15 @@ struct MultiplayerGame::Match final : Widget {
         std::string message = status.empty() ? resultText : status;
         if (status.empty() && finished())
             message += network && network->continuingAlone() ? " - click to continue" : " - both click to continue";
+        if (message.empty() && paused())
+            message = "Paused";
         if (message.empty() && network && network->continuingAlone())
             message = "Guest left - " + std::to_string(GameMan::Instance()->LocalPlayer().getCredits()) + " cr";
         if (message.empty() && network && network->waitingForPeer())
             message = "Waiting for other player...";
-        seats[0].draw(split(), 0, mission, message, screen, off);
+        seats[0].draw(split(), 0, mission, message, finished(), paused(), screen, off);
         if (split())
-            seats[1].draw(true, 1, mission, message, screen, off + SPoint(w / 2, 0));
+            seats[1].draw(true, 1, mission, message, finished(), paused(), screen, off + SPoint(w / 2, 0));
     }
     bool handleMotion(SPoint p) override {
         if (!split() && loaded) {
@@ -439,6 +457,10 @@ struct MultiplayerGame::Match final : Widget {
         }
         if (!loaded)
             return false;
+        if (key->sym == SDLK_PAUSE || key->sym == SDLK_F6) {
+            seats[keyboardSeat].requestPause();
+            return true;
+        }
         GameMan::PlayerView view(*GameMan::Instance(), seats[keyboardSeat].house);
         return seats[keyboardSeat].map.handleKeyDown(key);
     }
@@ -599,13 +621,17 @@ int MultiplayerGame::Execute(float dt) {
         } else {
             commands.swap(m.pending);
         }
+        const bool wasPaused = m.paused();
         for (size_t seat = 0; seat < commands.size(); ++seat) {
             GameMan::PlayerView view(game, m.duel && seat == 1 ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
             for (const auto &order : commands[seat]) {
                 if (m.finished()) {
                     if (order.kind == OrderKind::Ready)
                         m.ready[seat] = true;
-                } else if (order.kind != OrderKind::Ready) {
+                } else if (order.kind == OrderKind::MatchPause) {
+                    if (order.argument == m.pauseRevision)
+                        ++m.pauseRevision;
+                } else if (!wasPaused && order.kind != OrderKind::Ready) {
                     applyPlayerOrder(game, order);
                 }
             }
@@ -630,10 +656,13 @@ int MultiplayerGame::Execute(float dt) {
             }
             continue;
         }
+        if (wasPaused)
+            continue;
         for (int tick = 0; tick < 3; ++tick)
             game.Update(step);
         m.outcome = m.duel ? game.getSkirmishOutcome() : game.cityMissionOutcome();
         if (m.finished()) {
+            if (m.paused()) ++m.pauseRevision;
             if (m.outcome == SkirmishOutcome::Draw)
                 m.resultText = "Draw";
             else if (m.duel)
