@@ -5,6 +5,7 @@
 #include "DataCache.h"
 #include <set>
 #include "Network/MatchOrders.h"
+#include "objects/BuilderClass.h"
 #include "Settings.h"
 
 #include <algorithm>
@@ -113,6 +114,7 @@ struct BattleView {
     std::vector<std::vector<int>> tiles;
     std::set<std::string> sheets;
     std::string orderFeedback;
+    SkirmishOutcome outcome = SkirmishOutcome::Ongoing;
 };
 
 std::string sheetKey(std::string name, int house)
@@ -131,7 +133,10 @@ void snapshot(GameMan& game, BattleView& view)
     }
     const auto& player = game.LocalPlayer();
     std::ostringstream out;
-    out << '{';
+    const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
+                         view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
+    out << "{\"credits\":" << player.getCredits() << ",\"spice\":" << player.getStoredSpice()
+        << ",\"quota\":" << game.campaignObjective().quota << ",\"result\":" << std::quoted(result) << ',';
     if (!view.orderFeedback.empty()) {
         out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
         view.orderFeedback.clear();
@@ -205,7 +210,20 @@ void snapshot(GameMan& game, BattleView& view)
                 << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
                 << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
-                                       obj->getOwner().getTeam() != player.getTeam()) << "}]";
+                                       obj->getOwner().getTeam() != player.getTeam());
+            const auto* builder = dynamic_cast<const BuilderClass*>(obj.get());
+            if (builder && obj->getOwner() == player && !builder->constructionOptions().empty()) {
+                out << ",\"plans\":[";
+                bool first = true;
+                for (const auto& plan : builder->constructionOptions()) {
+                    if (!first) out << ',';
+                    out << "{\"name\":" << std::quoted(plan.structure) << ",\"cost\":" << plan.cost
+                        << ",\"width\":" << plan.footprint.x << ",\"height\":" << plan.footprint.y << '}';
+                    first = false;
+                }
+                out << ']';
+            }
+            out << "}]";
             comma = true;
         }
     }
@@ -236,6 +254,10 @@ int main(int argc,char** argv) try
         in >> op;
         uint32_t id;
         if (op=="quit") break;
+        if (view.outcome != SkirmishOutcome::Ongoing) {
+            if (op=="tick") snapshot(game,view);
+            continue;
+        }
         if (op=="pilot" && in >> id) {
             auto next = std::dynamic_pointer_cast<UnitClass>(game.getObject(id));
             if (next && next->canPilot()) {
@@ -246,7 +268,7 @@ int main(int argc,char** argv) try
         } else if (op=="leave" && pilot) {
             pilot->endPilot();
             pilot.reset();
-        } else if (!pilot && (op=="move" || op=="attack" || op=="stop") && in >> id) {
+        } else if (!pilot && (op=="move" || op=="attack" || op=="stop" || op=="build") && in >> id) {
             PlayerOrder order{OrderKind::Stop, id};
             if (op=="move") {
                 order.kind = OrderKind::Move;
@@ -254,6 +276,9 @@ int main(int argc,char** argv) try
             } else if (op=="attack") {
                 order.kind = OrderKind::Attack;
                 if (!(in >> order.argument)) continue;
+            } else if (op=="build") {
+                order.kind = OrderKind::Build;
+                if (!(in >> order.x >> order.y >> order.argument)) continue;
             }
             view.orderFeedback = op + (applyPlayerOrder(game, order) ? " accepted" : " declined");
         } else if (op=="tick") {
@@ -267,6 +292,11 @@ int main(int argc,char** argv) try
                 if (pilot) pilot->pilotInput(std::remainder(heading,2.f*float(M_PI)),
                                              std::clamp(throttle,-1,1),trigger!=0);
                 game.Update(std::clamp(dt,0.f,.1f));
+                view.outcome = game.getCampaignOutcome();
+                if (pilot && view.outcome != SkirmishOutcome::Ongoing) {
+                    pilot->endPilot();
+                    pilot.reset();
+                }
             }
             snapshot(game,view);
         }

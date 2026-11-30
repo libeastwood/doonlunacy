@@ -58,6 +58,60 @@ func check_map_orders(field) -> void:
     root.push_input(stop, true)
     await await_feedback(field, "Stop Accepted")
 
+func check_refinery_mission(field) -> void:
+    var yard: Dictionary = {}
+    for actor in field.actors.values():
+        if not actor.plans.is_empty(): yard = actor
+    check(not yard.is_empty(), "mission lacks a construction yard")
+    if yard.is_empty(): return
+    field.focus_point = yard.body.position
+    field.update_camera()
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(yard.body.position))
+    await process_frame
+    check(field.selected == yard.id and field.build_menu.visible, "selecting the yard did not show its plans")
+    if not field.build_menu.visible: return
+    var build: Button = field.build_menu.get_child(0)
+    check(build.text.contains("Refinery") and not build.disabled, "refinery plan unavailable")
+    var funds: int = field.credits
+    var button_point := build.get_global_rect().get_center()
+    click_map(MOUSE_BUTTON_LEFT, button_point)
+    check(field.placing == 0 and field.footprint.visible, "build button did not enter placement")
+    var occupied: Vector2 = field.camera.unproject_position(yard.body.position)
+    click_map(MOUSE_BUTTON_RIGHT, occupied)
+    check(field.placing < 0 and field.credits == funds, "cancelled plan charged the player")
+    click_map(MOUSE_BUTTON_LEFT, button_point)
+    click_map(MOUSE_BUTTON_LEFT, occupied)
+    await await_feedback(field, "Cannot build there. Check rock, space and credits.")
+    check(field.credits == funds, "rejected plan charged the player")
+    # Open rock northwest of the yard in the retail Atreides starting map.
+    var site: Vector3 = Vector3(26.5,0,23.5) * field.TILE - field.live_origin
+    click_map(MOUSE_BUTTON_LEFT, button_point)
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
+    await await_feedback(field, "Build Accepted")
+    check(field.credits == funds - int(yard.plans[0].cost), "incorrect construction charge")
+    var harvester := false
+    # Advance the native simulation in ordinary ticks without waiting for real-time pacing.
+    field.set_physics_process(false)
+    var advanced := 0
+    var deadline := Time.get_ticks_msec() + 90000
+    while field.mission_result == "Ongoing" and Time.get_ticks_msec() < deadline:
+        var slice := Time.get_ticks_msec() + 15
+        while field.mission_result == "Ongoing" and Time.get_ticks_msec() < slice:
+            if not field.bridge.connected_to_battle: break
+            if field.bridge.waiting:
+                OS.delay_usec(250)
+                field.bridge._process(0)
+            else:
+                field.bridge.step(.1, 0, 0, false)
+                advanced += 1
+        if not harvester:
+            harvester = field.actors.values().any(func(a): return a.owned and a.kind == "Harvester")
+        await process_frame
+    check(harvester, "refinery failed to deploy its harvester")
+    check(field.mission_result == "Victory" and field.status.text == "Victory",
+        "spice delivery did not finish the native mission after %d ticks: %s" % [advanced,field.economy.text])
+    check(not field.build_menu.visible and not field.mode_button.visible, "finished mission still offered gameplay actions")
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -96,6 +150,7 @@ func run() -> void:
             field.toggle_pilot()
             check(field.pilot<0 and field.actors[id]==a,"returned to a different unit")
             await check_map_orders(field)
+            await check_refinery_mission(field)
         field.bridge.close()
     else:
         field.view_size = 48

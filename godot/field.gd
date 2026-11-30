@@ -22,9 +22,16 @@ var view_size := 33.0
 var terrain := MeshInstance3D.new()
 var title := Label.new()
 var status := Label.new()
+var economy := Label.new()
 var hint := Label.new()
 var crosshair := Label.new()
 var mode_button := Button.new()
+var build_menu := VBoxContainer.new()
+var menu_plans: Array = []
+var placing := -1
+var footprint := MeshInstance3D.new()
+var credits := 0
+var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
 var battle_tiles: MultiMesh
@@ -140,6 +147,14 @@ func build_environment() -> void:
     glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     ring.material_override = glow
     add_child(ring)
+    var slab := BoxMesh.new()
+    slab.size = Vector3(1, .04, 1)
+    var preview_material := material(Color(.45, .86, 1, .48))
+    preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    slab.material = preview_material
+    footprint.mesh = slab
+    footprint.visible = false
+    add_child(footprint)
 
 func build_hud() -> void:
     var layer := CanvasLayer.new()
@@ -147,7 +162,7 @@ func build_hud() -> void:
     var column := VBoxContainer.new()
     column.position = Vector2(20,16)
     layer.add_child(column)
-    for label in [title,status,hint,crosshair]:
+    for label in [title,status,economy,hint,crosshair]:
         label.mouse_filter = Control.MOUSE_FILTER_IGNORE
         label.add_theme_color_override("font_outline_color",Color("#221a13"))
         label.add_theme_constant_override("outline_size",5)
@@ -155,6 +170,8 @@ func build_hud() -> void:
     status.add_theme_font_size_override("font_size",16)
     hint.add_theme_font_size_override("font_size",15)
     column.add_child(title)
+    column.add_child(economy)
+    economy.hide()
     column.add_child(status)
     layer.add_child(hint)
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -168,6 +185,12 @@ func build_hud() -> void:
     mode_button.offset_bottom = 54
     mode_button.focus_mode = Control.FOCUS_NONE
     mode_button.pressed.connect(toggle_pilot)
+    layer.add_child(build_menu)
+    build_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    build_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    build_menu.offset_right = -20
+    build_menu.offset_top = 16
+    build_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
     layer.add_child(crosshair)
     crosshair.text = "+"
     crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -200,7 +223,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
         "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false,
-        "commandable":false,"hostile":false}
+        "commandable":false,"hostile":false,"plans":[]}
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
@@ -251,7 +274,7 @@ func pilotable(a: Dictionary) -> bool:
     return a.kind in ["Trike","Raider","Raider Trike"] or (not live and a.kind=="Harvester")
 
 func toggle_pilot() -> void:
-    if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle): return
+    if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
         focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
@@ -270,17 +293,30 @@ func _notification(what: int) -> void:
         toggle_pilot()
 
 func _unhandled_input(event: InputEvent) -> void:
+    if placing >= 0:
+        if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+            end_placement()
+        elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+            if event.button_index == MOUSE_BUTTON_LEFT:
+                var tile = tile_at(event.position)
+                if tile != null:
+                    bridge.order("build %d %d %d %d" % [selected,tile.x,tile.y,placing])
+            end_placement()
+        else:
+            return
+        get_viewport().set_input_as_handled()
+        return
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
             toggle_pilot()
             get_viewport().set_input_as_handled()
         elif event.keycode == KEY_TAB and pilot < 0:
-            var options := actors.keys().filter(func(id): return actors[id].commandable)
+            var options := actors.keys().filter(func(id): return actors[id].commandable or not actors[id].plans.is_empty())
             if not options.is_empty():
                 selected = options[(options.find(selected)+1)%options.size()]
                 focus_point = actors[selected].body.position
                 update_hud()
-        elif event.keycode == KEY_X and live and pilot < 0 and actors.has(selected) and actors[selected].commandable and bridge.connected_to_battle:
+        elif event.keycode == KEY_X and live and pilot < 0 and actors.has(selected) and actors[selected].commandable and bridge.connected_to_battle and mission_result == "Ongoing":
             bridge.order("stop %d" % selected)
             get_viewport().set_input_as_handled()
     if pilot >= 0:
@@ -301,7 +337,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func order_at(screen: Vector2) -> void:
     if live:
-        if not bridge.connected_to_battle: return
+        if not bridge.connected_to_battle or mission_result != "Ongoing": return
         var target := actor_at(screen, true)
         if target >= 0:
             bridge.order("attack %d %d" % [selected,target])
@@ -319,7 +355,7 @@ func actor_at(screen: Vector2, hostile := false) -> int:
     var hit := -1
     for id in actors:
         var a: Dictionary = actors[id]
-        if not (a.hostile if hostile else a.commandable): continue
+        if not (a.hostile if hostile else (a.commandable or not a.plans.is_empty())): continue
         var center: Vector3 = a.body.position + Vector3.UP*a.size*.22
         if camera.is_position_behind(center): continue
         var projected := camera.unproject_position(center)
@@ -332,6 +368,22 @@ func actor_at(screen: Vector2, hostile := false) -> int:
             hit = id
             nearest = gap
     return hit
+
+func tile_at(screen: Vector2):
+    var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+    if point == null: return null
+    var map_pos: Vector3 = (point + live_origin) / TILE
+    return Vector2i(floori(map_pos.x), floori(map_pos.z))
+
+func begin_placement(index: int) -> void:
+    placing = index
+    update_hud()
+    update_camera()
+
+func end_placement() -> void:
+    placing = -1
+    footprint.hide()
+    update_hud()
 
 func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
     return int(Input.is_physical_key_pressed(positive) or Input.is_physical_key_pressed(alternate)) - int(
@@ -348,7 +400,7 @@ func _physics_process(dt: float) -> void:
         focus_point += Vector3(steer,0,-thrust)*dt*view_size*.48
     if live:
         live_clock += dt
-        if live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
+        if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
             bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0)
             live_clock = 0
     else:
@@ -453,23 +505,57 @@ func update_camera() -> void:
         ring.position = actors[selected].body.position+Vector3.UP*.035
         ring.scale.x = actors[selected].size*.58
         ring.scale.z = ring.scale.x
+    if placing >= 0:
+        var tile = tile_at(get_viewport().get_mouse_position())
+        footprint.visible = tile != null
+        if tile != null:
+            var plan: Dictionary = menu_plans[placing]
+            footprint.scale = Vector3(plan.width * TILE, 1, plan.height * TILE)
+            footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
 
 func update_hud() -> void:
     title.text = "Atreides  •  Mission 1" if live else "Arrakis  •  Spice field"
     crosshair.visible = pilot>=0
-    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected]) or (live and not bridge.connected_to_battle)
+    var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
+    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
     mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
     hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
-        hint.text = "Click / Tab  Select unit     Right click  Move / attack     X  Stop     P  Pilot Trike"
+        hint.text = "Click / Tab  Select     Right click  Move / attack     X  Stop     P  Pilot Trike"
+    update_build_menu(orders_enabled)
+    if placing >= 0:
+        hint.text = "Place %s on open rock near your base     Left click  Build     Esc / right click  Cancel" % menu_plans[placing].name
+    if mission_result != "Ongoing":
+        hint.text = "WASD  Pan     Wheel  Zoom"
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
+func update_build_menu(orders_enabled: bool) -> void:
+    var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
+    if plans != menu_plans:
+        placing = -1
+        footprint.hide()
+        for button in build_menu.get_children():
+            build_menu.remove_child(button)
+            button.queue_free()
+        menu_plans = plans
+        for i in plans.size():
+            var button := Button.new()
+            button.text = "Build %s (%d cr)" % [plans[i].name,plans[i].cost]
+            button.focus_mode = Control.FOCUS_NONE
+            button.pressed.connect(begin_placement.bind(i))
+            build_menu.add_child(button)
+    for i in menu_plans.size():
+        build_menu.get_child(i).disabled = credits < menu_plans[i].cost
+    build_menu.visible = not menu_plans.is_empty() and placing < 0
+    mode_button.visible = menu_plans.is_empty() and mission_result == "Ongoing"
+
 func show_error(message: String) -> void:
     if pilot >= 0: toggle_pilot()
+    end_placement()
     status.text = message
     mode_button.disabled = true
 
@@ -485,7 +571,15 @@ func apply_snapshot(data: Dictionary) -> void:
         build_battle_terrain(data)
         status.text = "Live battle   •   Doon Lunacy"
     if data.has("order_feedback"):
-        status.text = str(data.order_feedback).capitalize()
+        status.text = "Cannot build there. Check rock, space and credits." if data.order_feedback == "build declined" else str(data.order_feedback).capitalize()
+    if data.has("result"):
+        credits = int(data.credits)
+        economy.text = "Credits  %d     Spice  %d / %d" % [credits, int(data.spice), int(data.quota)]
+        economy.show()
+        mission_result = str(data.result)
+        if mission_result != "Ongoing":
+            if pilot >= 0: toggle_pilot()
+            status.text = mission_result
     for tile in data.get("tiles",[]):
         refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
     if not data.has("objects"): return
@@ -503,6 +597,7 @@ func apply_snapshot(data: Dictionary) -> void:
         if row.size() > 10:
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
+            a.plans = row[10].get("plans", [])
         a["frame"] = int(row[9])
         a.body.position = pos
         a.heading = -float(row[4])*PI/4
