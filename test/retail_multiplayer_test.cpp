@@ -146,6 +146,11 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
     if (host) click(SPoint(size.x / 2, 43));
     advanceTurn();
     for (unsigned i = 0; i < 720; ++i) {
+        if (duel && !host && i == 40) {
+            KeyInput reconnect{SDLK_F5, SDL_KMOD_NONE};
+            check(app->RootWidget()->handleKeyDown(&reconnect) && wire->reconnecting(),
+                  "guest reconnect shortcut did not reopen the transport");
+        }
         if (!duel && i == 40) {
             // Suspend the host between turns. The guest must wait without simulating ahead.
             const auto observed = portFile.string() + ".waiting";
@@ -168,6 +173,11 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
                 // This click occurs after the current turn was sent and belongs to the next turn.
                 click(SPoint(size.x - 8, 43));
                 check(game.policeFunding() == 75, "queued input ran before the host resumed");
+                while (!wire->reconnecting()) {
+                    app->RootState()->Execute(0);
+                    check(wire->cycle() == turn && Clock::now() < timeout, "guest did not reconnect automatically");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
                 std::ofstream(observed) << turn;
                 while (wire->cycle() == turn) {
                     app->RootState()->Execute(0);

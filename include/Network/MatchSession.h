@@ -36,6 +36,8 @@ public:
     bool started() const;
     bool waitingForPeer() const;
     bool continuingAlone() const;
+    bool reconnecting() const;
+    void reconnect();
     const std::string& error() const;
     int mission() const;
     bool isHost() const;

@@ -51,7 +51,11 @@ map and Python rules. The host sets the game speed for the match. Press + or - t
 during play or while paused. Either local split-screen player can adjust it. Leaving
 the match restores each player's local speed. If another player's turn takes
 more than a second to arrive, the match displays a waiting message. Play
-continues from the same turn when the orders arrive. If the host leaves,
+continues from the same turn when the orders arrive. If the connection drops
+during a mission, leave both games open. After five seconds without a turn
+the guest automatically reconnects. The guest can also press F5 to retry
+immediately. Both players keep their battlefield and queued orders. Reconnect
+attempts last up to one minute. If the host leaves,
 the guest returns to the lobby with the address and port still set. Click
 Join again once the host opens a new match. If a guest leaves a shared-house
 campaign using Escape, the host keeps the battlefield and can advance alone.
