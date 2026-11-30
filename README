@@ -45,7 +45,8 @@ the host can accept another guest and both confirm again.
 Both computers default to UDP port 28747. Click UDP port before hosting or
 joining to enter a different port (1 through 65535). For an Internet game
 the host must be reachable on that port. Use matching Doon Lunacy builds,
-map and Python rules. The host sets the game speed for the match. Leaving
+map and Python rules. The host sets the game speed for the match. Press + or - to adjust it
+during play or while paused. Either local split-screen player can adjust it. Leaving
 the match restores each player's local speed. If another player's turn takes
 more than a second to arrive, the match displays a waiting message. Play
 continues from the same turn when the orders arrive. If the host leaves,

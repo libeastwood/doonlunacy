@@ -323,6 +323,8 @@ struct Commander {
             caption = std::string(house == HOUSE_ATREIDES ? "Atreides" : "Harkonnen") + "   M" +
                       std::to_string(mission) + "   " + std::to_string(game.LocalPlayer().getCredits()) +
                       " cr";
+        if (status.empty() || paused)
+            caption += "   Speed " + std::to_string(Settings::Instance()->GetGameSpeed());
         label(heading, headingText, std::move(caption));
         std::string choice = "Deploy / formation";
         if (auto b = map.getSelectedBuilder()) {
@@ -358,7 +360,8 @@ State *multiplayerMenu() { return new Lobby(); }
 struct MultiplayerGame::Match final : Widget {
     explicit Match(int m, std::unique_ptr<MatchSession> s, bool versus, CityDifficulty selected)
         : mission(m), network(std::move(s)), duel(network ? network->duel() : versus),
-          difficulty(network ? network->difficulty() : selected) {
+          difficulty(network ? network->difficulty() : selected),
+          speed(network ? network->gameSpeed() : Settings::Instance()->GetGameSpeed()) {
         if (duel) {
             if (!network)
                 seats[1].house = HOUSE_HARKONNEN;
@@ -390,6 +393,7 @@ struct MultiplayerGame::Match final : Widget {
     std::array<Commander, 2> seats;
     bool duel;
     CityDifficulty difficulty;
+    int speed;
     SplitMice mice;
     std::array<PlayerOrders, 2> pending;
     std::string status, resultText;
@@ -457,6 +461,15 @@ struct MultiplayerGame::Match final : Widget {
         }
         if (!loaded)
             return false;
+        if (key->sym == SDLK_PLUS || key->sym == SDLK_EQUALS || key->sym == SDLK_KP_PLUS ||
+            key->sym == SDLK_MINUS || key->sym == SDLK_KP_MINUS) {
+            auto &orders = pending[keyboardSeat];
+            if ((split() || network->isHost()) && !finished() && status.empty() && orders.size() < MatchSession::maxOrders * 8) {
+                const int delta = key->sym == SDLK_MINUS || key->sym == SDLK_KP_MINUS ? -1 : 1;
+                orders.push_back({OrderKind::MatchSpeed, 0, delta});
+            }
+            return true;
+        }
         if (key->sym == SDLK_PAUSE || key->sym == SDLK_F6) {
             seats[keyboardSeat].requestPause();
             return true;
@@ -542,8 +555,7 @@ bool MultiplayerGame::mouseEvent(const SDL_Event &e, float sx, float sy) {
 }
 void MultiplayerGame::JustMadeActive() {
     State::JustMadeActive();
-    if (match->network)
-        Settings::Instance()->setNetworkGameSpeed(match->network->gameSpeed());
+    Settings::Instance()->setNetworkGameSpeed(match->speed);
     Application::Instance()->RootWidget()->addChild(match.get());
     if (split())
         Application::Instance()->setSplitMouseRouter([this](const SDL_Event& event, float sx, float sy) {
@@ -555,8 +567,7 @@ void MultiplayerGame::JustMadeInactive() {
         Application::Instance()->setSplitMouseRouter({});
     Application::Instance()->RootWidget()->deleteChild(match.get());
     GameMan::Instance()->Clear();
-    if (match->network)
-        Settings::Instance()->setNetworkGameSpeed(std::nullopt);
+    Settings::Instance()->setNetworkGameSpeed(std::nullopt);
     State::JustMadeInactive();
 }
 int MultiplayerGame::Execute(float dt) {
@@ -628,6 +639,11 @@ int MultiplayerGame::Execute(float dt) {
                 if (m.finished()) {
                     if (order.kind == OrderKind::Ready)
                         m.ready[seat] = true;
+                } else if (order.kind == OrderKind::MatchSpeed) {
+                    if ((m.split() || seat == 0) && (order.x == -1 || order.x == 1)) {
+                        m.speed = std::clamp(m.speed + order.x, 1, 10);
+                        Settings::Instance()->setNetworkGameSpeed(m.speed);
+                    }
                 } else if (order.kind == OrderKind::MatchPause) {
                     if (order.argument == m.pauseRevision)
                         ++m.pauseRevision;
