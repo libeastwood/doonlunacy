@@ -16,6 +16,7 @@ public:
     struct Endpoint {
         std::string address;
         uint16_t port;
+        bool operator==(const Endpoint&) const = default;
     };
 
     explicit LanDiscovery(bool listen) {

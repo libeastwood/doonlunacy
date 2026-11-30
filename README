@@ -45,7 +45,9 @@ the battlefield. If they differ, the guest sees the reason and the host can
 accept another guest on the same port. Back cancels before the match starts. If a guest leaves the lobby,
 the host can accept another guest and both confirm again.
 On the same IPv4 LAN, click Find LAN game to fill in the address and game port
-of the first waiting host, then click Join network game. Discovery uses UDP
+of a waiting host. When several hosts appear, click the LAN button to cycle
+through their addresses and ports, then click Join network game. Hosts drop
+out of the list after four seconds without an announcement. Discovery uses UDP
 broadcasts on port 28746. Both computers default to game port 28747. Click UDP port before hosting or
 joining to enter a different port (1 through 65535). For an Internet game
 the host must be reachable on that port. Use matching Doon Lunacy builds,

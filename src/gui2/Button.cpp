@@ -7,7 +7,7 @@
 
 bool Button::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
-    if (!m_visible) return false;
+    if (!m_visible || !enabled()) return false;
     if (!contains(p)) return false;
     onClick();
     return true;
@@ -53,7 +53,7 @@ void GraphicButton::draw(Image& dest, SPoint off)
 
 bool GraphicButton::handleButtonDown(uint8_t button, SPoint p)
 {
-    if (!m_visible) return false;   
+    if (!m_visible || !enabled()) return false;
     if (!contains(p)) 
     {
         m_pressed = false;
