@@ -1,0 +1,231 @@
+#include "gui2/CockpitView.h"
+
+#include "FontManager.h"
+#include "GameData.h"
+#include "GameMan.h"
+#include "Gfx.h"
+#include "MapClass.h"
+#include "objects/UnitClass.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <span>
+#include <vector>
+
+namespace {
+struct Vertex { float x, y, z; };
+struct Color { uint8_t r, g, b; };
+struct Triangle { Vertex points[3]; Color color; };
+#include "MentatMeshes.inc"
+
+constexpr float eyeHeight = .29f; // Tile widths above the sand.
+constexpr float nearPlane = .065f;
+constexpr float viewDistance = 24.f;
+
+Vertex mix(Vertex a, Vertex b, float t)
+{
+    return {a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t};
+}
+
+class CockpitFrame {
+public:
+    CockpitFrame(int width, int height, const UnitClass& unit, float heading, SDL_Surface* surface)
+        : w(width), h(height), horizon(h*.43f), focal(w*.76f),
+          originX(float(unit.getRealPosition().x)/BLOCKSIZE), originZ(float(unit.getRealPosition().y)/BLOCKSIZE),
+          forwardX(std::cos(heading)), forwardZ(std::sin(heading)), palette(surface),
+          pixels(w*h), depth(w*h)
+    {}
+
+    void ground(MapClass& map, int player)
+    {
+        const auto atlas = DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage();
+        const uint8_t sky = SDL_MapSurfaceRGB(palette, 125, 156, 173);
+        const uint8_t haze = SDL_MapSurfaceRGB(palette, 195, 171, 131);
+        for (int y = 0; y < h; ++y) {
+            const float below = y+.5f-horizon;
+            const float distance = below > 0 ? eyeHeight*focal/below : viewDistance+1;
+            if (distance > viewDistance) {
+                std::fill_n(pixels.begin()+y*w, w, y < horizon-h*.04f ? sky : haze);
+                continue;
+            }
+            for (int x = 0; x < w; ++x) {
+                const float lateral = (x+.5f-w*.5f)*distance/focal;
+                const float wx = originX + forwardX*distance - forwardZ*lateral;
+                const float wz = originZ + forwardZ*distance + forwardX*lateral;
+                uint8_t color = COLOUR_DARKGREY;
+                if (wx >= 0 && wz >= 0 && wx < map.w && wz < map.h) {
+                    auto* tile = map.getCell({int(wx),int(wz)});
+                    if (tile->isExplored(player)) {
+                        const int u = int(wx*BLOCKSIZE) % BLOCKSIZE, v = int(wz*BLOCKSIZE) % BLOCKSIZE;
+                        color = atlas->getPixel({tile->getTile()*BLOCKSIZE+u, v});
+                        if (tile->roadOwner() >= 0 && (std::abs(u-8)<3 || std::abs(v-8)<3))
+                            color = COLOUR_DARKGREY;
+                    }
+                }
+                pixels[y*w+x] = color;
+                depth[y*w+x] = 1.f/distance;
+            }
+        }
+    }
+
+    void model(std::span<const Triangle> mesh, float x, float z, Vertex scale, float yaw, float lift = 0)
+    {
+        const float dx = x-originX, dz = z-originZ;
+        const float distance = dx*forwardX+dz*forwardZ;
+        const float radius = std::max(scale.x,scale.z);
+        if (distance < -radius || distance > viewDistance ||
+            std::abs(dz*forwardX-dx*forwardZ) > distance*w/(2*focal)+radius*2)
+            return;
+        const float cs = std::cos(yaw), sn = std::sin(yaw);
+        for (const auto& face : mesh) {
+            Vertex view[3], world[3];
+            for (int i=0; i<3; ++i) {
+                auto p = face.points[i];
+                const float px = p.x*scale.x, pz = p.z*scale.z;
+                world[i] = {dx+px*cs-pz*sn, p.y*scale.y+lift-eyeHeight, dz+px*sn+pz*cs};
+                auto q = world[i];
+                view[i] = {-q.x*forwardZ+q.z*forwardX, q.y, q.x*forwardX+q.z*forwardZ};
+            }
+            const auto a = world[0], b = world[1], c = world[2];
+            const float nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
+            const float ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
+            const float nz=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+            if (nx*a.x+ny*a.y+nz*a.z >= 0) continue;
+            const float len = std::sqrt(nx*nx+ny*ny+nz*nz);
+            const float light = .65f+.35f*std::max(0.f,(ny*.84f-nx*.48f-nz*.25f)/len);
+            const auto color = SDL_MapSurfaceRGB(palette, face.color.r*light, face.color.g*light, face.color.b*light);
+            Vertex polygon[4];
+            int count = 0;
+            for (int i=0; i<3; ++i) {
+                const auto p = view[(i+2)%3], q = view[i];
+                if ((p.z < nearPlane) != (q.z < nearPlane))
+                    polygon[count++] = mix(p,q,(nearPlane-p.z)/(q.z-p.z));
+                if (q.z >= nearPlane) polygon[count++] = q;
+            }
+            for (int i=0; i<count; ++i) {
+                auto& p = polygon[i];
+                p.z = 1.f/p.z;
+                p.x = w*.5f + focal*p.x*p.z;
+                p.y = horizon - focal*p.y*p.z;
+            }
+            for (int i=2; i<count; ++i)
+                raster(polygon[0], polygon[i-1], polygon[i], color);
+        }
+    }
+
+    void present(Image& dest, const Rect& view)
+    {
+        auto* surface = dest.getSurface();
+        SDL_Rect clip;
+        SDL_GetSurfaceClipRect(surface, &clip);
+        SDL_Rect bounds;
+        if (!SDL_GetRectIntersection(&clip,&view,&bounds) || !SDL_LockSurface(surface)) return;
+        for (int y=bounds.y; y<bounds.y+bounds.h; ++y) {
+            auto* out = static_cast<uint8_t*>(surface->pixels) + y*surface->pitch;
+            const auto* row = pixels.data()+((y-view.y)*h/view.h)*w;
+            for (int x=bounds.x; x<bounds.x+bounds.w; ++x)
+                out[x] = row[(x-view.x)*w/view.w];
+        }
+        SDL_UnlockSurface(surface);
+    }
+
+private:
+    int w,h;
+    float horizon,focal,originX,originZ,forwardX,forwardZ;
+    SDL_Surface* palette;
+    std::vector<uint8_t> pixels;
+    std::vector<float> depth;
+
+    void raster(Vertex a, Vertex b, Vertex c, uint8_t color)
+    {
+        const auto edge = [](Vertex p, Vertex q, float x, float y) {
+            return (q.x-p.x)*(y-p.y)-(q.y-p.y)*(x-p.x);
+        };
+        const float area = edge(a,b,c.x,c.y);
+        if (std::abs(area) < .0001f) return;
+        const int left = std::max(0,int(std::floor(std::min({a.x,b.x,c.x}))));
+        const int right = std::min(w-1,int(std::ceil(std::max({a.x,b.x,c.x}))));
+        const int top = std::max(0,int(std::floor(std::min({a.y,b.y,c.y}))));
+        const int bottom = std::min(h-1,int(std::ceil(std::max({a.y,b.y,c.y}))));
+        for (int y=top; y<=bottom; ++y)
+            for (int x=left; x<=right; ++x) {
+                const float u=edge(b,c,x+.5f,y+.5f)/area, v=edge(c,a,x+.5f,y+.5f)/area;
+                const float t = 1-u-v, reciprocal = u*a.z+v*b.z+t*c.z;
+                if (u>=0 && v>=0 && t>=0 && reciprocal>depth[y*w+x]) {
+                    depth[y*w+x] = reciprocal;
+                    pixels[y*w+x] = color;
+                }
+            }
+    }
+};
+
+// Simple volumes for scenery without an authored model yet.
+void marker(CockpitFrame& frame, float x, float z, Vertex scale, Color color, float lift = 0)
+{
+    constexpr Vertex vertices[] = {{-.5,0,-.5},{.5,0,-.5},{.5,0,.5},{-.5,0,.5},
+                                   {-.35,1,-.35},{.35,1,-.35},{.35,1,.35},{-.35,1,.35}};
+    constexpr int faces[][3] = {{0,4,5},{0,5,1},{1,5,6},{1,6,2},{2,6,7},{2,7,3},
+                                {3,7,4},{3,4,0},{4,7,6},{4,6,5}};
+    std::array<Triangle,10> mesh;
+    for (unsigned i=0; i<mesh.size(); ++i)
+        mesh[i] = {{vertices[faces[i][0]],vertices[faces[i][1]],vertices[faces[i][2]]},color};
+    frame.model(mesh,x,z,scale,0,lift);
+}
+}
+
+void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, float heading)
+{
+    if (viewport.w < 1 || viewport.h < 1) return;
+    auto& game = *GameMan::Instance();
+    auto& map = *game.GetMap();
+    const int player = game.LocalPlayer().getPlayerNumber();
+    const int width = std::min(320,viewport.w);
+    CockpitFrame frame(width,std::max(1,viewport.h*width/viewport.w),pilot,heading,dest.getSurface());
+    frame.ground(map,player);
+    const auto tile = pilot.getPosition();
+    for (int y=std::max(0,tile.y-24); y<std::min(map.h,tile.y+25); ++y)
+        for (int x=std::max(0,tile.x-24); x<std::min(map.w,tile.x+25); ++x) {
+            auto* cell = map.getCell({x,y});
+            if (cell->isExplored(player) && cell->isMountain())
+                marker(frame,x+.5f,y+.5f,{1,.6f,1},{132,97,75});
+        }
+    for (auto group=game.getObjectsBegin(); group!=game.getObjectsEnd(); ++group)
+        for (const auto& [id,obj] : group->second) {
+            if (obj.get()==&pilot || obj->getStatus(STATUS_DESTROYED | STATUS_PICKEDUP) ||
+                !map.cellExists(obj->getPosition()) || !map.getCell(obj->getPosition())->isExplored(player))
+                continue;
+            const auto center = obj->hasAttribute(OBJECT_WEAPON) ? obj->getRealPosition() : obj->getCombatPosition();
+            const float x=float(center.x)/BLOCKSIZE, z=float(center.y)/BLOCKSIZE;
+            const auto& name = obj->getObjectName();
+            if (name=="Trike" || name=="Raider" || name=="Raider Trike")
+                frame.model(trike,x,z,{1,1,1},-obj->facingOctant()*float(M_PI/4));
+            else if (name=="Windtrap") {
+                const auto size = obj->getSize();
+                frame.model(windtrap,x,z,{float(size.x)/BLOCKSIZE,2,float(size.y)/BLOCKSIZE},0);
+            } else if (obj->hasAttribute(OBJECT_WEAPON))
+                marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},eyeHeight);
+            else {
+                const auto size = obj->getSize();
+                const bool building = obj->hasAttribute(OBJECT_STRUCTURE);
+                const auto house = SDL_GetSurfacePalette(dest.getSurface())->colors[houseColour[obj->getOwner().getColour()]];
+                marker(frame,x,z,{float(size.x)/BLOCKSIZE,building?.75f:.35f,float(size.y)/BLOCKSIZE},
+                       {house.r,house.g,house.b},obj->hasAttribute(OBJECT_AIRUNIT) ? 1.2f : 0);
+            }
+        }
+    frame.present(dest,viewport);
+    const int cx=viewport.x+viewport.w/2, cy=viewport.y+int(viewport.h*.43f);
+    if (viewport.w >= 16 && viewport.h >= 20) {
+        dest.fillRect(COLOUR_WHITE,Rect(cx-5,cy,3,1));
+        dest.fillRect(COLOUR_WHITE,Rect(cx+3,cy,3,1));
+    }
+    auto* font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
+    const char* controls = "Arrows: drive   Space: fire   P: return";
+    uint16_t textWidth, textHeight;
+    font->extents(controls, textWidth, textHeight);
+    if (textWidth + 8 <= viewport.w && textHeight + 4 <= viewport.h) {
+        const int top = viewport.y + viewport.h - textHeight - 4;
+        dest.fillRect(COLOUR_BLACK, Rect(viewport.x, top, viewport.w, textHeight + 4));
+        dest.renderText(controls, font, viewport.x + 4, top + 2, 105);
+    }
+}

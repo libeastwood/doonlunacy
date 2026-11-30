@@ -29,7 +29,7 @@ class MapWidget : public Widget {
   public:
     //! @name constructor & destructor
     //@{
-	MapWidget();
+	explicit MapWidget(bool allowPilot = false);
 	~MapWidget();
     std::function<bool(const PlayerOrder&)> sendOrder;
     //@}
@@ -53,6 +53,9 @@ class MapWidget : public Widget {
     void setMapPosition(SPoint pos) { m_view = pos; }
     Rect visibleTiles() const;
     void releaseKeyboard();
+    bool canToggleCockpit();
+    bool inCockpit() const { return !m_pilot.expired(); }
+    bool toggleCockpit();
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
@@ -83,6 +86,12 @@ class MapWidget : public Widget {
     void selectMatchingUnits(bool combat, bool wholeMap);
     void replaceSelection(ObjectMap selection);
   
+    bool m_allowPilot;
+    std::weak_ptr<UnitClass> m_pilot;
+    float m_pilotHeading = 0;
+    bool m_trigger = false;
+    std::optional<int> m_dragX;
+    void leaveCockpit();
     bool m_mouseButtonDown;
     bool m_ordersEnabled = true;
     struct Placement {

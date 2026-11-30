@@ -377,6 +377,68 @@ void checkResumeAndRetry()
     root->PopState();
 }
 
+void checkCockpit()
+{
+    auto& game = *GameMan::Instance();
+    require(game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES, 1), HOUSE_ATREIDES),
+            "could not load Atreides 1");
+    std::shared_ptr<UnitClass> unit;
+    int octant = 0;
+    // Pick a real unit and an unobstructed cardinal step on the original map.
+    for (auto group = game.getObjectsBegin(); !unit && group != game.getObjectsEnd(); ++group) {
+        for (const auto& [id, obj] : group->second) {
+            auto candidate = std::dynamic_pointer_cast<UnitClass>(obj);
+            if (!candidate || !candidate->canPilot()) continue;
+            for (auto [angle,step] : std::array<std::pair<int,SPoint>,4>{{
+                     {RIGHT,{1,0}}, {UP,{0,-1}}, {LEFT,{-1,0}}, {DOWN,{0,1}}}}) {
+                if (candidate->canPass(candidate->getPosition()+step)) {
+                    unit = candidate;
+                    octant = angle;
+                    break;
+                }
+            }
+            if (unit) break;
+        }
+    }
+    require(bool(unit), "mission lacks a driveable trike");
+    const auto start = unit->getPosition();
+    unit->setAngle(octant);
+    const auto prior = game.getTacticalPos()*BLOCKSIZE + BLOCKSIZE/2;
+    require(unit->setDestination(prior), "route setup failed");
+
+    MapWidget view(true);
+    view.setSize({320,200});
+    view.centerMapOn(start);
+    const auto clickPos = (start-view.visibleTiles().getPosition())*BLOCKSIZE + BLOCKSIZE/2;
+    require(view.handleButtonDown(SDL_BUTTON_LEFT,clickPos) && view.handleButtonUp(SDL_BUTTON_LEFT,clickPos),
+            "vehicle selection failed");
+    KeyInput possess{SDLK_P,SDL_KMOD_NONE}, forward{SDLK_UP,SDL_KMOD_NONE}, fire{SDLK_SPACE,SDL_KMOD_NONE};
+    require(view.handleKeyDown(&possess), "P did not enter cockpit");
+    Image screen({320,200});
+    view.draw(screen,{});
+    require(screen.getPixel({155,86}) == COLOUR_WHITE, "missing cockpit reticle");
+    view.handleKeyDown(&forward);
+    view.handleKeyDown(&fire);
+    bool sawProjectile = false;
+    for (int i=0; i<120 && (unit->getPosition()==start || !sawProjectile); ++i) {
+        view.updateCamera(.04f);
+        game.Update(.04f);
+        for (auto g = game.getObjectsBegin(); g != game.getObjectsEnd(); ++g)
+            if ((g->first & OBJECT_WEAPON) && !g->second.empty()) sawProjectile = true;
+    }
+    require(unit->getPosition()!=start && sawProjectile, "driving or firing did not reach the battle simulation");
+    view.handleKeyUp(&forward);
+    view.handleKeyUp(&fire);
+    require(view.handleKeyDown(&possess), "P did not release the vehicle");
+    require(unit->orderDestination()==prior, "prior route was lost");
+    require(game.getObject(unit->getObjectID())==unit, "control transfer replaced the unit");
+    require(view.handleKeyDown(&possess), "could not take over a second time");
+    view.cancelInput();
+    require(unit->orderDestination()==prior, "focus loss did not release control");
+    view.setOrdersEnabled(false);
+    require(!view.handleKeyDown(&possess), "entered cockpit while orders disabled");
+}
+
 void playHouse(HOUSETYPE house)
 {
     auto& game = *GameMan::Instance();
@@ -424,6 +486,12 @@ int main(int argc, char** argv) try
 {
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
+    if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
+        checkCockpit();
+        Application::Destroy();
+        Settings::Destroy();
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "city") {
         checkCity();
         Application::Destroy();

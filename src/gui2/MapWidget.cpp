@@ -13,6 +13,7 @@
 #include "TerrainClass.h"
 
 #include "gui2/MapWidget.h"
+#include "gui2/CockpitView.h"
 #include "objects/BuilderClass.h"
 #include "objects/StructureClass.h"
 #include "objects/UnitClass.h"
@@ -92,7 +93,7 @@ void moveGroup(MapClass& map, SPoint destination, std::vector<UnitClass*>& units
 
 }
 
-MapWidget::MapWidget()
+MapWidget::MapWidget(bool allowPilot) : m_allowPilot(allowPilot)
 {
     m_view = SPoint(0, 0);
     m_edgeScroll = SPoint(0, 0);
@@ -113,6 +114,13 @@ MapWidget::~MapWidget()
 bool MapWidget::handleMotion(SPoint p)
 {
     m_edgeScroll = SPoint(0, 0);
+    if (!m_pilot.expired()) {
+        if (m_dragX) {
+            m_pilotHeading = std::remainder(m_pilotHeading + (p.x - *m_dragX) * .009f, 2.f * float(M_PI));
+            m_dragX = p.x;
+        }
+        return contains(p);
+    }
     if (isLayingRoad() && m_buildingPlacement->stroke) {
         if (contains(p))
             paintRoadTo((p - getPosition()) / BLOCKSIZE + m_view);
@@ -143,6 +151,7 @@ bool MapWidget::handleMotion(SPoint p)
 
 void MapWidget::cancelInput()
 {
+    leaveCockpit();
     m_buildingPlacement.reset();
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
@@ -160,6 +169,17 @@ void MapWidget::releaseKeyboard()
 bool MapWidget::handleKeyDown(KeyInput* key)
 {
     m_modPressed = key->mod;
+    if (!m_pilot.expired()) {
+        if (key->sym == SDLK_P || key->sym == SDLK_ESCAPE)
+            leaveCockpit();
+        else if (key->sym == SDLK_SPACE)
+            m_trigger = true;
+        else
+            m_scrollKeys |= scrollKey(key->sym);
+        return true;
+    }
+    if (key->sym == SDLK_P)
+        return toggleCockpit();
     if (enabled() && GameMan::Instance()->isCityGame() && (key->mod & KeyModShift) &&
         key->sym >= SDLK_1 && key->sym <= SDLK_8) {
         m_overlay = static_cast<Overlay>(key->sym - SDLK_1);
@@ -248,6 +268,8 @@ bool MapWidget::handleKeyDown(KeyInput* key)
 bool MapWidget::handleKeyUp(KeyInput* key)
 {
     m_modPressed = key->mod;
+    if (key->sym == SDLK_SPACE)
+        m_trigger = false;
     m_scrollKeys &= ~scrollKey(key->sym);
     return true;
 }
@@ -397,8 +419,10 @@ std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
 void MapWidget::setOrdersEnabled(bool enabled)
 {
     m_ordersEnabled = enabled;
-    if (!enabled)
+    if (!enabled) {
+        leaveCockpit();
         m_buildingPlacement.reset();
+    }
 }
 
 void MapWidget::beginBuildingPlacement(uint32_t builderId, std::size_t option)
@@ -440,6 +464,11 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     if (!contains(p))
         return false;
 
+    if (!m_pilot.expired()) {
+        if (button == SDL_BUTTON_LEFT)
+            m_dragX = p.x;
+        return true;
+    }
     const SPoint worldPosition = p - getPosition() + m_view * BLOCKSIZE;
     if (button == SDL_BUTTON_RIGHT)
         return issueUnitOrder(worldPosition);
@@ -541,6 +570,8 @@ void MapWidget::cycleFormation()
 
 bool MapWidget::issueUnitOrder(SPoint worldPosition)
 {
+    if (!m_pilot.expired())
+        return true;
     if (isPlacingBuilding()) {
         m_buildingPlacement.reset();
         return true;
@@ -590,6 +621,10 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
 
 bool MapWidget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
+    if (!m_pilot.expired()) {
+        if (button == SDL_BUTTON_LEFT) m_dragX.reset();
+        return true;
+    }
     if (button == SDL_BUTTON_LEFT && isLayingRoad() && m_buildingPlacement->stroke) {
         m_buildingPlacement->stroke.reset();
         return true;
@@ -647,12 +682,62 @@ Rect MapWidget::visibleTiles() const
     return Rect(m_view, UPoint(columns, rows));
 }
 
+bool MapWidget::canToggleCockpit()
+{
+    if (!m_allowPilot || !enabled() || !m_ordersEnabled || m_selectedList.size() != 1)
+        return false;
+    const auto unit = std::dynamic_pointer_cast<UnitClass>(m_selectedList.begin()->second);
+    return unit && unit->canPilot();
+}
+
+bool MapWidget::toggleCockpit()
+{
+    if (inCockpit()) {
+        leaveCockpit();
+        return true;
+    }
+    if (!canToggleCockpit())
+        return false;
+    const auto unit = std::static_pointer_cast<UnitClass>(m_selectedList.begin()->second);
+    cancelInput();
+    unit->beginPilot();
+    m_pilot = unit;
+    m_pilotHeading = -unit->facingOctant() * float(M_PI / 4);
+    centerMapOn(unit->getPosition());
+    return true;
+}
+
+void MapWidget::leaveCockpit()
+{
+    if (auto unit = m_pilot.lock()) {
+        // A restart may already have replaced the map and its owners.
+        if (GameMan::Instance()->getObject(unit->getObjectID()) == unit)
+            unit->endPilot();
+        m_pilot.reset();
+    }
+    m_trigger = false;
+    m_dragX.reset();
+    releaseKeyboard();
+}
+
 void MapWidget::updateCamera(float dt)
 {
     const auto* map = GameMan::Instance()->GetMap();
     if (!map)
         return;
 
+    if (auto unit = m_pilot.lock()) {
+        if (!unit->canPilot()) {
+            leaveCockpit();
+            return;
+        }
+        const int steer = bool(m_scrollKeys & ScrollRight) - bool(m_scrollKeys & ScrollLeft);
+        m_pilotHeading = std::remainder(m_pilotHeading + steer * std::min(dt,.1f) * 2.4f, 2.f * float(M_PI));
+        const int throttle = bool(m_scrollKeys & ScrollUp) - bool(m_scrollKeys & ScrollDown);
+        unit->pilotInput(m_pilotHeading, throttle, m_trigger);
+        centerMapOn(unit->getPosition());
+        return;
+    }
     SPoint direction;
     if (!m_mouseButtonDown) {
         direction.x = std::clamp(m_edgeScroll.x + bool(m_scrollKeys & ScrollRight) -
@@ -768,6 +853,10 @@ void MapWidget::draw(Image& dest, SPoint off)
     if (!m_map)
         return;
 
+    if (auto unit = m_pilot.lock(); unit && unit->canPilot()) {
+        drawCockpit(dest, Rect(off + getPosition(), getSize()), *unit, m_pilotHeading);
+        return;
+    }
     pruneSelection();
     const auto& player = gman->LocalPlayer();
     const auto view = visibleTiles();

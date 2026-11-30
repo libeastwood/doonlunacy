@@ -417,12 +417,16 @@ bool ObjectClass::setDestination(ConstSPoint realDestination, uint32_t status)
 
 bool ObjectClass::attack()
 {
+    return getStatus(STATUS_ATTACKING) && attackAt(m_realDestination);
+}
+
+bool ObjectClass::attackAt(SPoint aim)
+{
     bool inRange = false;
     GameMan* game = GameMan::Instance();
     for (const auto& weapon : m_weapons)
     {
-        if (!getStatus(STATUS_ATTACKING) ||
-            getCombatPosition().distance(m_realDestination) > weapon->getRange() * BLOCKSIZE)
+        if (getCombatPosition().distance(aim) > weapon->getRange() * BLOCKSIZE)
             continue;
 
         inRange = true;
@@ -431,7 +435,7 @@ bool ObjectClass::attack()
         {
             auto projectile = std::make_shared<WeaponClass>(*weapon);
             projectile->setShooter(game->getObject(getObjectID()));
-            if (projectile->setDestination(m_realDestination))
+            if (projectile->setDestination(aim))
             {
                 weapon->beginReload();
                 game->addObject(projectile);

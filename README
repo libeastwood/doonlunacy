@@ -275,3 +275,30 @@ Other resources:
 IRC: #dunelegacy @ irc.freenode.net
 Web: http://sourceforge.net/projects/dunelegacy
 
+
+Trike cockpit (single player)
+-----------------------------
+Select one of your Trikes or Raider Trikes on the battle map and press P.
+In the cockpit, use Up/Down to drive or reverse and Left/Right to steer.
+Dragging with the left mouse button also turns the view. Hold Space to fire.
+P or Escape returns to the map and releases the same vehicle to its earlier
+order. The battle continues while you drive. The first Atreides mission
+starts with two Trikes.
+
+The Trike and Windtrap meshes are low-poly interpretations of TRIKE.WSA
+and WINDTRAP.WSA in MENTAT.PAK. Hidden surfaces are inferred. Materials
+and geometry are generated from the editable shapes in tools/mentat_models.py.
+To export the same models for Blender or Godot, run
+
+    python3 tools/mentat_models.py --glb-dir models
+
+Other units and structures currently use simple volumes in the cockpit.
+
+To prepare reference plates for another unit or building from your game data:
+
+    cmake --build build --target mentat-frames
+    build/src/mentat-frames /path/to/DUNE2 references HARVEST.WSA REFINERY.WSA
+
+The extractor writes each animation frame as a separate bitmap. Compare
+frames before inferring depth: animated machinery can move while the camera
+stays fixed. The normal game build needs no exported reference images.

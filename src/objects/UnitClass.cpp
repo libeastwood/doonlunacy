@@ -1,4 +1,5 @@
 #include <math.h>
+#include "objects/WeaponClass.h"
 #include <limits>
 #include <queue>
 #include <tuple>
@@ -492,6 +493,87 @@ void UnitClass::turn()
 }
 
 /*virtual*/
+bool UnitClass::canPilot() const
+{
+    return getOwner() == GameMan::Instance()->LocalPlayer() && getStatus(STATUS_ACTIVE) &&
+           !getStatus(STATUS_DESTROYED | STATUS_PICKEDUP) &&
+           (getObjectName() == "Trike" || getObjectName() == "Raider" || getObjectName() == "Raider Trike");
+}
+
+void UnitClass::beginPilot()
+{
+    if (m_pilot || !canPilot())
+        return;
+    m_pilot.emplace(Pilot{m_realDestination, getStatusAll() & (STATUS_DEFAULT | STATUS_ATTACKING),
+                          m_target, getPosition() != m_destination || getStatus(STATUS_ATTACKING), m_trackingTarget,
+                          -facingOctant() * float(M_PI / 4)});
+    stop();
+}
+
+void UnitClass::endPilot()
+{
+    if (!m_pilot)
+        return;
+    const auto prior = *m_pilot;
+    m_pilot.reset();
+    if (!canPilot())
+        return;
+    stop();
+    if (prior.hadRoute) {
+        if (auto target = prior.target.lock(); target && canAttack(target))
+            orderAttack(target);
+        else if (!prior.trackingTarget)
+            setDestination(prior.previousDestination, prior.previousOrder);
+    }
+}
+
+void UnitClass::pilotInput(float heading, int throttle, bool trigger)
+{
+    if (m_pilot) {
+        m_pilot->heading = heading;
+        m_pilot->throttle = throttle;
+        m_pilot->trigger = trigger;
+    }
+}
+
+void UnitClass::updatePilot()
+{
+    const float heading = m_pilot->heading;
+    const int octant = (int(std::lround(-heading / (M_PI / 4))) % 8 + 8) % 8;
+    if (!getStatus(STATUS_MOVING)) {
+        setAngle(octant);
+        const float stepHeading = -octant * float(M_PI / 4);
+        const SPoint step(std::lround(std::cos(stepHeading)), std::lround(std::sin(stepHeading)));
+        const auto next = getPosition() + step * m_pilot->throttle;
+        if (m_pilot->throttle && canPass(next)) {
+            m_nextSpot = next;
+            assignToMap(next);
+            setStatus(STATUS_MOVING);
+            setSpeeds();
+            m_speed *= m_pilot->throttle;
+        }
+    }
+    if (m_pilot->trigger && !m_weapons.empty()) {
+        const auto origin = getCombatPosition();
+        auto* map = m_owner->getMap();
+        SPoint aim = origin;
+        const int range = m_weapons.front()->getRange() * BLOCKSIZE;
+        for (int d = 1; d < range; ++d) {
+            const SPoint p(origin.x + std::lround(d * std::cos(heading)),
+                           origin.y + std::lround(d * std::sin(heading)));
+            if (p.x < 0 || p.y < 0 || !map->cellExists(p / BLOCKSIZE))
+                break;
+            aim = p;
+            const auto object = map->getCell(p / BLOCKSIZE)->getGroundObject();
+            if (object && object.get() != this)
+                break;
+        }
+        if (aim != origin)
+            attackAt(aim);
+    }
+    move();
+}
+
 void UnitClass::update(float dt)
 {
     ObjectClass::update(dt);
@@ -502,6 +584,11 @@ void UnitClass::update(float dt)
 
     if (getStatus(STATUS_DESTROYED) || !getStatus(STATUS_ACTIVE))
         return;
+
+    if (m_pilot) {
+        updatePilot();
+        return;
+    }
 
     const bool guarding = GameMan::Instance()->getCampaignMission() && !getStatus(STATUS_MOVING) &&
                           getPosition() == m_destination;
