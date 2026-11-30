@@ -69,6 +69,18 @@ faces its target and travels at the slowest member's pace. MCVs get a protected
 slot, and sonic units keep clear firing lanes. Aircraft and harvesters receive
 their ordinary movement orders. The map and sprite credits are in city/SOURCES.
 
+City factories expose their available units through Next unit. Click the
+unit and price on the top bar to train it. The factory keeps the paid order
+when the exit is blocked. Technology, house and the presence of an IX affect
+which units can be ordered.
+
+City opponents use DuneCity's QuantBot unit-mix and wave-tempo policies. They
+count units already in factory queues, adapt production to damage and losses,
+and wait for the scenario's first-attack time before sending a wave.
+python/city_ai.py configures the strategy mode, tempo, weights and house ratios.
+The default is Fixed:Tuned,Swarm. Random mode draws once per house and scenario.
+
+
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click
 an empty tile to move it or a visible enemy to attack it. Drag a selection

@@ -312,9 +312,14 @@ void SkirmishGameState::updateProductionButton()
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
     const auto builder = m_mapWidget->getSelectedBuilder();
-    const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
+    if (builder && !builder->unitOptions().empty())
+        m_buildChoice %= builder->unitOptions().size();
+    const auto* recipe = builder ? builder->getUnitProduction(m_buildChoice) : nullptr;
     const bool construction = builder && !builder->constructionOptions().empty();
-    m_nextBuildButton->setVisible(construction && builder->constructionOptions().size() > 1 &&
+    const char* nextCaption = construction ? "Next building" : "Next unit";
+    if (m_nextBuildButton->getCaption() != nextCaption)
+        m_nextBuildButton->setCaption(nextCaption);
+    m_nextBuildButton->setVisible(builder && (builder->constructionOptions().size() > 1 || builder->unitOptions().size() > 1) &&
                                   m_outcome == SkirmishOutcome::Ongoing);
     m_nextBuildButton->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
     if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
@@ -341,7 +346,9 @@ void SkirmishGameState::updateProductionButton()
         caption = "Exit blocked";
     else if (builder->isProducingUnit())
         caption = "Training...";
-    else if (!builder->canProduceUnit())
+    else if (!builder->hasPrerequisite(*recipe))
+        caption = "Need " + recipe->prerequisite;
+    else if (!builder->canProduceUnit(m_buildChoice))
         caption = "Need " + std::to_string(recipe->cost) + " cr";
     else {
         caption = std::string(recipe->unit) + " " + std::to_string(recipe->cost);
@@ -381,7 +388,7 @@ void SkirmishGameState::draw()
             if (builder->canBuild(m_buildChoice))
                 m_mapWidget->beginBuildingPlacement(builder->getObjectID(), m_buildChoice);
             else
-                builder->queueUnit(GameMan::Instance()->LocalPlayer());
+                builder->queueUnit(GameMan::Instance()->LocalPlayer(), m_buildChoice);
         }
         updateProductionButton();
     });

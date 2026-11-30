@@ -117,6 +117,8 @@ void GameMan::Clear()
     m_campaignMission = 0;
     m_localStartedWithUnits = false;
     m_city = python::object();
+    m_cityForces = {};
+    m_cityPrices.clear();
     m_cityClock = 0;
     m_cityRoads.clear();
     m_districts.clear();
@@ -252,8 +254,18 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
     Clear();
     m_campaignMission = mission;
     if (city) {
+        m_cityTech = std::clamp(scenario.getIntValue("BASIC", "TechLevel", 8), 1, 9);
         const auto rules = python::import("city");
         m_city = rules.attr("City")();
+        uint32_t strategySeed = static_cast<uint32_t>(seed);
+        if (cityMap) {
+            // Hash terrain bytes so renamed copies of a map keep the same strategies.
+            strategySeed = 2166136261u;
+            for (const auto& row : rows)
+                for (unsigned char tile : row)
+                    strategySeed = (strategySeed ^ tile) * 16777619u;
+        }
+        initCityForces(strategySeed);
         if (cityMap) {
             m_firstRaid = 60.0f * scenario.getIntValue("EVENTS", "FirstEnemyAttack", 0);
             std::string event = scenario.getStringValue("EVENTS", "Breach1");

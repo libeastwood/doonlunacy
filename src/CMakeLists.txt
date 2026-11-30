@@ -54,6 +54,8 @@ SET( DOONLUNACY_BASE_SRCS
   objects/WeaponClass.cpp
   Campaign.cpp
   CityGame.cpp
+  QuantBotStrategy.cpp
+  CityForces.cpp
   FormationPlanner.cpp
   CampaignCheckpoint.cpp
   GameMan.cpp
@@ -138,6 +140,8 @@ IF(BUILD_TESTING)
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
   ADD_EXECUTABLE(doonlunacy-formation-test FormationPlanner.cpp ${DOONLUNACY_SOURCE_DIR}/test/formation_test.cpp)
   ADD_TEST(NAME formations COMMAND doonlunacy-formation-test)
+  ADD_EXECUTABLE(doonlunacy-city-forces-test CityForces.cpp QuantBotStrategy.cpp ${DOONLUNACY_SOURCE_DIR}/test/city_forces_test.cpp)
+  ADD_TEST(NAME city-forces COMMAND doonlunacy-city-forces-test)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE SDL3::SDL3)
