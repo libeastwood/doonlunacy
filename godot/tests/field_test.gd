@@ -431,6 +431,19 @@ func run() -> void:
         for frame in 8: await physics_frame
         check(scout.body.position.distance_to(start) > .1, "field patrol did not move")
         await check_follow_and_pan(field, scout)
+        var stopped_at: Vector3 = scout.body.position
+        var escort = field.actors[11]
+        var escort_start: Vector3 = escort.body.position
+        var destination := stopped_at + Vector3(4, 0, 0)
+        click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(destination))
+        press_key(KEY_X)
+        for frame in 10: await physics_frame
+        check(scout.body.position == stopped_at and scout.order == null, "Stop did not cancel the field move")
+        check(escort.body.position.distance_to(escort_start) > .1, "Stop interrupted the other patrol")
+        click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(destination))
+        for frame in 10: await physics_frame
+        check(scout.body.position.distance_to(destination) < stopped_at.distance_to(destination) - .1,
+            "stopped vehicle ignored a new move order")
         field.view_size = 48
         field.update_camera()
         check(field.actors[field.selected].sprite.visible,"distant representation is missing")

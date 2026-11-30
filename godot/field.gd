@@ -239,7 +239,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
-        "route":[],"waypoint":0,"order":null,"health":3,"max_health":3,"heading":0.0,"trigger":false,
+        "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"trigger":false,
         "commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
@@ -396,8 +396,12 @@ func _unhandled_input(event: InputEvent) -> void:
                 update_hud()
                 update_camera()
             get_viewport().set_input_as_handled()
-        elif event.keycode == KEY_X and live and pilot < 0 and actors.has(selected) and actors[selected].commandable and bridge.connected_to_battle and mission_result == "Ongoing":
-            bridge.order("stop %d" % selected)
+        elif event.keycode == KEY_X and pilot < 0 and actors.has(selected) and actors[selected].commandable:
+            if not live:
+                actors[selected].order = null
+                actors[selected].stopped = true
+            elif bridge.connected_to_battle and mission_result == "Ongoing":
+                bridge.order("stop %d" % selected)
             get_viewport().set_input_as_handled()
     if pilot >= 0:
         if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -450,6 +454,7 @@ func order_at(screen: Vector2, attack_ground: bool) -> void:
         var command := "attack_ground" if attack_ground else "move"
         bridge.order("%s %d %d %d" % [command,selected,roundi(world.x),roundi(world.z)])
     else:
+        actors[selected].stopped = false
         actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
 
 func selectable(id: int) -> bool:
@@ -531,7 +536,7 @@ func _physics_process(dt: float) -> void:
                 a.body.rotation.y = -heading
                 move_actor(a,Vector3(cos(heading),0,sin(heading))*thrust*speed*dt)
                 if trigger and a.kind!="Harvester" and reload<=0: fire(a)
-            elif not a.route.is_empty():
+            elif not a.stopped and not a.route.is_empty():
                 follow_route(a,speed*.53*dt)
         fire_pressed = false
     update_camera()
@@ -654,7 +659,7 @@ func update_hud() -> void:
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
-    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
