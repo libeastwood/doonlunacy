@@ -146,10 +146,15 @@ void MapWidget::cancelInput()
     m_buildingPlacement.reset();
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
-    m_scrollKeys = 0;
+    releaseKeyboard();
     m_scrollRemainder = 0;
-    m_modPressed = static_cast<KeyModifiers>(0);
     Application::Instance()->SetCursor(CURSOR_NORMAL);
+}
+
+void MapWidget::releaseKeyboard()
+{
+    m_scrollKeys = 0;
+    m_modPressed = static_cast<KeyModifiers>(0);
 }
 
 bool MapWidget::handleKeyDown(KeyInput* key)

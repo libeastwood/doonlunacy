@@ -57,6 +57,8 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     const auto timeout = Clock::now() + std::chrono::seconds(45);
     while (!session->started()) {
         session->poll();
+        if (session->inLobby())
+            session->confirmReady();
         if (!session->error().empty())
             throw std::runtime_error(session->error());
         check(Clock::now() < timeout, "multiplayer handshake timed out");
@@ -189,6 +191,28 @@ void splitScreen() {
     event(62, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_RIGHT);
     render(.05f);
     check(destinations(game, HOUSE_HARKONNEN) != harkonnen, "second mouse failed to move its own army");
+    // Scroll each viewport from its own pointer while the other stays still.
+    for (unsigned seat = 0; seat < 2; ++seat) {
+        const auto own = match->viewport(seat), other = match->viewport(1 - seat);
+        const int direction = own.x ? -1 : 1;
+        const auto id = seat ? 62 : 31;
+        event(id, SDL_EVENT_MOUSE_MOTION, direction * size.x, 0);
+        render(.08f);
+        check(match->viewport(seat).x != own.x && match->viewport(1 - seat) == other,
+              "edge scrolling moved the wrong viewport");
+        event(id, SDL_EVENT_MOUSE_MOTION, -direction * size.x / 4, 0);
+    }
+    // Transfer keyboard focus while an arrow is held. The old camera must stop.
+    const auto held = match->viewport(1).x ? SDLK_LEFT : SDLK_RIGHT;
+    KeyInput arrow{held, SDL_KMOD_NONE};
+    Application::Instance()->RootWidget()->handleKeyDown(&arrow);
+    render(.08f);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP);
+    Application::Instance()->RootWidget()->handleKeyUp(&arrow);
+    const auto stopped = match->viewport(1);
+    render(.08f);
+    check(match->viewport(1) == stopped, "inactive camera retained a held arrow");
     root->PopState();
     root->PushState(new MultiplayerGame(9));
     render(.05f);

@@ -26,6 +26,10 @@ public:
     ~MatchSession();
     MatchSession(const MatchSession&) = delete;
     void poll();
+    bool inLobby() const;
+    bool localReady() const;
+    bool peerReady() const;
+    void confirmReady();
     bool started() const;
     const std::string& error() const;
     int mission() const;
