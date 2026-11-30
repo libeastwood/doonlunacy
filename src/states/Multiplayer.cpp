@@ -388,7 +388,9 @@ struct MultiplayerGame::Match final : Widget {
         if (!loaded)
             return;
         layout();
-        const auto &message = status.empty() ? resultText : status;
+        std::string message = status.empty() ? resultText : status;
+        if (message.empty() && network && network->waitingForPeer())
+            message = "Waiting for other player...";
         seats[0].draw(split(), 0, mission, message, screen, off);
         if (split())
             seats[1].draw(true, 1, mission, message, screen, off + SPoint(w / 2, 0));

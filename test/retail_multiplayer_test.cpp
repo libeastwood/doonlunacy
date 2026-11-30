@@ -101,17 +101,50 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
         if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
     };
-    for (unsigned i = 0; i < 720; ++i)
+    for (unsigned i = 0; i < 720; ++i) {
+        if (!duel && i == 40) {
+            // Suspend the host between turns. The guest must wait without simulating ahead.
+            const auto observed = portFile.string() + ".waiting";
+            if (host) {
+                while (!std::filesystem::exists(observed)) {
+                    check(Clock::now() < timeout, "guest failed to report the delayed turn");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+            } else {
+                const auto before = matchStateDigest(game);
+                const auto turn = wire->cycle();
+                app->RootState()->Execute(.048f);
+                while (!wire->waitingForPeer()) {
+                    app->RootState()->Execute(0);
+                    check(wire->cycle() == turn && Clock::now() < timeout, "guest skipped the delayed turn");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                app->RootWidget()->draw(app->Screen(), {});
+                check(matchStateDigest(game) == before, "guest simulated while the host was stalled");
+                // This click occurs after the current turn was sent and belongs to the next turn.
+                click(SPoint(size.x - 8, 43));
+                check(game.policeFunding() == 75, "queued input ran before the host resumed");
+                std::ofstream(observed) << turn;
+                while (wire->cycle() == turn) {
+                    app->RootState()->Execute(0);
+                    check(Clock::now() < timeout, "guest did not resume the delayed turn");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                check(wire->cycle() == turn + 1 && !wire->waitingForPeer(), "wait persisted after recovery");
+                continue;
+            }
+        }
         advanceTurn();
+    }
     check(game.cityCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
     check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
     if (duel)
         check(destinations(game, HOUSE_HARKONNEN) != originalGuest,
               "guest move did not reach the simulation");
-    check(game.policeFunding() == (duel ? 100 : 75), "command applied to wrong house");
+    check(game.policeFunding() == (duel ? 100 : 50), "command applied to wrong house");
     {
         GameMan::PlayerView view(game, duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
-        check(game.policeFunding() == 75, "guest order did not reach its house");
+        check(game.policeFunding() == (duel ? 75 : 50), "guest order did not reach its house");
     }
     if (!duel) {
         // Set up a victory on both peers, then use ordinary network input to advance.

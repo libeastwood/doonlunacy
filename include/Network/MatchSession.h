@@ -33,6 +33,7 @@ public:
     bool peerReady() const;
     void confirmReady();
     bool started() const;
+    bool waitingForPeer() const;
     const std::string& error() const;
     int mission() const;
     bool isHost() const;
