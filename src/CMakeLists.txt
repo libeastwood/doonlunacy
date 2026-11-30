@@ -90,13 +90,6 @@ SET( DOONLUNACY_GUI_SRCS
   gui2/SelectionBox.cpp
 )
 
-SET( DOONLUNACY_SRCS
-  main.cpp
-  ${DOONLUNACY_BASE_SRCS}
-  ${DOONLUNACY_STATE_SRCS}
-  ${DOONLUNACY_GUI_SRCS}
-)
-
 SET( GAMEDATAUTIL_SRCS
   misc/gamedatautil.cpp
   gui2/Widget.cpp
@@ -107,8 +100,6 @@ SET( GAMEDATAUTIL_SRCS
   ${DOONLUNACY_BASE_SRCS}
 )
 
-ADD_EXECUTABLE(doonlunacy ${DOONLUNACY_SRCS})
-
 SET(DOONLUNACY_LIBRARIES
   ${LIBEASTWOOD_LIBRARIES}
   Boost::filesystem
@@ -118,11 +109,23 @@ SET(DOONLUNACY_LIBRARIES
   SDL3_mixer::SDL3_mixer
 )
 
-TARGET_LINK_LIBRARIES(doonlunacy ${DOONLUNACY_LIBRARIES})
-TARGET_COMPILE_DEFINITIONS(doonlunacy PRIVATE RELATIVE_GAME_DIR="${DOONLUNACY_RELATIVE_GAME_DATA_DIR}")
+ADD_LIBRARY(doonlunacy-game-objects OBJECT ${DOONLUNACY_BASE_SRCS} ${DOONLUNACY_STATE_SRCS} ${DOONLUNACY_GUI_SRCS})
+TARGET_LINK_LIBRARIES(doonlunacy-game-objects PUBLIC ${DOONLUNACY_LIBRARIES})
+TARGET_COMPILE_DEFINITIONS(doonlunacy-game-objects PRIVATE RELATIVE_GAME_DIR="${DOONLUNACY_RELATIVE_GAME_DATA_DIR}")
+
+ADD_EXECUTABLE(doonlunacy main.cpp)
+TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 IF(BUILD_TESTING)
+  SET(DOONLUNACY_RETAIL_TEST_DATA "" CACHE PATH "Optional directory containing the retail Dune II PAK files for integration tests")
+  IF(DOONLUNACY_RETAIL_TEST_DATA)
+    ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
+    TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
+    ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
+      $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
+  ENDIF()
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
