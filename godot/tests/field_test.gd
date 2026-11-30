@@ -56,8 +56,27 @@ func check_pause(field) -> void:
     for frame in 5: await physics_frame
     check(not field.paused and field.pilot == id and field.sim_time > clock_before, "Resume lost the driver")
 
+func check_trigger_tap(field) -> void:
+    # Press and release within one frame: polling held input alone loses this shot.
+    if field.live:
+        var previous: Array = field.actors.keys()
+        press_key(KEY_SPACE)
+        check(field.get("fire_pressed") == true, "released trigger was lost before the battle tick")
+        var deadline := Time.get_ticks_msec() + 1500
+        while Time.get_ticks_msec() < deadline:
+            for actor in field.actors.values():
+                if not field.fire_pressed and actor.id not in previous and actor.owned and actor.kind == "Projectile": return
+            await process_frame
+        check(false, "short cockpit trigger press did not produce a native projectile")
+    else:
+        click_map(MOUSE_BUTTON_LEFT, root.get_visible_rect().size / 2)
+        await physics_frame
+        await process_frame
+        check(field.reload > 0, "brief mouse click did not fire the field Trike")
+
 func check_instruments(field) -> void:
     await check_pause(field)
+    await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
     var initial: float = field.heading
