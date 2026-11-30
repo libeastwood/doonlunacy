@@ -92,8 +92,8 @@ The demo starts as Atreides using Doon Lunacy's Skirmish controls and rules.
 Press Escape to exit. If you started with units and lose them all while
 enemy forces remain, the skirmish ends in defeat after your last shot lands.
 
-Dune II 1.07 EU campaign entry
------------------------------
+Dune II 1.07 EU campaign
+-----------------------
 
 Set data_dir in config.py to the directory containing the original Dune II
 1.07 EU PAK files, including SCENARIO.PAK. From the main menu choose
@@ -112,14 +112,27 @@ any owned structure. Barracks and WOR train infantry, Light Factories build
 Quads, and Heavy Factories build Tanks. More plans unlock as you advance.
 After a victory choose a region on the strategic map. Defeat offers a retry.
 Continue campaign in Single Player restarts the last selected mission with
-its original forces. Finishing mission nine plays the house finale and
-retires that checkpoint.
+its original forces. The Emperor appears after missions four and eight.
+Finishing mission nine plays the house finale, retires that checkpoint and
+returns to Single Player.
 
 Campaign reinforcements arrive near the home or enemy base at the times listed
 in the scenario. A trailing plus repeats the delivery. Idle combat units guard
 their surroundings. A surviving refinery replaces a lost last harvester.
 Harvesters carry up to 700 credits of spice and can work multiple tiles
 before making a delivery.
+
+The optional retail integration test loads all 66 scenarios. It exercises the
+three campaigns, spice collection, region selection, defeat and retry,
+checkpoints, the palace interludes and the endings. Conquest transitions in
+this test are triggered by removing enemy structures. Supply your own retail
+data directory when configuring the build:
+
+    cmake -S . -B build -DBUILD_TESTING=ON -DDOONLUNACY_RETAIL_TEST_DATA=/path/to/DUNE2
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+
+The test creates a temporary player configuration and uses SDL's dummy drivers.
 
 Historical notes from the Dune Legacy README
 -------------------------------------------
