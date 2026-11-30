@@ -146,12 +146,53 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     check(Settings::Instance()->GetGameSpeed() == localSpeed, "local speed lost after match");
 }
 
+void checkLobbyPort(int menuRow) {
+    auto *app = Application::Instance();
+    const int x = Settings::Instance()->GetResolution().x / 2;
+    auto setPort = [&](const std::string &port) {
+        click({x, menuRow + 6 * 22});
+        for (char c : port) {
+            KeyInput key{static_cast<SDL_Keycode>(c), SDL_KMOD_NONE};
+            check(app->RootWidget()->handleKeyDown(&key), "port field rejected digit");
+        }
+        KeyInput enter{SDLK_RETURN, SDL_KMOD_NONE};
+        app->RootWidget()->handleKeyDown(&enter);
+    };
+    auto ready = [&](MatchSession &peer, int row) {
+        const auto deadline = Clock::now() + std::chrono::seconds(4);
+        while (!peer.peerReady()) {
+            peer.poll();
+            render(.01f);
+            if (peer.inLobby()) {
+                app->RootWidget()->handleButtonDown(SDL_BUTTON_LEFT, {x, menuRow + row * 22});
+                app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, {x, menuRow + row * 22});
+            }
+            check(Clock::now() < deadline, "custom port lobby failed to connect and confirm");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    auto host = MatchSession::host(1, 0);
+    const auto port = host->port();
+    setPort("65536");
+    click({x, menuRow + 7 * 22});
+    setPort(std::to_string(port));
+    click({x, menuRow + 7 * 22});
+    ready(*host, 7);
+    click({x, menuRow + 8 * 22}); // Leave before both peers confirm.
+    host.reset();
+    click({x, menuRow + 4 * 22});
+    auto guest = MatchSession::join("127.0.0.1", port);
+    ready(*guest, 4);
+    click({x, menuRow + 8 * 22});
+}
+
 void splitScreen() {
     auto *root = Application::Instance()->RootState();
     root->PushState(multiplayerMenu());
     render(.02f);
     const auto size = Settings::Instance()->GetResolution();
-    const int menuRow = std::min(size.y / 2 + 36, size.y - (8 * 22 + 55)) + 55;
+    const int menuRow = std::min(size.y / 2 + 36, size.y - (9 * 22 + 55)) + 55;
+    checkLobbyPort(menuRow);
     for (int step = 0; step < 2; ++step)
         click({size.x / 2, menuRow + 66}); // Select Medium.
     click({size.x / 2, menuRow + 22}); // Select versus.
