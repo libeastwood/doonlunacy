@@ -36,6 +36,8 @@ var credits := 0
 var scenario := 1
 var mission := 1
 var region_menu := VBoxContainer.new()
+var paused := false
+var pause_button := Button.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
@@ -179,6 +181,10 @@ func build_hud() -> void:
     economy.hide()
     column.add_child(status)
     column.add_child(instruments)
+    column.add_child(pause_button)
+    pause_button.focus_mode = Control.FOCUS_NONE
+    pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    pause_button.pressed.connect(toggle_pause)
     column.add_child(region_menu)
     region_menu.hide()
     layer.add_child(hint)
@@ -319,10 +325,24 @@ func toggle_pilot() -> void:
     update_hud()
 
 func _notification(what: int) -> void:
-    if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pilot >= 0:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pilot >= 0 and not paused:
         toggle_pilot()
 
+func toggle_pause() -> void:
+    if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
+    paused = not paused
+    live_clock = 0
+    if pilot >= 0 and DisplayServer.get_name() != "headless":
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+    update_hud()
+    update_camera()
+
 func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_PAUSE, KEY_F6]:
+        toggle_pause()
+        get_viewport().set_input_as_handled()
+        return
+    if paused: return
     if placing >= 0:
         if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
             end_placement()
@@ -432,6 +452,7 @@ func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key)
         Input.is_physical_key_pressed(negative) or Input.is_physical_key_pressed(alternate_negative))
 
 func _physics_process(dt: float) -> void:
+    if paused: return
     sim_time += dt
     reload = maxf(0,reload-dt)
     var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
@@ -483,7 +504,7 @@ func follow_route(a: Dictionary, distance: float) -> void:
     move_actor(a,direction.limit_length(distance))
 
 func _process(dt: float) -> void:
-    if not live and actors.has(12):
+    if not paused and not live and actors.has(12):
         var p: Vector3 = actors[12].body.position
         if p.distance_to(SPICE)<2.0:
             cargo = minf(100,cargo+dt*110)
@@ -558,7 +579,7 @@ func update_camera() -> void:
         ring.scale.z = ring.scale.x
     if placing >= 0:
         var tile = tile_at(get_viewport().get_mouse_position())
-        footprint.visible = tile != null
+        footprint.visible = not paused and tile != null
         if tile != null:
             var plan: Dictionary = menu_plans[placing]
             footprint.scale = Vector3(plan.width * TILE, 1, plan.height * TILE)
@@ -566,9 +587,11 @@ func update_camera() -> void:
 
 func update_hud() -> void:
     title.text = "Atreides  •  Mission %d" % mission if live else "Arrakis  •  Spice field"
-    crosshair.visible = pilot>=0
+    pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
+    pause_button.text = "Resume   F6" if paused else "Pause   F6"
+    crosshair.visible = pilot>=0 and not paused
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
-    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
+    mode_button.disabled = paused or not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
     mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
@@ -590,6 +613,9 @@ func update_hud() -> void:
         hint.text = "WASD  Pan     Wheel  Zoom"
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
+
+    if paused:
+        hint.text = "Paused     F6  Resume"
 
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
@@ -614,13 +640,14 @@ func update_build_menu(orders_enabled: bool) -> void:
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
         build_menu.get_child(i).disabled = not bool(plan.get("available", credits >= plan.cost))
-    build_menu.visible = not menu_plans.is_empty() and placing < 0
+    build_menu.visible = not paused and not menu_plans.is_empty() and placing < 0
     mode_button.visible = menu_plans.is_empty()
 
 func request_production(index: int) -> void:
     bridge.order("produce %d %d" % [selected, index])
 
 func show_error(message: String) -> void:
+    paused = false
     if pilot >= 0: toggle_pilot()
     end_placement()
     status.text = message
@@ -646,6 +673,7 @@ func apply_snapshot(data: Dictionary) -> void:
         mission = int(data.get("mission", 1))
         mission_result = str(data.result)
         if mission_result != "Ongoing":
+            paused = false
             if pilot >= 0: toggle_pilot()
             status.text = mission_result
             show_regions(data.get("regions", []))

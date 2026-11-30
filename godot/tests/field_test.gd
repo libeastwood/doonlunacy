@@ -27,7 +27,37 @@ func press_key(code: Key) -> void:
     key.pressed = false
     root.push_input(key, true)
 
+func check_pause(field) -> void:
+    var id: int = field.pilot
+    press_key(KEY_F6)
+    check(field.paused and field.pause_button.text.contains("Resume"), "F6 did not pause the cockpit")
+    # Drain any native tick sent before the pause, then count subsequent snapshots.
+    var deadline := Time.get_ticks_msec() + 3000
+    while field.live and field.bridge.waiting and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(not field.live or not field.bridge.waiting, "in-flight snapshot did not finish during pause")
+    var snapshots := [0]
+    var count_reply := func(_data): snapshots[0] += 1
+    if field.live: field.bridge.snapshot.connect(count_reply)
+    var clock_before: float = field.sim_time
+    var position_before: Vector3 = field.actors[id].body.position
+    press_key(KEY_P)
+    var drive := InputEventKey.new()
+    drive.physical_keycode = KEY_W
+    drive.pressed = true
+    Input.parse_input_event(drive)
+    for frame in 10: await physics_frame
+    drive.pressed = false
+    Input.parse_input_event(drive)
+    check(field.pilot == id and field.actors[id].body.position == position_before and
+        field.sim_time == clock_before and snapshots[0] == 0, "paused cockpit advanced")
+    if field.live: field.bridge.snapshot.disconnect(count_reply)
+    click_map(MOUSE_BUTTON_LEFT, field.pause_button.get_global_rect().get_center())
+    for frame in 5: await physics_frame
+    check(not field.paused and field.pilot == id and field.sim_time > clock_before, "Resume lost the driver")
+
 func check_instruments(field) -> void:
+    await check_pause(field)
     var actor: Dictionary = field.actors[field.pilot]
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
     var initial: float = field.heading
@@ -120,6 +150,12 @@ func check_refinery_mission(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, button_point)
     check(field.placing == 0 and field.footprint.visible, "build button did not enter placement")
     var occupied: Vector2 = field.camera.unproject_position(yard.body.position)
+    var pending_before_pause: Array = field.bridge.orders.duplicate()
+    press_key(KEY_F6)
+    click_map(MOUSE_BUTTON_LEFT, occupied)
+    check(field.paused and field.placing == 0 and field.bridge.orders == pending_before_pause, "pause submitted the building")
+    press_key(KEY_F6)
+    check(field.placing == 0 and field.footprint.visible, "resume lost the building footprint")
     click_map(MOUSE_BUTTON_RIGHT, occupied)
     check(field.placing < 0 and field.credits == funds, "cancelled plan charged the player")
     click_map(MOUSE_BUTTON_LEFT, button_point)
