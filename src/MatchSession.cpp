@@ -10,7 +10,10 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0007; // Ready confirmations carry the selected mission and rules digest.
+constexpr uint32_t protocol = 0x444c0008;
+constexpr uint32_t resumeConnection = 0x444c8008;
+constexpr uint32_t resumePacket = 0x52534d45;
+constexpr uint32_t sessionExpired = 7;
 constexpr uint32_t contentMismatch = 6; // Doon Lunacy disconnect reason.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
@@ -33,6 +36,14 @@ uint32_t word(std::span<const uint8_t> bytes, size_t index) {
         value |= uint32_t(bytes[index * 4 + i]) << (i * 8);
     return value;
 }
+ENetHost *openGuestSocket() {
+    auto *socket = enet_host_create(nullptr, 1, 1, 0, 0);
+    if (socket) {
+        socket->maximumPacketSize = (frameHeader + MatchSession::maxOrders * orderWords) * 4;
+        socket->maximumWaitingData = 128 * 1024;
+    }
+    return socket;
+}
 } // namespace
 
 struct MatchSession::Impl {
@@ -41,6 +52,12 @@ struct MatchSession::Impl {
     bool hosting, running = false, sent = false;
     ENetHost *socket = nullptr;
     ENetPeer *peer = nullptr;
+    ENetPeer *candidate = nullptr;
+    ENetAddress serverAddress{};
+    std::array<uint32_t, 4> ticket{};
+    bool recovering = false, solo = false;
+    Clock::time_point recoveryStarted, lastAttempt, candidateSince;
+    std::vector<uint8_t> outbound, previous;
     int map = 1, gameSpeed = 4;
     CityDifficulty difficulty = CityDifficulty::Easiest;
     uint32_t seed = 0, cycle = 0;
@@ -70,6 +87,57 @@ struct MatchSession::Impl {
         }
         enet_host_flush(socket);
     }
+    void beginRecovery() {
+        if (!recovering)
+            recoveryStarted = Clock::now();
+        recovering = true;
+        remote.reset(); // The new connection will replay any unconsumed frame.
+        if (peer)
+            enet_peer_reset(peer);
+        peer = nullptr;
+    }
+    void dialAgain() {
+        beginRecovery();
+        lastAttempt = Clock::now();
+        // A fresh UDP endpoint prevents late disconnects on the old link
+        // from tearing down the replacement while ENet is negotiating it.
+        auto *replacement = openGuestSocket();
+        if (!replacement)
+            return;
+        enet_host_destroy(socket);
+        socket = replacement;
+        peer = enet_host_connect(socket, &serverAddress, 1, resumeConnection);
+    }
+    void resumeMessage() {
+        std::vector<uint8_t> data;
+        append(data, resumePacket);
+        for (auto part : ticket)
+            append(data, part);
+        append(data, cycle);
+        send(data);
+    }
+    bool matchesTicket(std::span<const uint8_t> data) const {
+        if (data.size() != 24 || word(data, 0) != resumePacket)
+            return false;
+        for (size_t i = 0; i < ticket.size(); ++i)
+            if (word(data, i + 1) != ticket[i])
+                return false;
+        return true;
+    }
+    void replay(uint32_t otherCycle) {
+        // Each side consumes a turn only after both have sent it. At most
+        // one completed frame can be missing, even after repeated outages.
+        if (otherCycle + 1 == cycle && !previous.empty())
+            send(previous);
+        else if (otherCycle != cycle && !(cycle + 1 == otherCycle && sent)) {
+            failure = "Cannot resume at a different turn";
+            return;
+        }
+        if (sent && otherCycle != cycle + 1)
+            send(outbound);
+        recovering = false;
+        lastProgress = turnSentAt = Clock::now();
+    }
     void signal(uint32_t type) {
         std::vector<uint8_t> data;
         append(data, type);
@@ -95,10 +163,12 @@ struct MatchSession::Impl {
             return;
         }
         const auto type = word(data, 0);
-        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 28 &&
+        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 44 &&
             word(data, 6) >= 1 && word(data, 6) <= 10 &&
             word(data, 5) < cityDifficultyNames.size() &&
             word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
+            for (size_t i = 0; i < ticket.size(); ++i)
+                ticket[i] = word(data, 7 + i);
             map = static_cast<int>(word(data, 2));
             seed = word(data, 3);
             duel = word(data, 4) != 0;
@@ -156,7 +226,7 @@ std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, boo
     auto session = std::unique_ptr<MatchSession>(new MatchSession(true));
     auto &net = *session->impl;
     ENetAddress address{ENET_HOST_ANY, port};
-    // One playing peer and one connection slot for delivering a refusal.
+    // Keep a second slot for reconnect negotiation and lobby refusals.
     net.socket = enet_host_create(&address, 2, 1, 0, 0);
     if (!net.socket)
         throw std::runtime_error("Could not open the host port");
@@ -176,11 +246,10 @@ std::unique_ptr<MatchSession> MatchSession::join(const std::string &name, uint16
     address.port = port;
     if (name.empty() || enet_address_set_host(&address, name.c_str()) != 0)
         throw std::runtime_error("Unknown host address");
-    net.socket = enet_host_create(nullptr, 1, 1, 0, 0);
+    net.socket = openGuestSocket();
     if (!net.socket)
         throw std::runtime_error("Could not open the client socket");
-    net.socket->maximumPacketSize = (frameHeader + maxOrders * orderWords) * 4;
-    net.socket->maximumWaitingData = 128 * 1024;
+    net.serverAddress = address;
     net.peer = enet_host_connect(net.socket, &address, 1, protocol);
     if (!net.peer)
         throw std::runtime_error("Could not connect to the host");
@@ -204,6 +273,16 @@ void MatchSession::poll() {
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT:
             if (n.hosting) {
+                if (event.data == resumeConnection) {
+                    if (n.candidate) {
+                        enet_peer_disconnect(event.peer, NETWORKDISCONNECT_TIMEOUT);
+                    } else if (n.running && !n.solo) {
+                        n.candidate = event.peer;
+                        n.candidateSince = Clock::now();
+                    } else
+                        enet_peer_disconnect(event.peer, sessionExpired);
+                    break;
+                }
                 if (event.data != protocol) {
                     enet_peer_disconnect_now(event.peer, NETWORKDISCONNECT_PROTOCOL_MISMATCH);
                     break;
@@ -220,25 +299,61 @@ void MatchSession::poll() {
                      {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel),
                       uint32_t(n.difficulty), uint32_t(n.gameSpeed)})
                     append(start, v);
+                std::random_device random;
+                for (auto &part : n.ticket) {
+                    part = random();
+                    append(start, part);
+                }
                 n.send(start);
                 n.inLobby = true;
+            } else if (n.recovering && event.peer == n.peer) {
+                n.resumeMessage();
             }
             break;
-        case ENET_EVENT_TYPE_RECEIVE:
-            if (event.peer == n.peer)
-                n.receive({event.packet->data, event.packet->dataLength});
+        case ENET_EVENT_TYPE_RECEIVE: {
+            std::span<const uint8_t> data(event.packet->data, event.packet->dataLength);
+            if (event.peer == n.candidate) {
+                n.candidate = nullptr;
+                if (!n.solo && n.matchesTicket(data)) {
+                    n.beginRecovery();
+                    n.peer = event.peer;
+                    n.resumeMessage();
+                    n.replay(word(data, 5));
+                } else {
+                    enet_peer_disconnect(event.peer, sessionExpired);
+                }
+            } else if (event.peer == n.peer) {
+                if (!n.hosting && n.recovering) {
+                    if (n.matchesTicket(data))
+                        n.replay(word(data, 5));
+                    else
+                        n.failure = "Invalid match resume reply";
+                } else {
+                    n.receive(data);
+                }
+            }
             enet_packet_destroy(event.packet);
             break;
+        }
         case ENET_EVENT_TYPE_DISCONNECT:
+            if (event.peer == n.candidate)
+                n.candidate = nullptr;
             if (event.peer == n.peer) {
                 n.peer = nullptr;
                 if (n.hosting && !n.running) {
                     n.inLobby = n.ready = n.peerReady = false;
                     break;
                 }
-                if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT)
-                    break; // The shared house remains under host control.
+                if (n.running && (event.data == 0 || event.data == NETWORKDISCONNECT_TIMEOUT)) {
+                    n.beginRecovery();
+                    break;
+                }
+                if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT) {
+                    n.solo = true;
+                    break;
+                }
                 switch (event.data) {
+                case sessionExpired: n.failure = "Match is no longer available"; break;
                 case contentMismatch: n.failure = "Map or Python rules differ"; break;
                 case NETWORKDISCONNECT_GAME_FULL: n.failure = "Game is full"; break;
                 case NETWORKDISCONNECT_PROTOCOL_MISMATCH: n.failure = "Incompatible game version"; break;
@@ -251,8 +366,26 @@ void MatchSession::poll() {
             break;
         }
     }
-    if (n.peer && (!n.inLobby || n.running) && Clock::now() - n.lastProgress > std::chrono::seconds(30))
+    if (!n.failure.empty() || n.solo)
+        return;
+    const auto now = Clock::now();
+    if (n.candidate && now - n.candidateSince > std::chrono::seconds(3)) {
+        enet_peer_reset(n.candidate);
+        n.candidate = nullptr;
+    }
+    if (n.recovering) {
+        if (now - n.recoveryStarted > std::chrono::seconds(60))
+            n.failure = "Could not reconnect to the match";
+        else if (!n.hosting && now - n.lastAttempt >= std::chrono::seconds(3))
+            n.dialAgain();
+    } else if (n.running && n.sent && !n.remote) {
+        if (n.hosting && now - n.lastProgress >= std::chrono::seconds(30))
+            n.beginRecovery();
+        else if (!n.hosting && now - n.lastProgress >= std::chrono::seconds(5))
+            n.dialAgain();
+    } else if (n.peer && !n.inLobby && !n.running && now - n.lastProgress > std::chrono::seconds(30)) {
         n.failure = "Peer timed out";
+    }
 }
 
 bool MatchSession::inLobby() const { return impl->inLobby && !impl->running && impl->failure.empty(); }
@@ -274,7 +407,12 @@ void MatchSession::confirmReady(uint64_t contentDigest) {
 
 bool MatchSession::started() const { return impl->running && impl->failure.empty(); }
 bool MatchSession::continuingAlone() const {
-    return started() && impl->hosting && !impl->duel && !impl->peer;
+    return started() && impl->solo;
+}
+bool MatchSession::reconnecting() const { return impl->recovering; }
+void MatchSession::reconnect() {
+    if (started() && !impl->hosting && !impl->recovering)
+        impl->dialAgain();
 }
 bool MatchSession::waitingForPeer() const {
     return started() && impl->peer && impl->sent && !impl->remote &&
@@ -293,7 +431,7 @@ uint16_t MatchSession::port() const { return impl->socket->address.port; }
 std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &pending, uint64_t digest) {
     auto &n = *impl;
     poll();
-    if (!started())
+    if (!started() || n.recovering)
         return {};
     if (continuingAlone()) {
         std::array<PlayerOrders, 2> orders;
@@ -323,6 +461,7 @@ std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &
         n.send(data);
         if (!n.failure.empty())
             return {};
+        n.outbound = std::move(data);
         n.local.assign(pending.begin(), pending.begin() + count);
         pending.erase(pending.begin(), pending.begin() + count);
         n.sentDigest = digest;
@@ -340,6 +479,7 @@ std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &
     orders[n.hosting ? 0 : 1].swap(n.local);
     orders[n.hosting ? 1 : 0].swap(*n.remote);
     n.remote.reset();
+    n.previous = std::move(n.outbound);
     n.sent = false;
     ++n.cycle;
     return orders;

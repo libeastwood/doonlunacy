@@ -432,6 +432,8 @@ struct MultiplayerGame::Match final : Widget {
         std::string message = status.empty() ? resultText : status;
         if (status.empty() && finished())
             message += network && network->continuingAlone() ? " - click to continue" : " - both click to continue";
+        if (status.empty() && network && network->reconnecting())
+            message = "Reconnecting to match...";
         if (message.empty() && paused())
             message = "Paused";
         if (message.empty() && network && network->continuingAlone())
@@ -466,6 +468,10 @@ struct MultiplayerGame::Match final : Widget {
         }
         if (!loaded)
             return false;
+        if (key->sym == SDLK_F5 && network && !network->isHost()) {
+            network->reconnect();
+            return true;
+        }
         if (key->sym == SDLK_PLUS || key->sym == SDLK_EQUALS || key->sym == SDLK_KP_PLUS ||
             key->sym == SDLK_MINUS || key->sym == SDLK_KP_MINUS) {
             auto &orders = pending[keyboardSeat];
