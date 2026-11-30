@@ -188,11 +188,11 @@ void ObjectClass::drawSelectionBox(Image& dest)
     m_selectionBox->blitTo(dest, m_drawnPos);
 #endif
 
-    int health = ((int)(((float)m_health / (float)m_maxHealth)*(w - 3)));
-
-    ImagePtr healthBar(new Image(UPoint(health,1)));
-    healthBar->fillRect(getHealthColour());
-    healthBar->blitTo(dest, m_drawnPos+2);
+    if (m_maxHealth > 0 && m_health > 0 && w > 3) {
+        const int width = (w - 3) * std::min<float>(m_health, m_maxHealth) / m_maxHealth;
+        if (width > 0)
+            dest.fillRect(getHealthColour(), Rect(m_drawnPos + 2, UPoint(width, 1)));
+    }
 }
 
 void ObjectClass::drawSmoke(Image& dest)

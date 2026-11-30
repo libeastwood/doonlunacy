@@ -88,7 +88,8 @@ progress is saved separately.
 For local play choose Split screen - two mice. Click the first physical mouse
 to claim the left side and the other to claim the right. Move a pointer to a
 map edge to scroll that camera. Keyboard shortcuts go to the last player who
-clicked. A replacement mouse can claim a vacated seat. On Linux Wayland,
+clicked. Escape cancels that player’s active building or road placement.
+Pressing Escape with no active placement leaves the match. A replacement mouse can claim a vacated seat. On Linux Wayland,
 when SDL supplies a single pointer, the game can use two readable
 /dev/input/by-id or by-path event-mouse devices while its window is focused.
 If the second click moves the first pointer, check that the session exposes

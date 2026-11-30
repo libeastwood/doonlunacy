@@ -591,6 +591,9 @@ struct MultiplayerGame::Match final : Widget {
     }
     bool handleKeyDown(KeyInput *key) override {
         if (key->sym == SDLK_ESCAPE) {
+            auto &map = seats[keyboardSeat].map;
+            if (loaded && map.isPlacingBuilding())
+                return map.handleKeyDown(key);
             quit = true;
             return true;
         }
