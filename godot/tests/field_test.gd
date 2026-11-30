@@ -21,8 +21,10 @@ func click_map(button: MouseButton, point: Vector2, ctrl := false, twice := fals
     event.pressed = false
     root.push_input(event, true)
 
-func press_key(code: Key) -> void:
+func press_key(code: Key, ctrl := false, shift := false) -> void:
     var key := InputEventKey.new()
+    key.ctrl_pressed = ctrl
+    key.shift_pressed = shift
     key.keycode = code
     key.pressed = true
     root.push_input(key, true)
@@ -127,6 +129,28 @@ func check_navigation(field) -> void:
     press_key(KEY_HOME)
     check(field.focus_point.distance_to(field.actors[field.selected].body.position) < .01,
         "Home did not center the selected actor")
+
+func check_shortcuts(field) -> void:
+    var scout: int = field.selected
+    press_key(KEY_1, true)
+    press_key(KEY_TAB)
+    var other: int = field.selected
+    check(other != scout, "Tab did not select the next actor")
+    press_key(KEY_0, true)
+    press_key(KEY_TAB, false, true)
+    check(field.selected == scout, "Shift+Tab did not return to the scout")
+    press_key(KEY_0)
+    check(field.selected == other, "zero did not recall its own actor")
+    press_key(KEY_HOME)
+    var before: Vector3 = field.focus_point
+    press_key(KEY_1)
+    check(field.selected == scout and field.focus_point == before, "recall changed the camera")
+    press_key(KEY_1)
+    check(field.focus_point.is_equal_approx(field.actors[scout].body.position), "second recall did not center")
+    press_key(KEY_P)
+    press_key(KEY_0)
+    check(field.pilot == scout and field.selected == scout, "map shortcut changed the driver")
+    press_key(KEY_ESCAPE)
 
 func start_follow(field, actor: Dictionary) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position), false, true)
@@ -337,6 +361,7 @@ func run() -> void:
                 if sheet[2] != null:
                     check(sheet[2].get_size() == 2*sheet[0].get_size(), "Incorrect MMPX sprite size")
             check_navigation(field)
+            check_shortcuts(field)
             var id: int = field.selected
             var a: Dictionary = field.actors[id]
             field.view_size = 45
@@ -399,6 +424,7 @@ func run() -> void:
         field.bridge.close()
     else:
         check_navigation(field)
+        check_shortcuts(field)
         var scout: Dictionary = field.actors[field.selected]
         start_follow(field, scout)
         var start: Vector3 = scout.body.position
