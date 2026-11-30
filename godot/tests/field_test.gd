@@ -233,8 +233,18 @@ func check_refinery_mission(field) -> void:
     check(not yard.is_empty(), "mission lacks a construction yard")
     if yard.is_empty(): return
     field.focus_point = yard.body.position
+    var previous_zoom: float = field.view_size
+    field.view_size = 12
     field.update_camera()
-    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(yard.body.position))
+    for side in [-1, 1]:
+        var corner: Vector3 = yard.body.position + Vector3(side * .45 * yard.building_size.x, 0, .45 * yard.building_size.y)
+        var point: Vector2 = field.camera.unproject_position(corner)
+        var center: Vector2 = field.camera.unproject_position(yard.body.position + Vector3.UP * yard.size * .22)
+        check(point.distance_to(center) > 36, "corner test stayed inside the center hit radius")
+        check(field.actor_at(point) == yard.id, "zoomed yard corner missed the native footprint")
+        click_map(MOUSE_BUTTON_LEFT, point)
+    field.view_size = previous_zoom
+    field.update_camera()
     await process_frame
     check(field.selected == yard.id and field.build_menu.visible, "selecting the yard did not show its plans")
     if not field.build_menu.visible: return

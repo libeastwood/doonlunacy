@@ -240,7 +240,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
         "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"trigger":false,
-        "commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
+        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
@@ -463,6 +463,7 @@ func selectable(id: int) -> bool:
 func actor_at(screen: Vector2, hostile := false) -> int:
     var nearest := INF
     var hit := -1
+    var ground = ground_at(screen)
     for id in actors:
         var a: Dictionary = actors[id]
         if not (a.hostile if hostile else selectable(id)): continue
@@ -474,6 +475,11 @@ func actor_at(screen: Vector2, hostile := false) -> int:
             var edge: Vector3 = center + camera.global_basis.x * a.size * .5
             radius = maxf(5.0, projected.distance_to(camera.unproject_position(edge)))
         var gap := projected.distance_to(screen)
+        if a.building_size != Vector2.ZERO and ground != null:
+            var base := Vector2(a.body.position.x, a.body.position.z)
+            var bounds := Rect2(base - a.building_size * .5, a.building_size)
+            if bounds.has_point(Vector2(ground.x, ground.z)):
+                radius = INF
         if gap <= radius and gap < nearest:
             hit = id
             nearest = gap
@@ -763,6 +769,8 @@ func apply_snapshot(data: Dictionary) -> void:
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
             a.plans = row[10].get("plans", row[10].get("products", []))
+            if not row[10].unit and (a.hostile or not a.plans.is_empty()):
+                a.building_size = Vector2(row[5], row[8]) * (TILE / 16.0)
             a.queued = row[10].get("queued", "")
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
         if id == following and not a.commandable: following = -1
