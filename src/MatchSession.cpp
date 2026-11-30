@@ -47,6 +47,7 @@ struct MatchSession::Impl {
     std::string failure;
     PlayerOrders local;
     std::optional<PlayerOrders> remote;
+    Clock::time_point turnSentAt;
     Clock::time_point lastProgress = Clock::now();
 
     explicit Impl(bool host) : hosting(host) {}
@@ -251,6 +252,10 @@ void MatchSession::confirmReady() {
 }
 
 bool MatchSession::started() const { return impl->running && impl->failure.empty(); }
+bool MatchSession::waitingForPeer() const {
+    return started() && impl->sent && !impl->remote &&
+           Clock::now() - impl->turnSentAt >= std::chrono::seconds(1);
+}
 const std::string &MatchSession::error() const { return impl->failure; }
 bool MatchSession::isHost() const { return impl->hosting; }
 bool MatchSession::duel() const { return impl->duel; }
@@ -283,6 +288,7 @@ std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &
         n.local.assign(pending.begin(), pending.begin() + count);
         pending.erase(pending.begin(), pending.begin() + count);
         n.sentDigest = digest;
+        n.turnSentAt = Clock::now();
         n.sent = true;
     }
     if (!n.remote || !n.failure.empty())
