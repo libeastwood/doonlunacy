@@ -320,7 +320,8 @@ Harvester or drive it between the field and the delivery apron to fill three loa
 Pan the map with WASD and zoom around the pointer with the wheel. Press Home
 to center the map on the selected unit or building. Click a vehicle or press
 Tab to select. The mouse and A/D turn, W/S moves,
-Space fires, P/Escape releases. The other units continue their routes.
+Space fires, P/Escape releases. The cockpit shows the compass bearing and
+remaining hull strength. The other units continue their routes.
 
 With the original Dune II data configured for Doon Lunacy, run the actual
 Atreides campaign battles in the 3D client with
