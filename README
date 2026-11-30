@@ -361,7 +361,9 @@ campaign battles in the 3D client with
 
     godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
 
-The default house is Atreides. Append --house=ordos or --house=harkonnen to
+The default house is Atreides. Pause with F6, click New campaign and choose
+Start as Atreides, Ordos or Harkonnen to begin that house’s first mission.
+Resume closes the chooser and continues the current battle. For a direct launch, append --house=ordos or --house=harkonnen to
 play that house’s campaign, including its starting forces and region choices.
 
 The local C++ simulation owns movement, firing, terrain exploration and orders.

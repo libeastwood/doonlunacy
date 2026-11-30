@@ -64,12 +64,17 @@ func check_trigger_tap(field) -> void:
     # Press and release within one frame: polling held input alone loses this shot.
     if field.live:
         var previous: Array = field.actors.keys()
-        press_key(KEY_SPACE)
-        check(field.get("fire_pressed") == true, "released trigger was lost before the battle tick")
-        var deadline := Time.get_ticks_msec() + 1500
+        # The C++ weapon starts with a sampled reload phase. Use only short taps,
+        # including while it reloads, and require a projectile from the engine.
+        var deadline := Time.get_ticks_msec() + 6000
         while Time.get_ticks_msec() < deadline:
             for actor in field.actors.values():
-                if not field.fire_pressed and actor.id not in previous and actor.owned and actor.kind == "Projectile": return
+                if actor.id not in previous and actor.owned and actor.kind == "Projectile": return
+            if not field.fire_pressed and not field.bridge.waiting:
+                press_key(KEY_SPACE)
+                if not field.fire_pressed:
+                    check(false, "released trigger was lost before the battle tick")
+                    return
             await process_frame
         check(false, "short cockpit trigger press did not produce a native projectile")
     else:
@@ -470,6 +475,31 @@ func check_house_campaign(field) -> void:
         press_key(KEY_X)
         await await_feedback(field, "Stop Accepted")
 
+func change_house_from_pause(field, house: String):
+    var original: int = field.selected
+    press_key(KEY_F6)
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.campaign_button.get_global_rect().get_center())
+    check(field.house_menu.visible and field.paused, "new campaign did not open the paused house chooser")
+    press_key(KEY_F6)
+    check(not field.house_menu.visible and not field.paused and field.selected == original,
+        "resuming from house selection disturbed the mission")
+    press_key(KEY_F6)
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.campaign_button.get_global_rect().get_center())
+    await process_frame
+    for button in field.house_menu.get_children():
+        if button.text == "Start as " + house.capitalize():
+            var previous: WeakRef = weakref(field)
+            click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
+            var next = await await_new_field(previous)
+            if next != null:
+                check(next.house == house and next.scenario == 1 and next.mission == 1 and not next.paused,
+                    "menu did not start the selected campaign at mission one")
+            return next
+    check(false, "house missing from the campaign chooser")
+    return null
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -483,7 +513,18 @@ func run() -> void:
             await process_frame
         check(field.selected >= 0, "battle snapshot did not expose a local unit")
         if field.selected >= 0 and field.house != "atreides":
+            var other := "harkonnen" if field.house == "ordos" else "ordos"
             await check_house_campaign(field)
+            if current_scene != null and not failed:
+                field = await change_house_from_pause(current_scene, other)
+                if field != null:
+                    await check_house_campaign(field)
+            if current_scene != null and not failed:
+                field = await change_house_from_pause(current_scene, "atreides")
+                if field != null:
+                    press_key(KEY_P)
+                    check(field.pilot >= 0 and field.actors[field.pilot].kind == "Trike",
+                        "Atreides campaign did not start with its pilotable scout")
             if current_scene != null: current_scene.queue_free()
             await process_frame
             print("Godot house campaign checks ", "failed" if failed else "passed")
@@ -557,6 +598,9 @@ func run() -> void:
                     await check_production(field)
         field.bridge.close()
     else:
+        press_key(KEY_F6)
+        check(not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
+        press_key(KEY_F6)
         check_navigation(field)
         check_shortcuts(field)
         check_refinery_selection(field)

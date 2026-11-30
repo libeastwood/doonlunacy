@@ -1,5 +1,6 @@
 extends Node3D
 
+const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
 var models: Dictionary = {}
 const SAND = preload("res://sand.gdshader")
@@ -39,12 +40,14 @@ var menu_plans: Array = []
 var placing := -1
 var footprint := MeshInstance3D.new()
 var credits := 0
-var house := "atreides"
+var house := ""
 var scenario := 1
 var mission := 1
 var region_menu := VBoxContainer.new()
 var paused := false
 var pause_button := Button.new()
+var campaign_button := Button.new()
+var house_menu := HBoxContainer.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
@@ -61,11 +64,13 @@ func _ready() -> void:
     build_environment()
     build_hud()
     var program := ""
+    var launch_house := "atreides"
     for argument in OS.get_cmdline_user_args():
         if argument.begins_with("--battle-engine="):
             program = argument.trim_prefix("--battle-engine=")
         elif argument.begins_with("--house="):
-            house = argument.trim_prefix("--house=").to_lower()
+            launch_house = argument.trim_prefix("--house=").to_lower()
+    if house.is_empty(): house = launch_house
     if program.is_empty():
         build_field()
     else:
@@ -75,7 +80,7 @@ func _ready() -> void:
         add_child(bridge)
         bridge.snapshot.connect(apply_snapshot)
         bridge.failed.connect(show_error)
-        if house not in ["atreides", "ordos", "harkonnen"]:
+        if house not in CAMPAIGN_HOUSES:
             show_error("Choose --house=atreides, ordos or harkonnen")
             return
         bridge.start(program, scenario, house)
@@ -198,6 +203,20 @@ func build_hud() -> void:
     pause_button.focus_mode = Control.FOCUS_NONE
     pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
     pause_button.pressed.connect(toggle_pause)
+    column.add_child(campaign_button)
+    campaign_button.text = "New campaign…"
+    campaign_button.toggle_mode = true
+    campaign_button.focus_mode = Control.FOCUS_NONE
+    campaign_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    campaign_button.toggled.connect(house_menu.set_visible)
+    column.add_child(house_menu)
+    house_menu.hide()
+    for faction: String in CAMPAIGN_HOUSES:
+        var start := Button.new()
+        start.text = "Start as " + faction.capitalize()
+        start.focus_mode = Control.FOCUS_NONE
+        start.pressed.connect(open_scenario.bind(1, faction))
+        house_menu.add_child(start)
     column.add_child(region_menu)
     region_menu.hide()
     layer.add_child(hint)
@@ -307,9 +326,10 @@ func on_mode_pressed() -> void:
     else:
         toggle_pilot()
 
-func open_scenario(number: int) -> void:
+func open_scenario(number: int, campaign_house := "") -> void:
     var next = load(scene_file_path).instantiate()
     next.scenario = number
+    next.house = house if campaign_house.is_empty() else campaign_house
     if get_tree().change_scene_to_node(next) != OK:
         next.free()
         show_error("Could not open the mission")
@@ -720,6 +740,9 @@ func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
+    campaign_button.visible = live and bridge.connected_to_battle and (paused or mission_result != "Ongoing")
+    if not campaign_button.visible:
+        campaign_button.button_pressed = false
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
     mode_button.disabled = paused or not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
