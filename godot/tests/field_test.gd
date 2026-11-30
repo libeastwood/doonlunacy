@@ -46,6 +46,8 @@ func check_pause(field) -> void:
     var clock_before: float = field.sim_time
     var position_before: Vector3 = field.actors[id].body.position
     press_key(KEY_P)
+    press_key(KEY_SPACE)
+    check(field.paused and not field.fire_pressed, "paused cockpit accepted the map shortcut or queued a shot")
     var drive := InputEventKey.new()
     drive.physical_keycode = KEY_W
     drive.pressed = true
@@ -170,6 +172,22 @@ func check_navigation(field) -> void:
     var unit: int = field.selected
     var center: Vector3 = field.focus_point
     var zoom: float = field.view_size
+    press_key(KEY_SPACE)
+    check(field.paused, "Space did not pause the map")
+    var clock_before: float = field.sim_time
+    var pan := InputEventKey.new()
+    pan.physical_keycode = KEY_D
+    pan.pressed = true
+    Input.parse_input_event(pan)
+    Input.flush_buffered_events()
+    for frame in 4: await physics_frame
+    pan = pan.duplicate()
+    pan.pressed = false
+    Input.parse_input_event(pan)
+    Input.flush_buffered_events()
+    check(field.focus_point.distance_to(center) > .01 and field.sim_time == clock_before,
+        "paused keyboard pan did not move just the camera")
+    center = field.focus_point
     press_key(KEY_F1, true)
     click_map(MOUSE_BUTTON_WHEEL_UP, root.get_visible_rect().size * Vector2(.62, .54))
     var closer: float = field.view_size
@@ -182,6 +200,33 @@ func check_navigation(field) -> void:
         "F4 did not recall its own view with the same unit selected")
     press_key(KEY_F1)
     check_mouse_navigation(field)
+    var orders_before: Array = field.bridge.orders.duplicate() if field.live else []
+    click_map(MOUSE_BUTTON_RIGHT, root.get_visible_rect().size * .5)
+    check(field.selected == unit and field.sim_time == clock_before and
+        (field.bridge.orders == orders_before if field.live else field.actors[unit].order == null),
+        "paused map changed the simulation or accepted an order")
+    press_key(KEY_1, true)
+    press_key(KEY_G)
+    check(field.selected != unit and field.paused and not field.build_menu.visible,
+        "paused base shortcut did not inspect the base with construction disabled")
+    press_key(KEY_1)
+    press_key(KEY_HOME)
+    check(field.selected == unit and field.focus_point.is_equal_approx(field.actors[unit].body.position),
+        "paused unit shortcut and Home did not return to the scout")
+    var target: Dictionary = {}
+    for actor in field.actors.values():
+        if actor.id != unit and field.selectable(actor.id):
+            var point: Vector2 = field.camera.unproject_position(actor.body.position)
+            if root.get_visible_rect().has_point(point) and field.actor_at(point) == actor.id:
+                click_map(MOUSE_BUTTON_LEFT, point)
+                if field.selected == actor.id:
+                    target = actor
+                    break
+    check(not target.is_empty() and field.selection_label.visible and field.paused and
+        field.sim_time == clock_before, "could not inspect another actor while the map was paused")
+    press_key(KEY_1)
+    press_key(KEY_SPACE)
+    check(not field.paused, "Space did not resume the map")
     field.focus_point = Vector3(10000, 0, -10000)
     field.update_camera()
     check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x) and
@@ -363,6 +408,9 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     var occupied: Vector2 = field.camera.unproject_position(yard.body.position)
     var pending_before_pause: Array = field.bridge.orders.duplicate()
     press_key(KEY_F6)
+    press_key(KEY_F2, true)
+    check_mouse_navigation(field)
+    press_key(KEY_F2)
     click_map(MOUSE_BUTTON_LEFT, occupied)
     check(field.paused and field.placing == 0 and field.bridge.orders == pending_before_pause, "pause submitted the building")
     press_key(KEY_F6)
@@ -572,7 +620,7 @@ func run() -> void:
             for sheet in field.sheets.values():
                 if sheet[2] != null:
                     check(sheet[2].get_size() == 2*sheet[0].get_size(), "Incorrect MMPX sprite size")
-            check_navigation(field)
+            await check_navigation(field)
             check_shortcuts(field)
             var id: int = field.selected
             var a: Dictionary = field.actors[id]
@@ -638,7 +686,7 @@ func run() -> void:
         press_key(KEY_F6)
         check(not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
         press_key(KEY_F6)
-        check_navigation(field)
+        await check_navigation(field)
         check_shortcuts(field)
         check_refinery_selection(field)
         press_key(KEY_1)
