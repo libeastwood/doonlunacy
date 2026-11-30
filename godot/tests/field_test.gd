@@ -10,9 +10,10 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
     run.call_deferred()
 
-func click_map(button: MouseButton, point: Vector2, ctrl := false) -> void:
+func click_map(button: MouseButton, point: Vector2, ctrl := false, twice := false) -> void:
     var event := InputEventMouseButton.new()
     event.ctrl_pressed = ctrl
+    event.double_click = twice
     event.button_index = button
     event.position = point
     event.pressed = true
@@ -112,6 +113,30 @@ func check_navigation(field) -> void:
     check(field.focus_point.distance_to(field.actors[field.selected].body.position) < .01,
         "Home did not center the selected actor")
 
+func start_follow(field, actor: Dictionary) -> void:
+    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position), false, true)
+    check(field.following == actor.id and field.selected == actor.id, "double-click did not follow the unit")
+    var point := root.get_visible_rect().size * Vector2(.62, .54)
+    var size_before: float = field.view_size
+    click_map(MOUSE_BUTTON_WHEEL_UP, point)
+    check(field.view_size < size_before and field.focus_point.is_equal_approx(actor.body.position),
+        "zoom lost the followed unit")
+    click_map(MOUSE_BUTTON_WHEEL_DOWN, point)
+
+func check_follow_and_pan(field, actor: Dictionary) -> void:
+    check(field.focus_point.is_equal_approx(actor.body.position), "moving unit left the camera center")
+    var pan := InputEventKey.new()
+    pan.physical_keycode = KEY_D
+    pan.pressed = true
+    Input.parse_input_event(pan)
+    for frame in 4: await physics_frame
+    pan.pressed = false
+    Input.parse_input_event(pan)
+    await physics_frame
+    check(field.following < 0 and field.focus_point.distance_to(actor.body.position) > .1,
+        "keyboard pan did not release the camera")
+    press_key(KEY_HOME)
+
 func await_feedback(field, expected: String) -> void:
     var deadline := Time.get_ticks_msec() + 3000
     while field.status.text != expected and Time.get_ticks_msec() < deadline:
@@ -132,6 +157,7 @@ func check_map_orders(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(soldier.body.position))
     check(field.selected == soldier.id and field.mode_button.disabled, "click did not select infantry independently of cockpit control")
     if field.selected != soldier.id: return
+    start_follow(field, soldier)
     var start: Vector3 = soldier.body.position
     click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(4,0,0)))
     await await_feedback(field, "Move Accepted")
@@ -139,6 +165,7 @@ func check_map_orders(field) -> void:
     while soldier.body.position.distance_to(start) < .1 and Time.get_ticks_msec() < deadline:
         await physics_frame
     check(soldier.body.position.distance_to(start) >= .1, "native infantry did not move after a map order")
+    await check_follow_and_pan(field, soldier)
     click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(3,0,0)), true)
     await await_feedback(field, "Attack Ground Accepted")
     field.focus_point = enemy.body.position
@@ -309,6 +336,7 @@ func run() -> void:
                 await physics_frame
             gas.pressed = false
             Input.parse_input_event(gas)
+            await physics_frame
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
             press_key(KEY_P)
             check(field.pilot<0 and not field.instruments.visible and field.actors[id]==a,"returned to a different unit")
@@ -351,6 +379,12 @@ func run() -> void:
         field.bridge.close()
     else:
         check_navigation(field)
+        var scout: Dictionary = field.actors[field.selected]
+        start_follow(field, scout)
+        var start: Vector3 = scout.body.position
+        for frame in 8: await physics_frame
+        check(scout.body.position.distance_to(start) > .1, "field patrol did not move")
+        await check_follow_and_pan(field, scout)
         field.view_size = 48
         field.update_camera()
         check(field.actors[field.selected].sprite.visible,"distant representation is missing")

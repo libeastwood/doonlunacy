@@ -18,6 +18,7 @@ var cargo := 0.0
 var reload := 0.0
 var fire_pressed := false
 var sim_time := 0.0
+var following := -1
 var focus_point := Vector3.ZERO
 var map_bounds := Rect2(-FIELD_HALF, -FIELD_HALF, FIELD_HALF * 2, FIELD_HALF * 2)
 var view_size := 33.0
@@ -321,6 +322,7 @@ func toggle_pilot() -> void:
     elif actors.has(selected) and pilotable(actors[selected]):
         fire_pressed = false
         pilot = selected
+        following = -1
         heading = actors[pilot].heading
         if live: bridge.order("pilot %d" % pilot)
         if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -371,6 +373,7 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.keycode == KEY_TAB and pilot < 0:
             var options := actors.keys().filter(func(id): return actors[id].commandable or not actors[id].plans.is_empty())
             if not options.is_empty():
+                following = -1
                 selected = options[(options.find(selected)+1)%options.size()]
                 focus_point = actors[selected].body.position
                 update_hud()
@@ -391,12 +394,16 @@ func _unhandled_input(event: InputEvent) -> void:
             view_size = clampf(view_size + (3 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -3),12,75)
             update_camera()
             var after = ground_at(event.position)
-            if anchor != null and after != null:
+            if following < 0 and anchor != null and after != null:
                 focus_point += anchor - after
         elif event.button_index == MOUSE_BUTTON_LEFT:
             var hit := actor_at(event.position)
             if hit >= 0:
+                if selected != hit:
+                    following = -1
                 selected = hit
+                if event.double_click and actors[hit].commandable:
+                    following = hit
                 update_hud()
         elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
             order_at(event.position, event.ctrl_pressed)
@@ -468,7 +475,10 @@ func _physics_process(dt: float) -> void:
     var steer := held(KEY_D,KEY_RIGHT,KEY_A,KEY_LEFT)
     var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
     if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
-    else:
+    elif steer or thrust:
+        if following >= 0:
+            following = -1
+            update_hud()
         focus_point += Vector3(steer,0,-thrust)*dt*view_size*.48
     if live:
         live_clock += dt
@@ -574,6 +584,8 @@ func update_camera() -> void:
         camera.position = eye
         camera.look_at(eye+Vector3(cos(heading),-.028,sin(heading)))
     else:
+        if following >= 0:
+            focus_point = actors[following].body.position
         focus_point.x = clampf(focus_point.x, map_bounds.position.x, map_bounds.end.x)
         focus_point.z = clampf(focus_point.z, map_bounds.position.y, map_bounds.end.y)
         camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -611,7 +623,10 @@ func update_hud() -> void:
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
-        hint.text += "     Home  Center selection"
+        if following >= 0:
+            hint.text = "Following %s     WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
+        else:
+            hint.text += "     Double-click  Follow"
     update_build_menu(orders_enabled)
     if actors.has(selected) and not actors[selected].queued.is_empty():
         var actor: Dictionary = actors[selected]
@@ -710,6 +725,7 @@ func apply_snapshot(data: Dictionary) -> void:
             a.plans = row[10].get("plans", row[10].get("products", []))
             a.queued = row[10].get("queued", "")
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
+        if id == following and not a.commandable: following = -1
         a["frame"] = int(row[9])
         a.body.position = pos
         a.heading = -float(row[4])*PI/4
@@ -721,6 +737,7 @@ func apply_snapshot(data: Dictionary) -> void:
         if id==pilot:
             pilot = -1
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+        if id==following: following = -1
         if id==selected: selected = -1
     if selected<0:
         for id in actors:
