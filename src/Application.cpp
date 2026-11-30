@@ -223,7 +223,7 @@ void Application::Run()
 
         m_rootWidget->draw(*m_screen, SPoint(0, 0));
 
-        BlitCursor();
+        if (!m_mouseRouter) BlitCursor();
         doonlunacy::sdl3::presentFrame(*m_window, m_screen->getSurface());
 
         fps_frames ++;
@@ -258,17 +258,26 @@ SPoint Application::windowPoint(float x, float y) const
                   std::clamp(static_cast<int>(scaledY), 0, frame.y - 1));
 }
 
+void Application::setSplitMouseRouter(MouseRouter router)
+{
+    m_mouseRouter = std::move(router);
+    if (m_window) SDL_SetWindowRelativeMouseMode(m_window->get(), bool(m_mouseRouter));
+}
+
 void Application::HandleEvents()
 {
-    while (m_running) {
-        const auto event = SDL::PollEvent();
-        if (!event)
-            break;
+    while (const auto event = SDL::PollEvent()) {
+        if (m_mouseRouter) {
+            const auto frame = gameResolution();
+            const auto viewport = doonlunacy::sdl3::frameViewport(frame, m_window->GetSize());
+            if (m_mouseRouter(*event, float(frame.x)/std::max(1,viewport.w), float(frame.y)/std::max(1,viewport.h)))
+                continue;
+        }
         switch (event->type) {
         case SDL::EVENT_QUIT:
         case SDL::EVENT_WINDOW_CLOSE_REQUESTED:
             m_running = false;
-            break;
+            return;
         case SDL::EVENT_WINDOW_RESIZED: {
             auto* settings = Settings::Instance();
             const int width = event->window.data1;

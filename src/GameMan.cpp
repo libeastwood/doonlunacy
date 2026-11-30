@@ -214,7 +214,7 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 }
 
 bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool computerOpponents, int mission,
-                           bool city, CityDifficulty difficulty)
+                           bool city, CityDifficulty difficulty, bool secondHuman)
 {
     auto* resources = ResMan::Instance();
     if (!resources->exists(scenarioName))
@@ -328,7 +328,7 @@ bool GameMan::LoadScenario(std::string scenarioName, HOUSETYPE localHouse, bool 
             const int64_t scaled = int64_t(credits) * enemyStrength / 1000;
             credits = static_cast<int>(std::min<int64_t>((scaled + 50) / 100 * 100, std::numeric_limits<int>::max()));
         }
-        AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse,
+        AddPlayer(static_cast<HOUSETYPE>(house), computerOpponents && house != localHouse && !(secondHuman && house == HOUSE_HARKONNEN),
                   house == localHouse ? 1 : 2, credits);
     }
 

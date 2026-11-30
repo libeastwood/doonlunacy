@@ -1,0 +1,240 @@
+#include "Network/MatchSession.h"
+#include "Network/NetworkPacketTypes.h"
+#include <enet/enet.h>
+#include <algorithm>
+#include <bit>
+#include <chrono>
+#include <random>
+#include <stdexcept>
+#include <span>
+#include <utility>
+
+namespace {
+constexpr uint32_t protocol = 0x444c0001; // Doon Lunacy, protocol version 1.
+constexpr size_t frameHeader = 5, orderWords = 5;
+using Clock = std::chrono::steady_clock;
+
+struct ENetRuntime {
+    ENetRuntime() {
+        if (enet_initialize() != 0)
+            throw std::runtime_error("ENet initialization failed");
+    }
+    ~ENetRuntime() { enet_deinitialize(); }
+};
+
+void append(std::vector<uint8_t> &bytes, uint32_t word) {
+    for (unsigned i = 0; i < 32; i += 8)
+        bytes.push_back(static_cast<uint8_t>(word >> i));
+}
+uint32_t word(std::span<const uint8_t> bytes, size_t index) {
+    uint32_t value = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        value |= uint32_t(bytes[index * 4 + i]) << (i * 8);
+    return value;
+}
+} // namespace
+
+struct MatchSession::Impl {
+    bool duel = false;
+    bool hosting, running = false, sent = false;
+    ENetHost *socket = nullptr;
+    ENetPeer *peer = nullptr;
+    int map = 1;
+    uint32_t seed = 0, cycle = 0;
+    uint64_t peerDigest = 0, sentDigest = 0;
+    std::string failure;
+    PlayerOrders local;
+    std::optional<PlayerOrders> remote;
+    Clock::time_point lastProgress = Clock::now();
+
+    explicit Impl(bool host) : hosting(host) {}
+    ~Impl() {
+        if (peer)
+            enet_peer_disconnect_now(peer, NETWORKDISCONNECT_QUIT);
+        if (socket)
+            enet_host_destroy(socket);
+    }
+    void send(const std::vector<uint8_t> &data) {
+        ENetPacket *packet = enet_packet_create(data.data(), data.size(), ENET_PACKET_FLAG_RELIABLE);
+        if (!packet || enet_peer_send(peer, 0, packet) != 0) {
+            if (packet)
+                enet_packet_destroy(packet);
+            failure = "Could not send a multiplayer packet";
+            return;
+        }
+        enet_host_flush(socket);
+    }
+    void receive(std::span<const uint8_t> data) {
+        if (data.size() < 4 || data.size() % 4) {
+            failure = "Invalid match packet";
+            return;
+        }
+        const auto type = word(data, 0);
+        if (!running && !hosting && type == NETWORKPACKET_STARTGAME && data.size() == 20 &&
+            word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
+            map = static_cast<int>(word(data, 2));
+            seed = word(data, 3);
+            duel = word(data, 4) != 0;
+            running = true;
+            return;
+        }
+        if (!running || type != NETWORKPACKET_COMMANDLIST || data.size() < frameHeader * 4 || remote ||
+            word(data, 1) != cycle) {
+            failure = "Unexpected multiplayer turn";
+            return;
+        }
+        const auto count = word(data, 4);
+        if (count > MatchSession::maxOrders || data.size() != (frameHeader + count * orderWords) * 4) {
+            failure = "Invalid order count";
+            return;
+        }
+        remote.emplace();
+        peerDigest = word(data, 2) | (uint64_t(word(data, 3)) << 32);
+        for (size_t i = frameHeader; i < data.size() / 4; i += orderWords) {
+            if (word(data, i) > static_cast<uint32_t>(OrderKind::Ready)) {
+                failure = "Unknown order";
+                return;
+            }
+            remote->push_back({static_cast<OrderKind>(word(data, i)), word(data, i + 1),
+                               std::bit_cast<int32_t>(word(data, i + 2)),
+                               std::bit_cast<int32_t>(word(data, i + 3)), word(data, i + 4)});
+        }
+    }
+};
+
+MatchSession::MatchSession(bool host) : impl(std::make_unique<Impl>(host)) {
+    static const ENetRuntime network;
+}
+MatchSession::~MatchSession() = default;
+
+std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel) {
+    if (mission < 1 || mission > 10)
+        throw std::invalid_argument("Unknown city mission");
+    auto session = std::unique_ptr<MatchSession>(new MatchSession(true));
+    auto &net = *session->impl;
+    ENetAddress address{ENET_HOST_ANY, port};
+    net.socket = enet_host_create(&address, 1, 1, 0, 0);
+    if (!net.socket)
+        throw std::runtime_error("Could not open the host port");
+    net.socket->maximumPacketSize = (frameHeader + maxOrders * orderWords) * 4;
+    net.socket->maximumWaitingData = 128 * 1024;
+    net.map = mission;
+    net.duel = duel;
+    net.seed = std::random_device{}();
+    return session;
+}
+std::unique_ptr<MatchSession> MatchSession::join(const std::string &name, uint16_t port) {
+    auto session = std::unique_ptr<MatchSession>(new MatchSession(false));
+    auto &net = *session->impl;
+    ENetAddress address{};
+    address.port = port;
+    if (name.empty() || enet_address_set_host(&address, name.c_str()) != 0)
+        throw std::runtime_error("Unknown host address");
+    net.socket = enet_host_create(nullptr, 1, 1, 0, 0);
+    if (!net.socket)
+        throw std::runtime_error("Could not open the client socket");
+    net.socket->maximumPacketSize = (frameHeader + maxOrders * orderWords) * 4;
+    net.socket->maximumWaitingData = 128 * 1024;
+    net.peer = enet_host_connect(net.socket, &address, 1, protocol);
+    if (!net.peer)
+        throw std::runtime_error("Could not connect to the host");
+    return session;
+}
+
+void MatchSession::poll() {
+    auto &n = *impl;
+    ENetEvent event{};
+    // Leave the next reliable packet in ENet until the current turn is consumed.
+    while (n.failure.empty() && !n.remote) {
+        const int result = enet_host_service(n.socket, &event, 0);
+        if (result < 0) {
+            n.failure = "Network service failed";
+            break;
+        }
+        if (!result)
+            break;
+        n.lastProgress = Clock::now();
+        switch (event.type) {
+        case ENET_EVENT_TYPE_CONNECT:
+            if (n.hosting) {
+                if (event.data != protocol) {
+                    enet_peer_disconnect_now(event.peer, NETWORKDISCONNECT_PROTOCOL_MISMATCH);
+                    break;
+                }
+                n.peer = event.peer;
+                std::vector<uint8_t> start;
+                for (uint32_t v :
+                     {uint32_t(NETWORKPACKET_STARTGAME), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel)})
+                    append(start, v);
+                n.send(start);
+                n.running = true;
+            }
+            break;
+        case ENET_EVENT_TYPE_RECEIVE:
+            if (event.peer == n.peer)
+                n.receive({event.packet->data, event.packet->dataLength});
+            enet_packet_destroy(event.packet);
+            break;
+        case ENET_EVENT_TYPE_DISCONNECT:
+            if (event.peer == n.peer) {
+                n.peer = nullptr;
+                n.failure = event.data == NETWORKDISCONNECT_PROTOCOL_MISMATCH ? "Incompatible game version"
+                                                                              : "Peer disconnected";
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    if (n.peer && Clock::now() - n.lastProgress > std::chrono::seconds(30))
+        n.failure = "Peer timed out";
+}
+
+bool MatchSession::started() const { return impl->running && impl->failure.empty(); }
+const std::string &MatchSession::error() const { return impl->failure; }
+bool MatchSession::isHost() const { return impl->hosting; }
+bool MatchSession::duel() const { return impl->duel; }
+int MatchSession::mission() const { return impl->map; }
+uint32_t MatchSession::seed() const { return impl->seed; }
+uint32_t MatchSession::cycle() const { return impl->cycle; }
+uint16_t MatchSession::port() const { return impl->socket->address.port; }
+
+std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &pending, uint64_t digest) {
+    auto &n = *impl;
+    poll();
+    if (!started())
+        return {};
+    if (!n.sent) {
+        const auto count = std::min(pending.size(), maxOrders);
+        std::vector<uint8_t> data;
+        for (uint32_t v : {uint32_t(NETWORKPACKET_COMMANDLIST), n.cycle, uint32_t(digest),
+                           uint32_t(digest >> 32), uint32_t(count)})
+            append(data, v);
+        for (const auto &order : std::span(pending).first(count)) {
+            for (uint32_t v : {static_cast<uint32_t>(order.kind), order.object, uint32_t(order.x),
+                               uint32_t(order.y), order.argument})
+                append(data, v);
+        }
+        n.send(data);
+        if (!n.failure.empty())
+            return {};
+        n.local.assign(pending.begin(), pending.begin() + count);
+        pending.erase(pending.begin(), pending.begin() + count);
+        n.sentDigest = digest;
+        n.sent = true;
+    }
+    if (!n.remote || !n.failure.empty())
+        return {};
+    if (n.sentDigest != n.peerDigest) {
+        n.failure = n.cycle ? "Simulation mismatch on turn " + std::to_string(n.cycle)
+                            : "Game content or initial state differs";
+        return {};
+    }
+    std::array<PlayerOrders, 2> orders;
+    orders[n.hosting ? 0 : 1].swap(n.local);
+    orders[n.hosting ? 1 : 0].swap(*n.remote);
+    n.remote.reset();
+    n.sent = false;
+    ++n.cycle;
+    return orders;
+}

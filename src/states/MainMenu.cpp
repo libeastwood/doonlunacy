@@ -10,6 +10,7 @@
 
 #include "states/Editor.h"
 #include "states/SingleMenu.h"
+#include "states/Multiplayer.h"
 #include "states/OptionsMenu.h"
 
 #include <boost/bind.hpp>
@@ -27,8 +28,7 @@ MainMenuState::MainMenuState() : MainMenuBaseState()
 
     m_butMulti = new BoringButton("Multi Player");
     m_butMulti->setSize(SPoint(bw, bh));
-    m_butMulti->onClick.connect(
-            boost::bind(&MainMenuState::doSkirmish, this) );
+    m_butMulti->onClick.connect([this] { mp_parent->PushState(multiplayerMenu()); });
    
     m_vbox->addChild(m_butMulti);
 

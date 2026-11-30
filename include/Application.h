@@ -5,6 +5,7 @@
 
 #include <SDL3pp/SDL3pp_video.h>
 #include <optional>
+#include <functional>
 
 #include "singleton.h"
 #include "states/State.h"
@@ -40,6 +41,9 @@ class Application : public Singleton<Application>
     public:
         void Init();
         void Run();
+        using MouseRouter = std::function<bool(const SDL_Event&, float, float)>;
+        void setSplitMouseRouter(MouseRouter router);
+        void HandleEvents();
 
         inline Image& Screen() { return *m_screen; }
 
@@ -64,7 +68,7 @@ class Application : public Singleton<Application>
         void LoadData();
 
 
-        void HandleEvents();
+        MouseRouter m_mouseRouter;
         void BlitCursor();
 
         SPoint windowPoint(float x, float y) const;

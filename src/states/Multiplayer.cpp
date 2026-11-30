@@ -1,0 +1,529 @@
+#include "states/Multiplayer.h"
+#include "Application.h"
+#include "CampaignCheckpoint.h"
+#include "GameMan.h"
+#include "Network/MatchOrders.h"
+#include "SplitMice.h"
+#include "Settings.h"
+#include "gui2/Button.h"
+#include "gui2/Container.h"
+#include "gui2/Label.h"
+#include "gui2/MapWidget.h"
+#include "gui2/VBox.h"
+#include "objects/BuilderClass.h"
+#include "states/MainMenuBase.h"
+#include "mmath.h"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
+
+namespace {
+constexpr int toolbarHeight = 56;
+
+class AddressButton final : public BoringButton {
+  public:
+    AddressButton() : BoringButton("Host: localhost") {
+        onClick.connect([this] {
+            editing = !editing;
+            fresh = editing;
+            refresh();
+        });
+    }
+    bool handleKeyDown(KeyInput *key) override {
+        if (!editing)
+            return false;
+        if (key->sym == SDLK_RETURN || key->sym == SDLK_ESCAPE)
+            editing = false;
+        else if (key->sym == SDLK_BACKSPACE) {
+            if (fresh)
+                address.clear();
+            else if (!address.empty())
+                address.pop_back();
+            fresh = false;
+        } else {
+            const auto c = key->sym;
+            if (!(c == '.' || c == '-' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')))
+                return false;
+            if (fresh)
+                address.clear();
+            fresh = false;
+            if (address.size() < 253)
+                address.push_back(static_cast<char>(c));
+        }
+        refresh();
+        return true;
+    }
+    std::string address = "localhost";
+
+  private:
+    bool editing = false, fresh = false;
+    void refresh() {
+        setCaption((editing ? "> " : "Host: ") +
+                   address.substr(address.size() > 19 ? address.size() - 19 : 0));
+    }
+};
+
+class Lobby final : public MainMenuBaseState {
+  public:
+    Lobby() {
+        auto add = [this](BoringButton *b) {
+            b->setSize(SPoint(bw, bh));
+            m_vbox->addChild(b);
+            return b;
+        };
+        map = add(new BoringButton("City mission 1"));
+        map->onClick.connect([this] {
+            if (!session) {
+                mission = mission % 10 + 1;
+                map->setCaption("City mission " + std::to_string(mission));
+            }
+        });
+        mode = add(new BoringButton("Mode: shared house"));
+        mode->onClick.connect([this] {
+            if (!session) {
+                duel = !duel;
+                mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
+            }
+        });
+        local = add(new BoringButton("Split screen - two mice"));
+        local->onClick.connect([this] {
+            if (!session)
+                mp_parent->PushState(new MultiplayerGame(mission, {}, duel));
+        });
+        host = add(new BoringButton("Host network game"));
+        host->onClick.connect([this] { connect(true); });
+        address = new AddressButton();
+        add(address);
+        join = add(new BoringButton("Join network game"));
+        join->onClick.connect([this] { connect(false); });
+        auto *back = add(new BoringButton("Back"));
+        back->onClick.connect([this] {
+            if (session) {
+                session.reset();
+                restore();
+            } else
+                PopState();
+        });
+    }
+    const char *GetName() override { return "MultiplayerLobby"; }
+    int Execute(float dt) override {
+        const int result = MainMenuBaseState::Execute(dt);
+        if (session) {
+            session->poll();
+            if (!session->error().empty()) {
+                const auto reason = session->error();
+                session.reset();
+                restore();
+                status->setCaption(reason);
+            } else if (session->started()) {
+                int selected = session->mission();
+                mp_parent->PushState(new MultiplayerGame(selected, std::move(session)));
+            }
+        }
+        return result;
+    }
+    void JustMadeActive() override {
+        MainMenuBaseState::JustMadeActive();
+        restore();
+    }
+
+  private:
+    void restore() {
+        host->setCaption("Host network game");
+        join->setCaption("Join network game");
+        for (auto *b : {host, join, map, mode, local, static_cast<BoringButton *>(address)})
+            b->setEnabled(true);
+    }
+    void connect(bool server) {
+        if (session)
+            return;
+        restore();
+        status = server ? host : join;
+        try {
+            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel)
+                             : MatchSession::join(address->address);
+            status->setCaption(server ? "Waiting for player..." : "Connecting...");
+            for (auto *b : {host, join, map, mode, local, static_cast<BoringButton *>(address)})
+                b->setEnabled(false);
+        } catch (const std::exception &e) {
+            status->setCaption(e.what());
+        }
+    }
+    int mission = 1;
+    bool duel = false;
+    BoringButton *map, *mode, *local, *host, *join, *status = nullptr;
+    AddressButton *address;
+    std::unique_ptr<MatchSession> session;
+};
+
+struct Commander {
+    HOUSETYPE house = HOUSE_ATREIDES;
+    MapWidget map;
+    std::function<bool()> acknowledge;
+    Label heading, action, city;
+    Label next{"Next"}, lower{"Tax -"}, raise{"Tax +"};
+    std::string headingText, actionText, cityText;
+    std::optional<SDL_MouseID> mouse;
+    float x = 0, y = 0;
+    size_t design = 0;
+    std::unique_ptr<Image> surface;
+    static void label(Label &l, std::string &old, std::string text) {
+        if (old != text) {
+            old = std::move(text);
+            l.setLabel(old);
+        }
+    }
+    void resize(int w, int h) {
+        if (surface && surface->getSize() == UPoint(w, h))
+            return;
+        surface = std::make_unique<Image>(UPoint(w, h));
+        map.setSize(UPoint(w, std::max(1, h - toolbarHeight)));
+        map.setPosition(SPoint(0, toolbarHeight));
+        map.updateCamera(0);
+        x = w / 2;
+        y = h / 2;
+    }
+    SPoint point() const { return SPoint(static_cast<int>(x), static_cast<int>(y)); }
+    void click(uint8_t button, SPoint point, bool down, uint8_t clicks) {
+        GameMan::PlayerView view(*GameMan::Instance(), house);
+        if (down && button == SDL_BUTTON_LEFT && acknowledge())
+            return;
+        if (!down) {
+            map.handleButtonUp(button, point, clicks);
+            return;
+        }
+        if (point.y >= toolbarHeight) {
+            map.handleButtonDown(button, point);
+            return;
+        }
+        if (button != SDL_BUTTON_LEFT || point.y < 16)
+            return;
+        const auto builder = map.getSelectedBuilder();
+        if (point.y >= 36) {
+            const int third = std::max(1, map.w / 3);
+            if (point.x < third)
+                map.sendOrder({OrderKind::Tax, 0, -1});
+            else if (point.x < third * 2)
+                map.sendOrder({OrderKind::Tax, 0, 1});
+            else
+                map.sendOrder({OrderKind::Police, 0, GameMan::Instance()->policeFunding() == 0 ? 100 : -25});
+        } else if (point.x < map.w / 3) {
+            ++design;
+        } else if (builder) {
+            const auto &plans = builder->constructionOptions();
+            if (!plans.empty())
+                map.beginBuildingPlacement(builder->getObjectID(), design % plans.size());
+            else if (!builder->unitOptions().empty())
+                map.sendOrder({OrderKind::Produce, builder->getObjectID(), 0, 0,
+                               static_cast<uint32_t>(design % builder->unitOptions().size())});
+        } else {
+            KeyInput deploy{SDLK_D, SDL_KMOD_NONE};
+            if (!map.handleKeyDown(&deploy))
+                map.cycleFormation();
+        }
+    }
+    void draw(bool split, int slot, int mission, const std::string &status, Image &target, SPoint offset) {
+        GameMan::PlayerView view(*GameMan::Instance(), house);
+        surface->fillRect(0);
+        map.draw(*surface, {});
+        auto &game = *GameMan::Instance();
+        std::string caption = status;
+        if (caption.empty() && split && !mouse)
+            caption = "Click mouse for P" + std::to_string(slot + 1);
+        if (caption.empty())
+            caption = std::string(house == HOUSE_ATREIDES ? "Atreides" : "Harkonnen") + "   M" +
+                      std::to_string(mission) + "   " + std::to_string(game.LocalPlayer().getCredits()) +
+                      " cr";
+        label(heading, headingText, std::move(caption));
+        std::string choice = "Deploy / formation";
+        if (auto b = map.getSelectedBuilder()) {
+            if (!b->constructionOptions().empty())
+                choice = b->constructionOptions()[design % b->constructionOptions().size()].structure;
+            else if (!b->unitOptions().empty())
+                choice = b->unitOptions()[design % b->unitOptions().size()].unit;
+        }
+        label(action, actionText, choice);
+        label(city, cityText, "Police " + std::to_string(game.policeFunding()) + "%");
+        heading.draw(*surface, {2, 1});
+        next.draw(*surface, {2, 18});
+        action.draw(*surface, SPoint(map.w / 3 + 2, 18));
+        lower.draw(*surface, {2, 38});
+        raise.draw(*surface, SPoint(map.w / 3 + 2, 38));
+        city.draw(*surface, SPoint(2 * map.w / 3 + 2, 38));
+        if (split) {
+            const auto p = point();
+            const int colour = slot ? 231 : 15;
+            surface->drawHLine(UPoint(std::max(0, p.x - 4), p.y), std::min<int>(map.w - 1, p.x + 4), colour);
+            surface->drawVLine(UPoint(p.x, std::max(0, p.y - 4)),
+                               std::min<int>(surface->getSize().y - 1, p.y + 4), colour);
+        }
+        target.blitFrom(*surface, offset);
+    }
+};
+} // namespace
+
+State *multiplayerMenu() { return new Lobby(); }
+
+struct MultiplayerGame::Match final : Widget {
+    explicit Match(int m, std::unique_ptr<MatchSession> s, bool versus)
+        : mission(m), network(std::move(s)), duel(network ? network->duel() : versus) {
+        if (duel) {
+            if (!network)
+                seats[1].house = HOUSE_HARKONNEN;
+            else if (!network->isHost())
+                seats[0].house = HOUSE_HARKONNEN;
+        }
+        for (size_t i = 0; i < seats.size(); ++i) {
+            seats[i].map.sendOrder = [this, i](const PlayerOrder &order) {
+                if (!status.empty() || finished() || pending[i].size() >= MatchSession::maxOrders * 8)
+                    return false;
+                pending[i].push_back(order);
+                return true;
+            };
+            seats[i].acknowledge = [this, i] {
+                if (!finished())
+                    return false;
+                if (pending[i].empty())
+                    pending[i].push_back({OrderKind::Ready});
+                return true;
+            };
+        }
+    }
+    int mission;
+    std::unique_ptr<MatchSession> network;
+    std::array<Commander, 2> seats;
+    bool duel;
+    SplitMice mice;
+    std::array<PlayerOrders, 2> pending;
+    std::string status, resultText;
+    SkirmishOutcome outcome = SkirmishOutcome::Ongoing;
+    std::array<bool, 2> ready{};
+    uint32_t round = 0;
+    bool finished() const { return outcome != SkirmishOutcome::Ongoing; }
+    float accumulated = 0;
+    uint64_t content = 0;
+    bool loaded = false, quit = false;
+    unsigned keyboardSeat = 0;
+    bool split() const { return !network; }
+    void layout() {
+        const auto size = Settings::Instance()->GetResolution();
+        if (getSize() == size && seats[0].surface)
+            return;
+        setSize(size);
+        const int half = split() ? size.x / 2 : size.x;
+        seats[0].resize(std::max(1, half), std::max(1, int(size.y)));
+        if (split())
+            seats[1].resize(std::max(1, int(size.x) - half), std::max(1, int(size.y)));
+    }
+    void draw(Image &screen, SPoint off) override {
+        if (!loaded)
+            return;
+        layout();
+        const auto &message = status.empty() ? resultText : status;
+        seats[0].draw(split(), 0, mission, message, screen, off);
+        if (split())
+            seats[1].draw(true, 1, mission, message, screen, off + SPoint(w / 2, 0));
+    }
+    bool handleMotion(SPoint p) override {
+        if (!split() && loaded) {
+            GameMan::PlayerView v(*GameMan::Instance(), seats[0].house);
+            seats[0].map.handleMotion(p);
+        }
+        return true;
+    }
+    bool handleButtonDown(uint8_t b, SPoint p) override {
+        if (!split() && loaded)
+            seats[0].click(b, p, true, 1);
+        return true;
+    }
+    bool handleButtonUp(uint8_t b, SPoint p, uint8_t c) override {
+        if (!split() && loaded)
+            seats[0].click(b, p, false, c);
+        return true;
+    }
+    bool handleKeyDown(KeyInput *key) override {
+        if (key->sym == SDLK_ESCAPE) {
+            quit = true;
+            return true;
+        }
+        if (!loaded)
+            return false;
+        GameMan::PlayerView view(*GameMan::Instance(), seats[keyboardSeat].house);
+        return seats[keyboardSeat].map.handleKeyDown(key);
+    }
+    bool handleKeyUp(KeyInput *key) override { return loaded && seats[keyboardSeat].map.handleKeyUp(key); }
+    void cancelInput() override {
+        if (split())
+            mice.poll(false, [&](const SDL_Event &e) { device(e, 1, 1); });
+        for (auto &s : seats)
+            s.map.cancelInput();
+    }
+    bool device(const SDL_Event &e, float sx, float sy) {
+        if (!split() || !loaded)
+            return false;
+        SDL_MouseID id;
+        switch (e.type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            id = e.motion.which;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            id = e.button.which;
+            break;
+        case SDL_EVENT_MOUSE_REMOVED:
+            id = e.mdevice.which;
+            break;
+        default:
+            return false;
+        }
+        if (id == SDL_TOUCH_MOUSEID || id == SDL_PEN_MOUSEID)
+            return true;
+        auto it =
+            std::find_if(seats.begin(), seats.end(), [id](const Commander &s) { return s.mouse == id; });
+        if (it == seats.end()) {
+            if (e.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
+                return true;
+            it = std::find_if(seats.begin(), seats.end(), [](const Commander &s) { return !s.mouse; });
+            if (it != seats.end())
+                it->mouse = id;
+            return true;
+        }
+        if (e.type == SDL_EVENT_MOUSE_REMOVED) {
+            it->mouse.reset();
+            it->map.cancelInput();
+        } else if (e.type == SDL_EVENT_MOUSE_MOTION) {
+            it->x = std::clamp(it->x + e.motion.xrel * sx, 0.f, float(it->map.w - 1));
+            it->y = std::clamp(it->y + e.motion.yrel * sy, 0.f, float(h - 1));
+            GameMan::PlayerView view(*GameMan::Instance(), it->house);
+            it->map.handleMotion(it->point());
+        } else {
+            keyboardSeat = static_cast<unsigned>(it - seats.begin());
+            it->click(e.button.button, it->point(), e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.clicks);
+        }
+        return true;
+    }
+};
+
+MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> session, bool duel)
+    : match(std::make_unique<Match>(mission, std::move(session), duel)) {}
+MultiplayerGame::~MultiplayerGame() = default;
+bool MultiplayerGame::split() const { return match->split(); }
+bool MultiplayerGame::mouseEvent(const SDL_Event &e, float sx, float sy) {
+    return match->mice.active()
+               ? (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                  e.type == SDL_EVENT_MOUSE_BUTTON_UP || e.type == SDL_EVENT_MOUSE_REMOVED)
+               : match->device(e, sx, sy);
+}
+void MultiplayerGame::JustMadeActive() {
+    State::JustMadeActive();
+    Application::Instance()->RootWidget()->addChild(match.get());
+    if (split())
+        Application::Instance()->setSplitMouseRouter([this](const SDL_Event& event, float sx, float sy) {
+            return mouseEvent(event, sx, sy);
+        });
+}
+void MultiplayerGame::JustMadeInactive() {
+    if (split())
+        Application::Instance()->setSplitMouseRouter({});
+    Application::Instance()->RootWidget()->deleteChild(match.get());
+    GameMan::Instance()->Clear();
+    State::JustMadeInactive();
+}
+int MultiplayerGame::Execute(float dt) {
+    auto &m = *match;
+    if (m.quit)
+        return -1;
+    auto &game = *GameMan::Instance();
+    if (!m.loaded) {
+        game.Init(); // Prior matches may have allocated different object IDs on each peer.
+        randomEngine.seed((m.network ? m.network->seed() : 1u) + m.round);
+        if (!game.LoadScenario(cityCampaignPath(m.mission), HOUSE_ATREIDES, true, 0, true,
+                               CityDifficulty::Easiest, m.duel))
+            return -1;
+        if (m.network)
+            m.content = matchContentDigest(m.mission);
+        m.layout();
+        for (auto &seat : m.seats) {
+            auto centre = game.getTacticalPos();
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto &[id, object] : group->second)
+                    if (object->getOwner().getHouse() == seat.house &&
+                        object->getObjectName() == "Const Yard")
+                        centre = object->getPosition();
+            seat.map.resetScenario(centre);
+            seat.map.centerMapOn(centre);
+            seat.design = 0;
+        }
+        m.loaded = true;
+    }
+    m.layout();
+    if (m.split()) {
+        m.mice.poll(SDL_GetKeyboardFocus() != nullptr, [&](const SDL_Event &e) { m.device(e, 1, 1); });
+    }
+    for (auto &s : m.seats)
+        s.map.updateCamera(dt);
+    if (m.network) {
+        m.network->poll();
+        if (!m.network->error().empty())
+            m.status = m.network->error();
+    }
+    if (!m.status.empty())
+        return 0;
+    // Advance three 16 ms DuneCity cycles per input turn, independent of rendering.
+    constexpr float step = .016f, turn = step * 3;
+    m.accumulated = std::min(m.accumulated + dt, turn * 3);
+    while (m.accumulated >= turn && m.status.empty()) {
+        std::array<PlayerOrders, 2> commands;
+        if (m.network) {
+            const auto fingerprint = m.network->cycle() % 20 == 0 ? matchStateDigest(game) ^ m.content : 0;
+            auto orders = m.network->exchange(m.pending[0], fingerprint);
+            if (!orders)
+                break;
+            commands = std::move(*orders);
+        } else {
+            commands.swap(m.pending);
+        }
+        for (size_t seat = 0; seat < commands.size(); ++seat) {
+            GameMan::PlayerView view(game, m.duel && seat == 1 ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+            for (const auto &order : commands[seat]) {
+                if (m.finished()) {
+                    if (order.kind == OrderKind::Ready)
+                        m.ready[seat] = true;
+                } else if (order.kind != OrderKind::Ready) {
+                    applyPlayerOrder(game, order);
+                }
+            }
+        }
+        m.accumulated -= turn;
+        if (m.finished()) {
+            if (m.ready[0] && m.ready[1]) {
+                if (!m.duel && m.outcome == SkirmishOutcome::Victory && m.mission == 10)
+                    return -1;
+                if (!m.duel && m.outcome == SkirmishOutcome::Victory)
+                    ++m.mission;
+                ++m.round;
+                m.ready = {};
+                m.outcome = SkirmishOutcome::Ongoing;
+                m.resultText.clear();
+                m.loaded = false;
+                m.accumulated = 0;
+                break;
+            }
+            continue;
+        }
+        for (int tick = 0; tick < 3; ++tick)
+            game.Update(step);
+        m.outcome = m.duel ? game.getSkirmishOutcome() : game.cityMissionOutcome();
+        if (m.finished()) {
+            if (m.outcome == SkirmishOutcome::Draw)
+                m.resultText = "Draw";
+            else if (m.duel)
+                m.resultText = m.outcome == SkirmishOutcome::Victory ? "Atreides win" : "Harkonnen team wins";
+            else
+                m.resultText = m.outcome == SkirmishOutcome::Victory ? "Victory" : "Defeat";
+            m.resultText += " - both click to continue";
+        }
+    }
+    return 0;
+}

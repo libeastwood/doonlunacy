@@ -36,7 +36,6 @@ ObjectClass::ObjectClass(const PlayerClass& newOwner, const std::string& objectN
     m_objectID = -1;
 
     m_checkTimer = 0;
-    m_ticks = 0;
 
     m_attackMode = STANDGROUND;
 
@@ -208,7 +207,7 @@ void ObjectClass::drawSmoke(Image& dest)
 
     if(++m_smokeCounter >=SMOKEDELAY) {
 	m_smokeCounter = 0;
-	source.x = w*getRandom(0, 2);
+	source.x = w*cosmeticRandom(0, 2);
 	m_smokeFrame = source.x;
     };
 
@@ -249,7 +248,7 @@ bool ObjectClass::destroy()
 
 	setStatus(STATUS_DESTROYED);
 	m_frameTimer = m_frameTime;
-        m_ticks = SDL_GetTicks();
+        m_decaySeconds = 0;
 	return true;
     }
     return false;
@@ -492,10 +491,10 @@ void ObjectClass::update(float dt)
         ObjectClass::animate();
         if (m_frameTimer == 0 && m_decayTime > 0)
         {
-            const uint32_t tick = SDL_GetTicks();
-            if (tick - m_ticks >= 1000)
+            m_decaySeconds += dt;
+            while (m_decaySeconds >= 1 && m_decayTime > 0)
             {
-                m_ticks = tick;
+                m_decaySeconds -= 1;
                 --m_decayTime;
                 m_graphic->fadeOut();
             }

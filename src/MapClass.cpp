@@ -478,8 +478,10 @@ void MapClass::viewMap(int playerTeam, UPoint location, int maxViewRange)
 	pos.y = location.y;
 
     GameMan* gman = GameMan::Instance();
-    int number = gman->LocalPlayer().getPlayerNumber();
-    int team = gman->LocalPlayer().getTeam();
+    const auto& players = gman->GetPlayers();
+    const auto viewer = std::find_if(players.begin(), players.end(), [playerTeam](const PlayerClass& p) {
+        return !p.isAI() && p.getTeam() == playerTeam;
+    });
     maxViewRange++;
     //makes map viewable in an area like as shown below 
 
@@ -515,8 +517,9 @@ void MapClass::viewMap(int playerTeam, UPoint location, int maxViewRange)
     }
 
     ///////////////smooth the hidden shade/hide/fogged area
-    if (playerTeam == team)
+    if (viewer != players.end())
     {
+        const int number = viewer->getPlayerNumber();
 	bool	up = false, upEdge = false,
 		down = false, downEdge = false,
 		left = false, leftEdge = false,
@@ -610,7 +613,7 @@ void MapClass::viewMap(int playerTeam, UPoint location, int maxViewRange)
 		    else if (!getCell(check)->isExplored(number) && !left && !right && !up && !down)
 			hideTile = Terrain_HiddenIsland; //missing left and right
 		    ///////
-		    getCell(check)->setHideTile(hideTile);
+		    getCell(check)->setHideTile(playerTeam, hideTile);
 
 		    //FIXME: Implement fog.
 #if 0

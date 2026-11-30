@@ -1,0 +1,45 @@
+#include "Network/MatchSession.h"
+#include <chrono>
+#include <iostream>
+#include <thread>
+#include <stdexcept>
+
+int main() try {
+    auto host = MatchSession::host(7, 0, true);
+    auto guest = MatchSession::join("127.0.0.1", host->port());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    auto wait = [&] {
+        if (std::chrono::steady_clock::now() >= deadline)
+            throw std::runtime_error("ENet turn timed out");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    while (!host->started() || !guest->started()) {
+        host->poll();
+        guest->poll();
+        wait();
+    }
+    if (host->seed() != guest->seed() || guest->mission() != 7 || !guest->duel())
+        throw std::runtime_error("incorrect game setup");
+    PlayerOrders hostOrders{{OrderKind::Build, 20, 6, 3, 1}}, guestOrders{{OrderKind::Move, 41, 123, 456}};
+    std::optional<std::array<PlayerOrders, 2>> first, second;
+    while (!first || !second) {
+        if (!first)
+            first = host->exchange(hostOrders, 91);
+        if (!second)
+            second = guest->exchange(guestOrders, 91);
+        wait();
+    }
+    for (const auto *result : {&*first, &*second})
+        if ((*result)[0].size() != 1 || (*result)[1].size() != 1 || (*result)[0][0].object != 20 ||
+            (*result)[1][0].x != 123 || (*result)[1][0].y != 456)
+            throw std::runtime_error("orders lost or delivered to wrong player");
+    while (host->error().empty() || guest->error().empty()) {
+        host->exchange(hostOrders, 912);
+        guest->exchange(guestOrders, 913);
+        wait();
+    }
+    return host->cycle() == 1 && guest->cycle() == 1 ? 0 : 1;
+} catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

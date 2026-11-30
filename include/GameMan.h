@@ -35,7 +35,7 @@ class GameMan : public Singleton<GameMan>
     void Clear();
     bool LoadScenario(std::string scenarioName, HOUSETYPE localHouse = HOUSE_ATREIDES,
                       bool computerOpponents = false, int mission = 0, bool city = false,
-                      CityDifficulty difficulty = CityDifficulty::Easiest);
+                      CityDifficulty difficulty = CityDifficulty::Easiest, bool secondHuman = false);
     bool isCityGame() const { return !m_city.is_none(); }
     std::string cityCaption(int page = 0) const;
     std::string cityBriefing, cityVictory, cityDefeat;
@@ -78,6 +78,15 @@ class GameMan : public Singleton<GameMan>
     uint32_t addObject(ObjectPtr object);
     void removeObject(uint32_t objectID);
     SPoint getTacticalPos() { return m_tacticalPos; }
+    class PlayerView {
+    public:
+        PlayerView(GameMan& game, HOUSETYPE house) : game(game), previous(game.m_localHouse) { game.m_localHouse = house; }
+        ~PlayerView() { game.m_localHouse = previous; }
+        PlayerView(const PlayerView&) = delete;
+    private:
+        GameMan& game;
+        HOUSETYPE previous;
+    };
     PlayerClass& LocalPlayer() { return m_players[m_localHouse]; }
     const PlayerClass& LocalPlayer() const { return m_players[m_localHouse]; }
     void Update(float dt, bool advanceBattle = true);

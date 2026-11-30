@@ -53,6 +53,9 @@ SET( DOONLUNACY_BASE_SRCS
   objects/UnitClass.cpp
   objects/WeaponClass.cpp
   Campaign.cpp
+  MatchSession.cpp
+  SplitMice.cpp
+  MatchOrders.cpp
   CityGame.cpp
   QuantBotStrategy.cpp
   CityForces.cpp
@@ -72,6 +75,7 @@ SET( DOONLUNACY_STATE_SRCS
   states/GameMenu.cpp
   states/MenuBase.cpp
   states/MainMenu.cpp
+  states/Multiplayer.cpp
   states/MainMenuBase.cpp
   states/MentatMenu.cpp
   states/MentatInfoMenu.cpp
@@ -106,6 +110,7 @@ SET( GAMEDATAUTIL_SRCS
 )
 
 SET(DOONLUNACY_LIBRARIES
+  doon-enet
   ${LIBEASTWOOD_LIBRARIES}
   Boost::filesystem
   Boost::python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}
@@ -123,8 +128,21 @@ TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 IF(BUILD_TESTING)
+  ADD_EXECUTABLE(doonlunacy-match-session-test MatchSession.cpp ${DOONLUNACY_SOURCE_DIR}/test/match_session_test.cpp)
+  TARGET_LINK_LIBRARIES(doonlunacy-match-session-test PRIVATE doon-enet)
+  ADD_TEST(NAME network-lockstep COMMAND doonlunacy-match-session-test)
   SET(DOONLUNACY_RETAIL_TEST_DATA "" CACHE PATH "Optional directory containing the retail Dune II PAK files for integration tests")
   IF(DOONLUNACY_RETAIL_TEST_DATA)
+    ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
+    TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
+    FOREACH(mode coop duel)
+      ADD_TEST(NAME multiplayer-${mode} COMMAND ${Python3_EXECUTABLE}
+        ${DOONLUNACY_SOURCE_DIR}/test/run_multiplayer.py
+        $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" ${mode})
+    ENDFOREACH()
+    ADD_TEST(NAME split-screen COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
+      $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split)
     ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}

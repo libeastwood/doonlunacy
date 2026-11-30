@@ -264,12 +264,12 @@ void UnitClass::setAngle(int newAngle)
 
 void UnitClass::playConfirmSound() {
     if(!m_confirmSound.empty())
-    	SoundPlayer::Instance()->playSound(m_confirmSound[getRandom<uint8_t>(0,m_confirmSound.size()-1)]);
+        SoundPlayer::Instance()->playSound(m_confirmSound[cosmeticRandom(0,m_confirmSound.size()-1)]);
 }
 
 void UnitClass::playSelectSound() {
     if(!m_selectSound.empty())
-    	SoundPlayer::Instance()->playSound(m_selectSound[getRandom<uint8_t>(0,m_selectSound.size()-1)]);
+        SoundPlayer::Instance()->playSound(m_selectSound[cosmeticRandom(0,m_selectSound.size()-1)]);
 }
 /*virtual*/
 bool UnitClass::setDestination(ConstSPoint realDestination, uint32_t status)

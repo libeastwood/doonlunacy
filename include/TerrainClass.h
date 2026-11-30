@@ -1,6 +1,7 @@
 #ifndef DUNE_TERRAINCLASS_H
 #define DUNE_TERRAINCLASS_H
 
+#include <array>
 #include <set>
 
 #include "DataCache.h"
@@ -124,7 +125,7 @@ class TerrainClass  : public UPoint
 	inline bool isSpice() { return ((m_type == Terrain_Spice) || (m_type == Terrain_ThickSpice)); }
 	inline bool isThickSpice() { return (m_type == Terrain_ThickSpice); }
 
-	inline bool isNextToHidden() { return (m_hideTile != Terrain_HiddenFull); }
+	bool isNextToHidden() const;
 	inline bool isNextToFogged() { return (m_fogTile != Terrain_HiddenFull); }
 
 	inline int getSandRegion() { return m_sandRegion; }
@@ -143,7 +144,7 @@ class TerrainClass  : public UPoint
 	inline void setOwner(int newOwner) { m_owner = newOwner; }
 	inline int getOwner() { return m_owner; }
 
-	inline void setHideTile(int newTile) { m_hideTile = newTile; }
+	void setHideTile(int team, int newTile) { m_hideTiles.at(team) = newTile; }
 
 	inline void setFogTile(int newTile) { m_fogTile = newTile; }
 	//@}
@@ -176,8 +177,8 @@ class TerrainClass  : public UPoint
 	      //! How much spice on this particular cell is left
 	        int m_spice;
 
-	int	m_hideTile,
-		m_fogTile,
+	std::array<int, MAX_PLAYERS + 1> m_hideTiles;
+	int	m_fogTile,
 		//! Remember last colour(radar)
 		m_fogColour,
 		m_owner,
