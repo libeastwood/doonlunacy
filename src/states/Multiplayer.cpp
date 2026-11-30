@@ -3,6 +3,7 @@
 #include "CampaignCheckpoint.h"
 #include "GameMan.h"
 #include "Network/MatchOrders.h"
+#include "Network/LanDiscovery.h"
 #include "SplitMice.h"
 #include "Settings.h"
 #include "gui2/Button.h"
@@ -114,10 +115,23 @@ class Lobby final : public MainMenuBaseState {
         add(address);
         port = new ConnectionField("UDP port", std::to_string(MatchSession::defaultPort), true);
         add(port);
-        address->onClick.connect([this] { port->finishEditing(); });
-        port->onClick.connect([this] { address->finishEditing(); });
+        address->onClick.connect([this] { port->finishEditing(); cancelSearch(); });
+        port->onClick.connect([this] { address->finishEditing(); cancelSearch(); });
         join = add(new BoringButton("Join network game"));
         join->onClick.connect([this] { connect(false); });
+        findLan = add(new BoringButton("Find LAN game"));
+        findLan->onClick.connect([this] {
+            discovery.emplace(true);
+            if (!discovery->available()) {
+                discovery.reset();
+                findLan->setCaption("LAN search unavailable");
+                return;
+            }
+            address->finishEditing();
+            port->finishEditing();
+            searchUntil = LanDiscovery::Clock::now() + std::chrono::seconds(4);
+            findLan->setCaption("Searching LAN...");
+        });
         auto *back = add(new BoringButton("Back"));
         back->onClick.connect([this] {
             if (session) {
@@ -130,8 +144,24 @@ class Lobby final : public MainMenuBaseState {
     const char *GetName() override { return "MultiplayerLobby"; }
     int Execute(float dt) override {
         const int result = MainMenuBaseState::Execute(dt);
+        if (discovery && !session) {
+            if (auto found = discovery->receive()) {
+                address->value = found->address;
+                port->value = std::to_string(found->port);
+                address->finishEditing();
+                port->finishEditing();
+                findLan->setCaption("Found - click Join");
+                discovery.reset();
+            } else if (LanDiscovery::Clock::now() >= searchUntil) {
+                findLan->setCaption("No LAN game - retry");
+                discovery.reset();
+            }
+        }
         if (session) {
             session->poll();
+            if (discovery && session->isHost() && !session->inLobby() &&
+                !session->started() && session->error().empty())
+                discovery->announce(session->port());
             if (!session->error().empty()) {
                 const auto reason = session->error();
                 session.reset();
@@ -156,6 +186,7 @@ class Lobby final : public MainMenuBaseState {
             } else if (session->started()) {
                 restoreCoop = session->isHost() && !session->duel();
                 int selected = session->mission();
+                discovery.reset();
                 auto* game = new MultiplayerGame(selected, std::move(session));
                 game->onConnectionLost = [this](const std::string& reason) { lastMatchError = reason; };
                 mp_parent->PushState(game);
@@ -191,7 +222,15 @@ class Lobby final : public MainMenuBaseState {
     void showDifficulty(CityDifficulty selected) {
         level->setCaption(std::string("Difficulty: ") + cityDifficultyName(selected));
     }
+    void cancelSearch() {
+        if (!session && discovery) {
+            discovery.reset();
+            findLan->setCaption("Find LAN game");
+        }
+    }
     void restore() {
+        discovery.reset();
+        findLan->setCaption("Find LAN game");
         showDifficulty(difficulty);
         showingSetup = false;
         readyLabel.clear();
@@ -199,7 +238,7 @@ class Lobby final : public MainMenuBaseState {
         mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
         host->setCaption("Host network game");
         join->setCaption("Join network game");
-        for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
+        for (auto *b : {host, join, map, mode, local, level, findLan, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
             b->setEnabled(true);
     }
     void connect(bool server) {
@@ -226,8 +265,9 @@ class Lobby final : public MainMenuBaseState {
             session = server ? MatchSession::host(mission, selectedPort, duel, difficulty,
                                                   Settings::Instance()->GetGameSpeed())
                              : MatchSession::join(address->value, selectedPort);
+            if (server) discovery.emplace(false);
             status->setCaption(server ? "Waiting for player..." : "Connecting...");
-            for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
+            for (auto *b : {host, join, map, mode, local, level, findLan, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
                 b->setEnabled(false);
         } catch (const std::exception &e) {
             status->setCaption(e.what());
@@ -240,6 +280,9 @@ class Lobby final : public MainMenuBaseState {
     std::string readyLabel, lastMatchError;
     bool duel = false;
     BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
+    BoringButton *findLan;
+    std::optional<LanDiscovery> discovery;
+    LanDiscovery::Clock::time_point searchUntil;
     ConnectionField *address, *port;
     std::unique_ptr<MatchSession> session;
 };
