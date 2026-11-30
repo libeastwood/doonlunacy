@@ -123,6 +123,17 @@ void checkCity()
             require(deployed, "MCV failed to deploy on open rock");
         }
         localYard(game);
+        if (mission == 7) {
+            // The authored wall opens twelve minutes into the mission.
+            game.Update(720.0f);
+            require(game.cityCaption().find("breached") != std::string::npos, "missing Shield Wall event");
+            int worms = 0;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getObjectName() == "Sandworm")
+                        ++worms;
+            require(worms == 2, "missing breach worms");
+        }
         game.Update(.04f);
     }
     root->PushState(new SkirmishGameState(HOUSE_ATREIDES, 1, SkirmishGameState::Mode::City));
@@ -131,6 +142,37 @@ void checkCity()
     auto& player = game.LocalPlayer();
     const auto yard = localYard(game);
     const auto& options = yard->constructionOptions();
+    auto* map = game.GetMap();
+    bool roadDrawn = false;
+    const auto road = std::find_if(options.begin(), options.end(), [](const auto& option) {
+        return option.structure == "Road";
+    });
+    require(road != options.end(), "missing road construction plan");
+    MapWidget drawing;
+    drawing.setSize(UPoint(3 * BLOCKSIZE, BLOCKSIZE));
+    for (int y = 0; y < map->h && !roadDrawn; ++y)
+        for (int x = 0; x + 2 < map->w && !roadDrawn; ++x) {
+            bool clear = true;
+            for (int dx = 0; dx < 3; ++dx) {
+                auto* cell = map->getCell(SPoint(x+dx, y));
+                clear &= cell->isRock() && !cell->isMountain() && !cell->hasAGroundObject() &&
+                         cell->isExplored(player.getPlayerNumber()) && cell->roadOwner() < 0;
+            }
+            if (!clear)
+                continue;
+            drawing.setMapPosition(SPoint(x, y));
+            drawing.beginBuildingPlacement(yard->getObjectID(), road - options.begin());
+            drawing.handleButtonDown(SDL_BUTTON_LEFT, SPoint(1, 1));
+            if (map->getCell(SPoint(x, y))->roadOwner() == player.getHouse()) {
+                const int afterFirst = player.getCredits();
+                drawing.handleMotion(SPoint(2*BLOCKSIZE+1, 1));
+                require(player.getCredits() == afterFirst - 2 * road->cost &&
+                        map->getCell(SPoint(x+2, y))->roadOwner() == player.getHouse(), "disconnected road stroke");
+                roadDrawn = true;
+            }
+            drawing.handleButtonUp(SDL_BUTTON_LEFT, SPoint(2*BLOCKSIZE+1, 1));
+        }
+    require(roadDrawn, "could not draw a road through the native map widget");
     const auto build = [&](const char* name) {
         const auto plan = std::find_if(options.begin(), options.end(), [name](const auto& option) {
             return option.structure == name;

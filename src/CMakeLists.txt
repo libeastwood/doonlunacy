@@ -44,6 +44,7 @@ SET( DOONLUNACY_BASE_SRCS
   objects/BuilderClass.cpp
   objects/AirUnit.cpp
   objects/Harvester.cpp
+  objects/CitySandworm.cpp
   objects/GroundUnit.cpp
   objects/InfantryClass.cpp
   objects/ObjectClass.cpp
@@ -53,6 +54,7 @@ SET( DOONLUNACY_BASE_SRCS
   objects/WeaponClass.cpp
   Campaign.cpp
   CityGame.cpp
+  FormationPlanner.cpp
   CampaignCheckpoint.cpp
   GameMan.cpp
   #ObjectTree.cpp
@@ -134,6 +136,8 @@ IF(BUILD_TESTING)
     "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/python" PYTHONDONTWRITEBYTECODE=1
     ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/city_test.py)
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
+  ADD_EXECUTABLE(doonlunacy-formation-test FormationPlanner.cpp ${DOONLUNACY_SOURCE_DIR}/test/formation_test.cpp)
+  ADD_TEST(NAME formations COMMAND doonlunacy-formation-test)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE SDL3::SDL3)

@@ -1,6 +1,6 @@
 import unittest
 
-from city import City, RES, COM, IND, perimeter, trip
+from city import City, RES, COM, IND, demand_valves, perimeter, trip
 
 
 class CityRules(unittest.TestCase):
@@ -33,6 +33,18 @@ class CityRules(unittest.TestCase):
         city.advance([])
         self.assertFalse(city.levels)
         self.assertFalse(city.environment)
+
+    def test_demand(self):
+        base = ((0, 0, 0), (0, 0, 0), (0, 0, 0))
+        self.assertEqual(demand_valves(*base, 7, {})[0], (12, -437, 0))
+        self.assertEqual(demand_valves(*base, 20, {})[0], (-588, -1037, -600))
+        large = ((560, 120, 80), (560, 120, 80), (2000, 1500, 1500))
+        capped, needs = demand_valves(*large, 7, {})
+        self.assertEqual(capped, (0, 0, 0))
+        self.assertEqual(needs, ("Stadium", "Airport", "Star Port"))
+        values, needs = demand_valves(*large, 7, dict.fromkeys(needs, 1))
+        self.assertFalse(needs)
+        self.assertTrue(all(value > 0 for value in values))
 
     def test_goals(self):
         city = City()

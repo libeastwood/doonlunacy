@@ -33,6 +33,7 @@ class SkirmishGameState : public GameMenuState {
         int m_scenarioNumber = 1;
         std::string m_cityCaption;
         BoringButton* m_overlayButton = nullptr;
+        BoringButton* m_formationButton = nullptr;
         BoringButton* m_fundingButton = nullptr;
         int m_shownSpice = -1;
         bool m_briefingPending = false;

@@ -1,5 +1,6 @@
 #include "DuneConstants.h"
 #include "Gfx.h"
+#include "GameMan.h"
 #include "Log.h"
 #include "MapClass.h"
 #include "objects/StructureClass.h"
@@ -33,6 +34,9 @@ StructureClass::StructureClass(const PlayerClass& newOwner, const std::string& s
 	    m_firstAnimFrame = python::extract<int>(m_pyObject.attr("firstAnimFrame"));
 	    m_lastAnimFrame = python::extract<int>(m_pyObject.attr("lastAnimFrame"));
 	    m_powerRequirement = python::extract<int>(m_pyObject.attr("powerRequirement"));
+            if (GameMan::Instance()->isCityGame())
+                m_powerRequirement = python::extract<int>(python::import("city_buildings").attr("nominal_power")
+                                                         .attr("get")(structureName, m_powerRequirement));
     }
     catch(python::error_already_set const &)
     {

@@ -1,5 +1,4 @@
 from UnitClass import *
-from common import *
 from gamedata import *
 from weapons import *
 
@@ -224,6 +223,7 @@ units = {
         'Devastator' : Devastator,
         'Harvester' : Harvester,
         'MCV' : MCV,
+        'Launcher' : Launcher,
         'Quad' : Quad,
         'Raider' : Raider,
         'Raider Trike' : Raider,

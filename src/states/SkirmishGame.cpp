@@ -226,7 +226,7 @@ int SkirmishGameState::Execute(float dt)
         mp_parent->PushState(new MentatInfoMenuState(m_house, text));
         return result;
     }
-    if (cityGame() && GameMan::Instance()->cityCaption() != m_cityCaption)
+    if (cityGame() && GameMan::Instance()->cityCaption(m_mapWidget->cityHudPage()) != m_cityCaption)
         updateHud();
     if (m_trackOutcome)
     {
@@ -292,7 +292,7 @@ void SkirmishGameState::updateHud()
         if (m_mode == Mode::CityCampaign)
             m_restartButton->setCaption(m_outcome == SkirmishOutcome::Victory ?
                                          (m_scenarioNumber == 10 ? "Finish" : "Next mission") : "Retry mission");
-        m_cityCaption = GameMan::Instance()->cityCaption();
+        m_cityCaption = GameMan::Instance()->cityCaption(m_mapWidget->cityHudPage());
         if (!m_paused && !finished)
             caption = m_cityCaption;
     }
@@ -309,6 +309,8 @@ void SkirmishGameState::updateProductionButton()
 {
     if (m_overlayButton && m_overlayButton->getCaption() != m_mapWidget->cityOverlayName())
         m_overlayButton->setCaption(m_mapWidget->cityOverlayName());
+    if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
+        m_formationButton->setCaption(m_mapWidget->formationName());
     const auto builder = m_mapWidget->getSelectedBuilder();
     const auto* recipe = builder ? builder->getUnitProduction() : nullptr;
     const bool construction = builder && !builder->constructionOptions().empty();
@@ -328,7 +330,12 @@ void SkirmishGameState::updateProductionButton()
         m_buildChoice %= builder->constructionOptions().size();
         const auto& plan = builder->constructionOptions()[m_buildChoice];
         available = builder->canBuild(m_buildChoice) && !m_mapWidget->isPlacingBuilding();
-        caption = m_mapWidget->isPlacingBuilding() ? (plan.structure.ends_with(" Zone") ? "Place zone" : "Place on rock") : plan.structure + " " + std::to_string(plan.cost);
+        if (m_mapWidget->isLayingRoad())
+            caption = "Lay road";
+        else if (m_mapWidget->isPlacingBuilding())
+            caption = plan.structure.ends_with(" Zone") ? "Place zone" : "Place on rock";
+        else
+            caption = plan.structure + " " + std::to_string(plan.cost);
     }
     else if (builder->isExitBlocked())
         caption = "Exit blocked";
@@ -417,6 +424,11 @@ void SkirmishGameState::draw()
         m_overlayButton->setPosition(SPoint(8, 78));
         m_overlayButton->onClick.connect([this] { m_overlayButton->setCaption(m_mapWidget->cycleCityOverlay()); });
         m_sideBarFrame->addChild(m_overlayButton);
+        m_formationButton = new SkirmishButton(m_mapWidget->formationName());
+        m_formationButton->setSize(SPoint(124, 20));
+        m_formationButton->setPosition(SPoint(8, 104));
+        m_formationButton->onClick.connect([this] { m_mapWidget->cycleFormation(); });
+        m_sideBarFrame->addChild(m_formationButton);
     }
 
     m_restartButton = new SkirmishButton("Restart");

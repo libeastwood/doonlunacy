@@ -20,6 +20,7 @@
 #include "objects/RefineryClass.h"
 #include "objects/AirUnit.h"
 #include "objects/GroundUnit.h"
+#include "objects/CitySandworm.h"
 #include "objects/InfantryClass.h"
 
 namespace {
@@ -184,6 +185,8 @@ ObjectPtr GameMan::createObject(std::string itemName, const PlayerClass& Owner)
 	newObject.reset(new AirUnit(Owner, itemName));
     else if ((m_campaignMission || isCityGame()) && objectClass == "GroundUnit" && itemName == "Harvester")
         newObject.reset(new Harvester(Owner));
+    else if (isCityGame() && objectClass == "GroundUnit" && itemName == "Sandworm")
+        newObject = std::make_shared<CitySandworm>(Owner);
     else if(objectClass == "GroundUnit")
 	newObject.reset(new GroundUnit(Owner, itemName));
     else if(objectClass == "InfantryUnit")

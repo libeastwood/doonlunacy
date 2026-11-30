@@ -34,7 +34,7 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
 {
     const int mission = GameMan::Instance()->getCampaignMission();
     const bool city = GameMan::Instance()->isCityGame();
-    if ((!mission && !city) || structureName != "Const Yard" || newOwner.getHouse() > HOUSE_HARKONNEN)
+    if ((!mission && !city) || structureName != "Const Yard" || (!city && newOwner.getHouse() > HOUSE_HARKONNEN))
         return;
     const python::object catalog = city ? python::import("city_buildings").attr("construction")
                                         : python::import("structures").attr("campaign_construction");

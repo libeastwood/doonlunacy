@@ -12,3 +12,7 @@ and COPYING. Upstream made the composites from Micropolis tile art.
 City population tiers, tax weights, building parameters and the city calendar
 in python/city.py are adapted from DuneCity's include/dunecity/ and
 config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code license.
+
+The C++ formation planner is adapted from include/FormationPlanner.h and
+src/FormationPlanner.cpp at the same revision. It uses Doon Lunacy's unit
+types, speeds, map occupancy and movement orders.

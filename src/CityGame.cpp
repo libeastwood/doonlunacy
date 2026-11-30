@@ -5,11 +5,11 @@
 #include <algorithm>
 #include <cstdlib>
 
-std::string GameMan::cityCaption() const
+std::string GameMan::cityCaption(int page) const
 {
     if (m_noticeUntil > m_elapsed)
         return "Shield Wall breached";
-    return python::extract<std::string>(m_city.attr("caption")(static_cast<int>(m_localHouse)));
+    return python::extract<std::string>(m_city.attr("caption")(static_cast<int>(m_localHouse), page));
 }
 
 SkirmishOutcome GameMan::cityMissionOutcome() const
@@ -181,7 +181,12 @@ void GameMan::updateCity(float dt)
                 continue;
             const auto tile = object->getPosition();
             const auto& name = object->getObjectName();
-            const auto power = name == "Windtrap" ? -100 : static_cast<StructureClass&>(*object).getPowerRequirement();
+            int power = static_cast<StructureClass&>(*object).getPowerRequirement();
+            if (power < 0) {
+                const int fullHealth = std::max(1, object->maxHealth());
+                const int rounding = name == "Windtrap" ? 0 : fullHealth / 2;
+                power = -(std::abs(power) * object->getHealth() + rounding) / fullHealth;
+            }
             buildings.append(python::make_tuple(id, name, object->getOwner().getHouse(), tile.x, tile.y, power));
         }
     }

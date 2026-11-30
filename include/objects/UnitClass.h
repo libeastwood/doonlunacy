@@ -18,7 +18,7 @@ class UnitClass : public ObjectClass
     UnitClass(const PlayerClass& newOwner, const std::string& unitName, uint32_t attribute = 0);
     //@}
 
-    bool canPass(UPoint pos);
+    virtual bool canPass(UPoint pos);
     //! Function used e.g. by air units to calculate their posision, etc.
     virtual void checkPos() = 0;
     
@@ -31,6 +31,7 @@ class UnitClass : public ObjectClass
 
     virtual void update(float dt);
     virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
+    void setFormationDestination(SPoint tile, float pace);
     bool orderAttack(const ObjectPtr& target);
     virtual void stop();
     virtual void setPosition(SPoint pos);

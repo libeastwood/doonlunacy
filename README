@@ -46,7 +46,9 @@ Select a Construction Yard. Use Next building to choose a plan, click its
 name and price in the top bar, then click the map to build. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
-vehicles through. A stationary MCV on an open patch of rock deploys a yard
+vehicles through. With a yard selected, Shift+R activates the road tool. Drag
+across explored terrain to lay a connected road, click again to continue, or
+press Escape to stop. A stationary MCV on an open patch of rock deploys a yard
 with D. Build windtraps to supply power and roads between homes, shops and
 industry. Parks raise local land value. Police funding affects both coverage
 and expenses.
@@ -56,10 +58,16 @@ The HUD shows population and the house tax rate. Tax - and Tax + adjust it
 between 0 and 20 percent. The Police button cycles funding in 25-percent
 steps. Tax receipts are limited by storage and kept separate from harvested
 spice. The sidebar Map button cycles through power, traffic, pollution, land
-value, crime and population. Shift+1 through Shift+7 select the layers
+value, crime, population and windtrap radius. Shift+C toggles housing, commerce
+and industry demand. Shift+B shows tax revenue, police expenses, storage and
+power production and consumption. Shift+1 through Shift+8 select the layers
 directly. Outlines run from grey (zero) through blue, yellow and orange to red
 (high). Policy and building data live in python/city.py and city_buildings.py.
-The map and sprite credits are in city/SOURCES.
+Use the Box button or Ctrl+Shift+F to cycle Box, Pincer, Column, Staggered
+and Echelon. The selected ground units form up immediately. A group move
+faces its target and travels at the slowest member's pace. MCVs get a protected
+slot, and sonic units keep clear firing lanes. Aircraft and harvesters receive
+their ordinary movement orders. The map and sprite credits are in city/SOURCES.
 
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click

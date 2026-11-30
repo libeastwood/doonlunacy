@@ -23,6 +23,37 @@ commercial_pop = (0, 1, 3, 5)
 industrial_pop = (0, 1, 3, 4)
 power_load = {RES: (0, 3, 7, 12), COM: (0, 5, 11, 18), IND: (0, 7, 14, 24)}
 
+TAX_DEMAND = (200, 150, 120, 100, 80, 50, 30, 0, -10, -40, -100,
+              -150, -200, -250, -300, -350, -400, -450, -500, -550, -600)
+
+
+def demand_valves(population, previous, valves, rate, buildings):
+    """DuneCity's accumulating residential, commercial and industrial demand."""
+    residents, shops, industry = population
+    workers = max(1.0, residents / 8)
+    previous_jobs = previous[1] + previous[2]
+    employment = previous_jobs / workers if residents else 1.0
+    migration = workers * (employment - 1)
+    if residents < 64:
+        migration = max(0.0, migration)
+    labor = min(1.3, previous[0] / 8 / previous_jobs) if previous_jobs and previous[0] else 1.0
+    market = (workers + shops + industry) / 3.7
+    ratios = ((workers + migration + workers * .02) / workers,
+              market * labor / max(1, shops),
+              max(5, industry) * labor * 1.2 / industry if industry else 1.0)
+    demand = []
+    missing = []
+    for amount, threshold, civic, limit, ratio, valve in zip(
+            population, (500, 100, 70), ("Stadium", "Airport", "Star Port"),
+            (2000, 1500, 1500), ratios, valves):
+        value = valve + int((min(2.0, ratio) - 1) * 600) + TAX_DEMAND[rate]
+        if amount > threshold and not buildings.get(civic) and value > 0:
+            missing.append(civic)
+            value = 0
+        demand.append(max(-limit, min(limit, value)))
+    return tuple(demand), tuple(missing)
+
+
 @dataclass
 class Budget:
     rate: int = 7
@@ -38,6 +69,10 @@ class Budget:
     crime: int = 0
     pollution: int = 0
     samples: int = 0
+    demand: tuple = (0, 0, 0)
+    needs: tuple = ()
+    supply: int = 0
+    load: int = 0
 
     @property
     def population(self):
@@ -78,6 +113,11 @@ def residential_density(pop):
     if pop <= 8:
         return 0
     return 1 if pop == 16 else 2 if pop < 40 else 3
+
+
+INDUSTRIAL_EMISSION = (0, 10, 25, 50)
+POLICE_COVERAGE = {"Police Station": 1000, "Turret": 150, "R-Turret": 150}
+REQUIRED_CIVIC = {RES: "Stadium", COM: "Airport", IND: "Star Port"}
 
 
 class City:
@@ -122,6 +162,7 @@ class City:
             level = self.levels[obj]
             density = residential_density(level) if kind == RES else level
             demand += power_load[kind][density]
+        budget.supply, budget.load = supply, demand
         powered = supply > 0 and supply >= demand
         counts = defaultdict(int)
         for _, kind, _, _, _ in structures:
@@ -132,31 +173,49 @@ class City:
         for _, kind, x, y, _ in zones:
             destinations[kind].update(perimeter(x, y))
         destination_kind = {RES: COM, COM: IND, IND: RES}
+        sources = []
+        for obj, kind, x, y, _ in structures:
+            emission = INDUSTRIAL_EMISSION[previous[obj]] if kind == IND else 100 if kind == "Airport" else 0
+            if emission:
+                sources.append((x, y, emission))
         residents = commerce = industry = land_total = crime_total = pollution_total = 0
         for obj, kind, x, y, _ in zones:
             nearby = [(other, abs(x-ox) + abs(y-oy)) for _, other, ox, oy, _ in structures]
-            pollution = min(250, sum(max(0, 5-dist) * 6 for other, dist in nearby if other == IND))
+            pollution = sum(max(0, 5 - abs(x-ox) - abs(y-oy)) * emission // 5
+                            for ox, oy, emission in sources)
+            road_density = max((self.traffic.get(p, 0) for p in perimeter(x, y)), default=0)
+            pollution = min(250, pollution + (6 if road_density >= 150 else 2 if road_density >= 64 else 0))
             route = trip(roads, perimeter(x,y), destinations[destination_kind[kind]])
             for tile in route[2::2]:
                 self.traffic[tile] = min(240, self.traffic.get(tile, 0) + 22)
-            parks = sum(15 for other, dist in nearby if other == "Park" and dist <= 5)
+            parks = sum(15 for other, dist in nearby
+                        if other in ("Park", "Wall", "Turret", "R-Turret") and dist <= 5)
+            parks += sum(40 * (8-dist) // 8 for other, dist in nearby
+                         if other in ("Stadium", "Palace") and dist < 8)
             land = min(250, max(1, 128 + parks - pollution))
             local_pop = sum(previous.get(n, 0) for n, _, ox, oy, _ in structures
                             if abs(x-ox) + abs(y-oy) <= 5)
-            coverage = sum(max(0, 23-dist) * budget.police // 23 for other, dist in nearby
-                           if other == "Police Station" and powered)
+            coverage = sum(max(0, 23-dist) * POLICE_COVERAGE[other] * budget.police // 2300
+                           for other, dist in nearby if other in POLICE_COVERAGE and powered)
             crime = max(0, min(250, min(300, 128-land+local_pop) - coverage))
             self.environment[obj] = (land, pollution, crime, int(powered), local_pop)
             level = self.levels[obj]
-            if (self.day + obj) % (2 if route else 4) == 0:
+            valve = budget.demand[(RES, COM, IND).index(kind)]
+            cadence = 2 if route else 4
+            if kind != IND and pollution >= 80:
+                cadence *= 2
+            if valve < 0:
+                cadence *= 2
+            if (self.day + obj) % cadence == 0:
                 if not powered or budget.rate >= 18 or crime >= 192:
                     level = max(0, level - (8 if kind == RES and level >= 16 else 1))
-                elif kind == RES:
+                elif kind == RES and pollution < 160 and REQUIRED_CIVIC[kind] not in budget.needs:
                     if level < 8:
                         level += 1
                     elif local_pop >= 8 and (counts[COM] or counts[IND]):
                         level = min(40, level + 8)
-                elif counts[RES]:
+                elif (kind != RES and counts[RES] and REQUIRED_CIVIC[kind] not in budget.needs
+                      and (kind == IND or pollution < 160)):
                     level = min(3, level + 1)
                 self.levels[obj] = level
             land_total += land
@@ -169,7 +228,10 @@ class City:
             else:
                 industry += industrial_pop[level]
 
-        budget.residents, budget.commerce, budget.industry = residents, commerce, industry
+        population = (residents, commerce, industry)
+        previous_population = (budget.residents, budget.commerce, budget.industry)
+        budget.demand, budget.needs = demand_valves(population, previous_population, budget.demand, budget.rate, counts)
+        budget.residents, budget.commerce, budget.industry = population
         budget.samples = len(zones)
         count = max(1, budget.samples)
         budget.land_value = land_total // count
@@ -218,6 +280,11 @@ class City:
         level = self.levels.get(obj, 0)
         return residential_density(level) if kind == RES else level
 
-    def caption(self, house):
+    def caption(self, house, page=0):
         b = self.budgets[house]
+        if page == 1:
+            civic = "  Needs " + ", ".join(b.needs) if b.needs else ""
+            return f"Demand R {b.demand[0]:+}  C {b.demand[1]:+}  I {b.demand[2]:+}{civic}"
+        if page == 2:
+            return f"Annual tax {b.tax}  Police {b.expenses}  Storage {b.capacity}  Power {b.supply}/{b.load}"
         return f"Year {1 + self.day // YEAR_DAYS}  Pop {b.population}  Tax {b.rate}%"
