@@ -11,6 +11,7 @@ const TILE := 2.0
 var camera := Camera3D.new()
 var actors: Dictionary = {}
 var selected := -1
+var shortcuts: Dictionary[int, int] = {}
 var pilot := -1
 var heading := 0.0
 var delivered := 0
@@ -370,13 +371,31 @@ func _unhandled_input(event: InputEvent) -> void:
             focus_point = actors[selected].body.position
             update_camera()
             get_viewport().set_input_as_handled()
+        elif pilot < 0 and event.keycode >= KEY_0 and event.keycode <= KEY_9:
+            var digit: int = event.keycode - KEY_0
+            if event.ctrl_pressed:
+                if selectable(selected):
+                    shortcuts[digit] = selected
+            elif shortcuts.has(digit) and selectable(shortcuts[digit]):
+                var target := shortcuts[digit]
+                if selected == target:
+                    focus_point = actors[target].body.position
+                else:
+                    following = -1
+                    selected = target
+                update_camera()
+                update_hud()
+            get_viewport().set_input_as_handled()
         elif event.keycode == KEY_TAB and pilot < 0:
-            var options := actors.keys().filter(func(id): return actors[id].commandable or not actors[id].plans.is_empty())
+            var options := actors.keys().filter(selectable)
             if not options.is_empty():
                 following = -1
-                selected = options[(options.find(selected)+1)%options.size()]
+                var step := -1 if event.shift_pressed else 1
+                selected = options[posmod(options.find(selected) + step, options.size())]
                 focus_point = actors[selected].body.position
                 update_hud()
+                update_camera()
+            get_viewport().set_input_as_handled()
         elif event.keycode == KEY_X and live and pilot < 0 and actors.has(selected) and actors[selected].commandable and bridge.connected_to_battle and mission_result == "Ongoing":
             bridge.order("stop %d" % selected)
             get_viewport().set_input_as_handled()
@@ -433,12 +452,15 @@ func order_at(screen: Vector2, attack_ground: bool) -> void:
     else:
         actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
 
+func selectable(id: int) -> bool:
+    return actors.has(id) and actors[id].owned and (actors[id].commandable or not actors[id].plans.is_empty())
+
 func actor_at(screen: Vector2, hostile := false) -> int:
     var nearest := INF
     var hit := -1
     for id in actors:
         var a: Dictionary = actors[id]
-        if not (a.hostile if hostile else (a.commandable or not a.plans.is_empty())): continue
+        if not (a.hostile if hostile else selectable(id)): continue
         var center: Vector3 = a.body.position + Vector3.UP*a.size*.22
         if camera.is_position_behind(center): continue
         var projected := camera.unproject_position(center)
@@ -752,6 +774,9 @@ func apply_snapshot(data: Dictionary) -> void:
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
         if id==following: following = -1
         if id==selected: selected = -1
+    for digit in shortcuts.keys():
+        if not selectable(shortcuts[digit]):
+            shortcuts.erase(digit)
     if selected<0:
         for id in actors:
             if actors[id].commandable:
