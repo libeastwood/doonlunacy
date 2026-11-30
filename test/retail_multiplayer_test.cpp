@@ -120,6 +120,10 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     app->RootWidget()->handleKeyDown(&pause);
     advanceTurn();
     advanceTurn();
+    KeyInput faster{SDLK_KP_PLUS, SDL_KMOD_NONE}, slower{SDLK_MINUS, SDL_KMOD_NONE};
+    app->RootWidget()->handleKeyDown(host ? &faster : &slower);
+    advanceTurn();
+    check(Settings::Instance()->GetGameSpeed() == 6, "paused peers did not apply only the host speed");
     const auto frozen = matchStateDigest(game);
     click(SPoint(size.x / 2, 43));
     for (int i = 0; i < 8; ++i) advanceTurn();
@@ -128,8 +132,12 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     if (!host) click(SPoint(size.x - 8, 8));
     advanceTurn();
     advanceTurn();
-    if (host) click(SPoint(8, 43));
+    if (host) {
+        app->RootWidget()->handleKeyDown(&faster);
+        click(SPoint(8, 43));
+    }
     advanceTurn();
+    check(Settings::Instance()->GetGameSpeed() == 7, "running peers did not change speed");
     check(game.cityCaption().find("Tax 7%") != std::string::npos, "guest resume did not enable host orders");
     if (host) click(SPoint(size.x / 2, 43));
     advanceTurn();
@@ -276,7 +284,16 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         std::ifstream(portFile) >> port;
         setLobbyPort(x, row, std::to_string(port));
         const SPoint connect{x, row + (host ? 4 : 7) * 22};
+        // The host may still be playing alone on the old port after the guest leaves.
+        const auto reopened = portFile.string() + ".reopened";
+        if (!host) {
+            while (!std::filesystem::exists(reopened)) {
+                check(Clock::now() < timeout, "host did not reopen its lobby");
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
         click(connect);
+        if (host) std::ofstream(reopened) << port;
         while (!dynamic_cast<MultiplayerGame *>(root->GetCurrentState())) {
             render(0);
             if (!dynamic_cast<MultiplayerGame *>(root->GetCurrentState())) {
@@ -433,6 +450,11 @@ void splitScreen() {
     event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
     event(31, SDL_EVENT_MOUSE_BUTTON_UP);
     render(.05f);
+    const int oldSpeed = Settings::Instance()->GetGameSpeed();
+    KeyInput faster{SDLK_EQUALS, SDL_KMOD_NONE};
+    Application::Instance()->RootWidget()->handleKeyDown(&faster);
+    render(.05f);
+    check(Settings::Instance()->GetGameSpeed() == oldSpeed + 1, "split-screen speed control did not apply");
     const auto frozen = matchStateDigest(game);
     event(61, SDL_EVENT_MOUSE_BUTTON_DOWN); // Police control in the right pane.
     event(61, SDL_EVENT_MOUSE_BUTTON_UP);
@@ -515,7 +537,17 @@ void splitScreen() {
     checkKeyboardSeat(0);
     event(63, SDL_EVENT_MOUSE_BUTTON_DOWN);
     checkKeyboardSeat(1);
+    for (int i = 0; i < 12; ++i)
+        Application::Instance()->RootWidget()->handleKeyDown(&faster);
+    render(.05f);
+    check(Settings::Instance()->GetGameSpeed() == 10, "split-screen speed exceeded its upper limit");
+    KeyInput slower{SDLK_KP_MINUS, SDL_KMOD_NONE};
+    for (int i = 0; i < 12; ++i)
+        Application::Instance()->RootWidget()->handleKeyDown(&slower);
+    render(.05f);
+    check(Settings::Instance()->GetGameSpeed() == 1, "split-screen speed exceeded its lower limit");
     root->PopState();
+    check(Settings::Instance()->GetGameSpeed() == oldSpeed, "split-screen speed leaked into local settings");
     root->PushState(new MultiplayerGame(9));
     render(.05f);
     match = dynamic_cast<MultiplayerGame*>(root->GetCurrentState());
