@@ -427,12 +427,22 @@ func _unhandled_input(event: InputEvent) -> void:
                 update_camera()
                 update_hud()
             get_viewport().set_input_as_handled()
-        elif event.keycode == KEY_TAB and pilot < 0:
+        elif pilot < 0 and event.keycode in [KEY_TAB, KEY_G, KEY_B]:
             var options := actors.keys().filter(selectable)
+            if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return
+            if event.keycode == KEY_G:
+                var base_kind := "Const Yard" if live else "Refinery"
+                options = options.filter(func(id): return actors[id].kind == base_kind)
+            elif event.keycode == KEY_B:
+                options = options.filter(func(id): return actors[id].get("produces_units", false))
             if not options.is_empty():
                 following = -1
                 var step := -1 if event.shift_pressed else 1
-                selected = options[posmod(options.find(selected) + step, options.size())]
+                var current := options.find(selected)
+                if current < 0:
+                    selected = options.back() if event.shift_pressed else options.front()
+                else:
+                    selected = options[posmod(current + step, options.size())]
                 focus_point = actors[selected].body.position
                 update_hud()
                 update_camera()
@@ -871,6 +881,7 @@ func apply_snapshot(data: Dictionary) -> void:
                 a.building_size = Vector2(row[5], row[8]) * (TILE / 16.0)
             else:
                 a.building_size = Vector2.ZERO
+            a.produces_units = not row[10].get("products", []).is_empty()
             a.queued = row[10].get("queued", "")
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
         if id == following and not a.commandable: following = -1
