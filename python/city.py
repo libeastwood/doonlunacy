@@ -248,13 +248,19 @@ class City:
         return credits, budget.capacity
 
     @staticmethod
-    def next_building(counts):
-        for name in ("Windtrap", "Refinery", RES, COM, IND, "Light Fctry"):
+    def next_building(counts, light_first=False):
+        opening = ("Windtrap", "Refinery", RES, COM, IND, "Light Fctry")
+        if light_first:
+            opening = ("Windtrap", "Refinery", "Light Fctry", RES, COM, IND)
+        for name in opening:
             if not counts.get(name, 0):
                 return name
         zones = sum(counts.get(name, 0) for name in (RES, COM, IND))
         if counts.get("Windtrap", 0) * 5 < zones:
             return "Windtrap"
+        for minimum, facility in ((3, "Heavy Fctry"), (5, "Barracks"), (7, "IX"), (9, "Hi-Tech")):
+            if zones >= minimum and not counts.get(facility):
+                return facility
         if not counts.get("Police Station", 0) and zones >= 6:
             return "Police Station"
         return min((RES, COM, IND), key=lambda name: counts.get(name, 0) / (2 if name == RES else 1))

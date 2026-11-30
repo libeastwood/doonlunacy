@@ -367,6 +367,9 @@ void ObjectClass::handleDamage(int16_t damage, ObjectPtr damager)
     {
 	if (damage >= 0) 
 	{
+            if (GameMan::Instance()->isCityGame() && damage > 0)
+                GameMan::Instance()->recordCityDamage(*this, damager, std::min<int>(damage, m_health),
+                                                      damage >= m_health);
 	    m_health -= damage;
 	    if (m_health/(float)m_maxHealth < HEAVILYDAMAGEDRATIO)
 	    {

@@ -16,3 +16,9 @@ config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code licens
 The C++ formation planner is adapted from include/FormationPlanner.h and
 src/FormationPlanner.cpp at the same revision. It uses Doon Lunacy's unit
 types, speeds, map occupancy and movement orders.
+
+QuantBotStrategy.cpp and include/players/{QuantBotStrategy,UnitMixPolicy}.h
+come from src/players/ and include/players/ at that revision. The default
+house and technology settings in python/city_ai.py come from QuantBotConfig.cpp
+and config/QuantBot Config.ini.default. The city factory prices, build times
+and house restrictions come from config/ObjectData.ini.default.

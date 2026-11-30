@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "Campaign.h"
+#include "CityForces.h"
 #include "MapGenerator.h"
 #include "MapClass.h"
 #include "PlayerClass.h"
@@ -45,10 +46,13 @@ class GameMan : public Singleton<GameMan>
     };
     const std::map<uint32_t, District>& districts() const { return m_districts; }
     void changeCityTax(int delta);
+    void recordCityDamage(const ObjectClass& target, const ObjectPtr& attacker, int damage, bool lost);
+    const CityForces& cityForces(HOUSETYPE house) const { return m_cityForces.at(house); }
     void changePoliceFunding(int delta);
     int policeFunding() const;
     SkirmishOutcome getSkirmishOutcome() const;
     SkirmishOutcome getCampaignOutcome() const;
+    int cityTechLevel() const { return m_cityTech; }
     int getCampaignMission() const { return m_campaignMission; }
     const CampaignObjective& campaignObjective() const { return m_objective; }
     
@@ -99,10 +103,14 @@ class GameMan : public Singleton<GameMan>
     float m_nextCityAI = 0;
     std::unique_ptr<PlayerClass> m_natives;
     void updateCityEvents();
+    void initCityForces(uint32_t seed);
     void updateCityOpponents();
+    std::array<CityForces, NUM_HOUSES> m_cityForces{};
+    std::map<std::string, int> m_cityPrices;
     std::map<uint32_t, District> m_districts;
     std::vector<SPoint> m_cityRoads;
     python::object m_city;
+    int m_cityTech = 8;
     double m_cityClock = 0;
     double m_cityDayLength = 2.5;
     void updateCampaignSupport();

@@ -40,3 +40,36 @@ infrastructure = {
 }
 construction.extend((name, price) for name, (price, power) in infrastructure.items())
 nominal_power = {name: power for name, (price, power) in infrastructure.items()}
+
+# Factory, credit price, build time in Doon Lunacy seconds, minimum tech,
+# eligible houses (Atreides, Ordos, Harkonnen, Sardaukar, Fremen, Mercenary),
+# and any building required when ordering.
+all_houses = "AOHSFM"
+unit_plans = {
+    "Soldier": ("Barracks", 60, 4, 1, all_houses, ""),
+    "Trooper": ("WOR", 100, 7, 1, all_houses, ""),
+    "Tank": ("Heavy Fctry", 300, 8, 1, all_houses, ""),
+    "Siege Tank": ("Heavy Fctry", 600, 12, 6, all_houses, ""),
+    "Launcher": ("Heavy Fctry", 450, 9, 5, all_houses, ""),
+    "Devastator": ("Heavy Fctry", 800, 13, 1, "HSFM", "IX"),
+    "Sonic Tank": ("Heavy Fctry", 600, 13, 1, "ASFM", "IX"),
+    "Deviator": ("Heavy Fctry", 750, 10, 1, "O", "IX"),
+    "Ornithopter": ("Hi-Tech", 600, 12, 7, "AOSFM", "IX"),
+    "Quad": ("Light Fctry", 200, 6, 3, all_houses, ""),
+    "Trike": ("Light Fctry", 150, 5, 1, "ASFM", ""),
+    "Raider Trike": ("Light Fctry", 150, 5, 1, "OSFM", ""),
+    "Harvester": ("Heavy Fctry", 300, 8, 1, all_houses, ""),
+    "MCV": ("Heavy Fctry", 900, 10, 4, all_houses, ""),
+    "Carryall": ("Hi-Tech", 800, 8, 1, all_houses, ""),
+}
+
+
+def factory_plans(factory, house, tech):
+    side = all_houses[house]
+    for unit, (producer, cost, seconds, minimum, houses, prerequisite) in unit_plans.items():
+        if side == "O" and unit == "Siege Tank":
+            minimum = 7
+        if side == "H" and unit == "Quad":
+            minimum = 1
+        if factory == producer and side in houses and tech >= minimum:
+            yield (unit, cost, seconds, prerequisite)

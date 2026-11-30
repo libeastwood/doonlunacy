@@ -7,9 +7,10 @@
 
 struct UnitProduction
 {
-    const char* unit;
+    std::string unit;
     int cost;
     float seconds;
+    std::string prerequisite;
 };
 
 struct ConstructionOption {
@@ -24,9 +25,14 @@ class BuilderClass : public StructureClass
         BuilderClass(const PlayerClass& newOwner, const std::string&, uint32_t attribute = 0);
         void update(float dt) override;
 
-        const UnitProduction* getUnitProduction() const { return m_recipe; }
-        bool canProduceUnit() const;
-        bool queueUnit(PlayerClass& player);
+        const std::vector<UnitProduction>& unitOptions() const { return m_units; }
+        const UnitProduction* getUnitProduction(std::size_t option = 0) const {
+            return option < m_units.size() ? &m_units[option] : nullptr;
+        }
+        const UnitProduction* queuedUnit() const { return m_producing ? &m_units[m_queuedOption] : nullptr; }
+        bool hasPrerequisite(const UnitProduction& recipe) const;
+        bool canProduceUnit(std::size_t option = 0) const;
+        bool queueUnit(PlayerClass& player, std::size_t option = 0);
         bool isProducingUnit() const { return m_producing; }
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
         const std::vector<ConstructionOption>& constructionOptions() const { return m_options; }
@@ -35,7 +41,8 @@ class BuilderClass : public StructureClass
 
     private:
         std::vector<ConstructionOption> m_options;
-        const UnitProduction* m_recipe;
+        std::vector<UnitProduction> m_units;
+        std::size_t m_queuedOption = 0;
         float m_trainingTime = 0;
         bool m_producing = false;
 };

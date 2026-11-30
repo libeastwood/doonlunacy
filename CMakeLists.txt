@@ -77,6 +77,7 @@ SET( DOONLUNACY_GAME_PYTHON
   python/animations.py
   python/city.py
   python/city_buildings.py
+  python/city_ai.py
   python/common.py
   python/cutscenes.py
   python/gamedata.py

@@ -7,10 +7,10 @@
 #include "objects/RefineryClass.h"
 
 namespace {
-constexpr UnitProduction infantry{"Infantry", 100, 3};
-constexpr UnitProduction troopers{"Troopers", 200, 5};
-constexpr UnitProduction tank{"Tank", 300, 8};
-constexpr UnitProduction quad{"Quad", 200, 5};
+const UnitProduction infantry{"Infantry", 100, 3};
+const UnitProduction troopers{"Troopers", 200, 5};
+const UnitProduction tank{"Tank", 300, 8};
+const UnitProduction quad{"Quad", 200, 5};
 
 const UnitProduction* productionFor(const std::string& structure)
 {
@@ -29,11 +29,18 @@ const UnitProduction* productionFor(const std::string& structure)
 }
 
 BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& structureName, uint32_t attribute)
-    : StructureClass(newOwner, structureName, attribute | OBJECT_BUILDER),
-      m_recipe(productionFor(structureName))
+    : StructureClass(newOwner, structureName, attribute | OBJECT_BUILDER)
 {
     const int mission = GameMan::Instance()->getCampaignMission();
     const bool city = GameMan::Instance()->isCityGame();
+    if (city) {
+        const auto plans = python::list(python::import("city_buildings").attr("factory_plans")(
+            structureName, newOwner.getHouse(), GameMan::Instance()->cityTechLevel()));
+        for (const auto& row : getPyObjectVector<python::object>(plans))
+            m_units.push_back({python::extract<std::string>(row[0]), python::extract<int>(row[1]),
+                               python::extract<float>(row[2]), python::extract<std::string>(row[3])});
+    } else if (const auto* recipe = productionFor(structureName))
+        m_units.push_back(*recipe);
     if ((!mission && !city) || structureName != "Const Yard" || (!city && newOwner.getHouse() > HOUSE_HARKONNEN))
         return;
     const python::object catalog = city ? python::import("city_buildings").attr("construction")
@@ -54,18 +61,36 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
     }
 }
 
-bool BuilderClass::canProduceUnit() const
+bool BuilderClass::hasPrerequisite(const UnitProduction& recipe) const
 {
-    return m_recipe && !getStatus(STATUS_DESTROYED) &&
-           (m_producing || getOwner().getCredits() >= m_recipe->cost);
+    if (recipe.prerequisite.empty())
+        return true;
+    auto* game = GameMan::Instance();
+    for (auto group = game->getObjectsBegin(); group != game->getObjectsEnd(); ++group)
+        if (group->first & OBJECT_STRUCTURE)
+            for (const auto& [id, object] : group->second)
+                if (object->getOwner() == getOwner() && !object->getStatus(STATUS_DESTROYED) &&
+                    object->getObjectName() == recipe.prerequisite)
+                    return true;
+    return false;
 }
 
-bool BuilderClass::queueUnit(PlayerClass& player)
+bool BuilderClass::canProduceUnit(std::size_t option) const
 {
-    if (player != getOwner() || m_producing || !canProduceUnit() || !player.spendCredits(m_recipe->cost))
-        return false;
+    const auto* recipe = getUnitProduction(option);
+    return recipe && !getStatus(STATUS_DESTROYED) &&
+           (m_producing || (getOwner().getCredits() >= recipe->cost && hasPrerequisite(*recipe)));
+}
 
-    m_trainingTime = m_recipe->seconds;
+bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
+{
+    if (player != getOwner() || m_producing || !canProduceUnit(option))
+        return false;
+    const auto& recipe = m_units[option];
+    if (!player.spendCredits(recipe.cost))
+        return false;
+    m_queuedOption = option;
+    m_trainingTime = recipe.seconds;
     m_producing = true;
     return true;
 }
@@ -142,7 +167,7 @@ void BuilderClass::update(float dt)
     if (m_trainingTime > 0)
         return;
 
-    if (deployUnitNearby(m_recipe->unit))
+    if (deployUnitNearby(m_units[m_queuedOption].unit.c_str()))
         m_producing = false;
 }
 

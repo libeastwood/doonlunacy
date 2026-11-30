@@ -94,6 +94,62 @@ void harvestQuota(GameMan& game)
     require(player.getStoredSpice() >= game.campaignObjective().quota, "harvest quota not reached");
 }
 
+void checkCityProduction(GameMan& game)
+{
+    auto& player = game.LocalPlayer();
+    std::shared_ptr<BuilderClass> factory;
+    ObjectPtr enemyTank, victim;
+    std::vector<ObjectPtr> research;
+    int sonicBefore = 0;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second) {
+            const auto& name = object->getObjectName();
+            if (object->getOwner() == player) {
+                if (name == "Heavy Fctry") factory = std::dynamic_pointer_cast<BuilderClass>(object);
+                if (name == "IX") research.push_back(object);
+                if (name == "Sonic Tank") ++sonicBefore;
+                if (name == "Tank") victim = object;
+            } else if (name == "Tank") enemyTank = object;
+        }
+    require(factory && !research.empty() && enemyTank && victim, "missing Ash Quarter fixture");
+    const auto& options = factory->unitOptions();
+    const auto sonic = std::find_if(options.begin(), options.end(), [](const auto& recipe) {
+        return recipe.unit == "Sonic Tank";
+    });
+    require(sonic != options.end(), "missing Atreides sonic tank");
+    const auto option = static_cast<size_t>(sonic - options.begin());
+    const int before = player.getCredits();
+    require(factory->queueUnit(player, option) && !factory->queueUnit(player, option) &&
+            factory->queuedUnit()->unit == "Sonic Tank" && player.getCredits() == before - sonic->cost,
+            "factory lost or charged twice for the selected design");
+    for (const auto& structure : research) structure->destroy();
+    factory->update(sonic->seconds + 1);
+    require(!factory->isProducingUnit() && !factory->queueUnit(player, option),
+            "research loss cancelled a paid order or allowed another one");
+    int sonicAfter = 0;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second)
+            if (object->getOwner() == player && object->getObjectName() == "Sonic Tank")
+                ++sonicAfter;
+    require(sonicAfter == sonicBefore + 1, "factory delivered a different unit");
+    victim->handleDamage(victim->getHealth(), enemyTank);
+    const auto& attacker = game.cityForces(static_cast<HOUSETYPE>(enemyTank->getOwner().getHouse()));
+    const auto& defender = game.cityForces(static_cast<HOUSETYPE>(player.getHouse()));
+    require(attacker.reward[0] > 0 && defender.losses[0] == 300, "combat did not update the house records");
+    game.Update(14.0f);
+    game.Update(1.1f);
+    bool enemyOrderedVehicle = false;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second) {
+            if (object->getOwner().getTeam() == player.getTeam()) continue;
+            const auto builder = std::dynamic_pointer_cast<BuilderClass>(object);
+            if (builder && builder->queuedUnit() &&
+                CityForces::slot(builder->queuedUnit()->unit) < CityForces::units.size())
+                enemyOrderedVehicle = true;
+        }
+    require(enemyOrderedVehicle, "the city opponent failed to order a military vehicle");
+}
+
 void checkCity()
 {
     auto* root = Application::Instance()->RootState();
@@ -123,6 +179,8 @@ void checkCity()
             require(deployed, "MCV failed to deploy on open rock");
         }
         localYard(game);
+        if (mission == 3)
+            checkCityProduction(game);
         if (mission == 7) {
             // The authored wall opens twelve minutes into the mission.
             game.Update(720.0f);

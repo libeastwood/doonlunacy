@@ -26,6 +26,7 @@ class Ornithopter(AirUnit):
     def __init__(self):
         AirUnit.__init__(self)
         self.graphic = ObjPic_Ornithopter()
+        self.weapons = [SmallRocket()]
         self.armor = 3
         self.health = self.maxHealth = 100
         self.speed = 1.8
