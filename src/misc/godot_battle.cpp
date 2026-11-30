@@ -225,6 +225,9 @@ void snapshot(GameMan& game, BattleView& view)
                 << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
+            if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT)) {
+                out << ",\"health\":" << obj->getHealth() << ",\"max_health\":" << obj->maxHealth();
+            }
             const auto* builder = dynamic_cast<const BuilderClass*>(obj.get());
             if (builder && obj->getOwner() == player && !builder->constructionOptions().empty()) {
                 out << ",\"plans\":[";

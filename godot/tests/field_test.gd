@@ -27,6 +27,24 @@ func press_key(code: Key) -> void:
     key.pressed = false
     root.push_input(key, true)
 
+func check_instruments(field) -> void:
+    var actor: Dictionary = field.actors[field.pilot]
+    check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
+    var initial: float = field.heading
+    var turn := InputEventMouseMotion.new()
+    for sample in [[-PI / 2, "000° N"], [PI / 4, "135° SE"], [-PI, "270° W"]]:
+        turn.relative = Vector2(wrapf(float(sample[0]) - field.heading, -PI, PI) / .0025, 0)
+        root.push_input(turn, true)
+        await physics_frame
+        await process_frame
+        check(field.instruments.visible and field.instruments.text.contains(sample[1]),
+            "mouse steering produced the wrong compass reading: %s" % field.instruments.text)
+    if actor.max_health > 0:
+        var percent := roundi(100.0 * actor.health / actor.max_health)
+        check(field.instruments.text.ends_with("Hull %d%%" % percent), "cockpit hull disagrees with the vehicle")
+    turn.relative = Vector2(wrapf(initial - field.heading, -PI, PI) / .0025, 0)
+    root.push_input(turn, true)
+
 func check_navigation(field) -> void:
     var point := root.get_visible_rect().size * Vector2(.62, .54)
     var anchor: Vector3 = field.ground_at(point)
@@ -218,6 +236,7 @@ func run() -> void:
             field.update_camera()
             check(a.has("sprite") and a.sprite.visible,"strategic sprite is missing")
             press_key(KEY_P)
+            await check_instruments(field)
             var initial: Vector3 = a.body.position
             var gas := InputEventKey.new()
             gas.physical_keycode = KEY_W
@@ -232,7 +251,7 @@ func run() -> void:
             Input.parse_input_event(gas)
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
             press_key(KEY_P)
-            check(field.pilot<0 and field.actors[id]==a,"returned to a different unit")
+            check(field.pilot<0 and not field.instruments.visible and field.actors[id]==a,"returned to a different unit")
             var starting_credits: int = field.credits
             await check_map_orders(field)
             await check_refinery_mission(field)
@@ -281,11 +300,12 @@ func run() -> void:
         check(trike.visual.visible and not trike.sprite.visible,"close mesh representation is missing")
         press_key(KEY_P)
         check(field.pilot==trike.id and not trike.visual.visible,"Trike cockpit entry failed")
+        await check_instruments(field)
         var p: Vector3 = trike.body.position
         field.move_actor(trike,Vector3(.2,0,0))
         check(trike.body.position.x>p.x,"vehicle failed to move")
         press_key(KEY_P)
-        check(field.pilot<0 and trike.visual.visible,"map return failed")
+        check(field.pilot<0 and trike.visual.visible and not field.instruments.visible,"map return failed")
         field.selected = 12
         press_key(KEY_P)
         check(field.pilot==12,"Harvester possession failed")

@@ -26,6 +26,7 @@ var status := Label.new()
 var economy := Label.new()
 var hint := Label.new()
 var crosshair := Label.new()
+var instruments := Label.new()
 var mode_button := Button.new()
 var build_menu := VBoxContainer.new()
 var menu_plans: Array = []
@@ -166,7 +167,7 @@ func build_hud() -> void:
     var column := VBoxContainer.new()
     column.position = Vector2(20,16)
     layer.add_child(column)
-    for label in [title,status,economy,hint,crosshair]:
+    for label in [title,status,economy,hint,crosshair,instruments]:
         label.mouse_filter = Control.MOUSE_FILTER_IGNORE
         label.add_theme_color_override("font_outline_color",Color("#221a13"))
         label.add_theme_constant_override("outline_size",5)
@@ -177,6 +178,7 @@ func build_hud() -> void:
     column.add_child(economy)
     economy.hide()
     column.add_child(status)
+    column.add_child(instruments)
     column.add_child(region_menu)
     region_menu.hide()
     layer.add_child(hint)
@@ -228,7 +230,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
-        "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false,
+        "route":[],"waypoint":0,"order":null,"health":3,"max_health":3,"heading":0.0,"trigger":false,
         "commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
@@ -525,8 +527,15 @@ func fire(a: Dictionary) -> void:
     get_tree().create_timer(.075).timeout.connect(tracer.queue_free)
 
 func update_camera() -> void:
-    if pilot>=0 and actors.has(pilot):
+    instruments.visible = pilot >= 0 and actors.has(pilot)
+    if instruments.visible:
         var a: Dictionary = actors[pilot]
+        # Map north is -Z; the driving angle starts at east (+X).
+        var bearing := posmod(roundi(rad_to_deg(heading) + 90), 360)
+        var cardinal: String = ["N","NE","E","SE","S","SW","W","NW"][roundi(bearing / 45.0) % 8]
+        instruments.text = "%s   %03d° %s" % [a.kind, bearing, cardinal]
+        if a.max_health > 0:
+            instruments.text += "     Hull %d%%" % clampi(roundi(100.0 * a.health / a.max_health), 0, 100)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
         camera.fov = 76
         var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
@@ -655,6 +664,8 @@ func apply_snapshot(data: Dictionary) -> void:
         else: a = actors[id]
         a.owned = bool(row[6])
         if row.size() > 10:
+            a.health = row[10].get("health", 0)
+            a.max_health = row[10].get("max_health", 0)
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
             a.plans = row[10].get("plans", row[10].get("products", []))
