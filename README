@@ -347,7 +347,8 @@ unit or building to a digit for this mission. Press the digit to select it,
 then press it again to center the map. The map shows the selected name,
 assigned shortcuts and health. Click an owned building, including a refinery or
 windtrap, to inspect its condition. X stops the selected vehicle. In the
-field trial, right-click a destination to send it moving again. Double-click a unit to keep it centered as it moves. The wheel
+field trial, right-click a destination to send it moving again. Double-click a unit or press F to follow the selected unit as it moves.
+Press F again to leave the camera at its current position. The wheel
 zooms around the followed unit. Pan or select another unit to release the camera.
 Ctrl+F1 through Ctrl+F4 save the current map position and zoom for this mission.
 Press the matching function key to return there with the same unit selected.

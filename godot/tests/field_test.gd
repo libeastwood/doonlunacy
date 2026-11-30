@@ -211,6 +211,13 @@ func check_shortcuts(field) -> void:
 func start_follow(field, actor: Dictionary) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position), false, true)
     check(field.following == actor.id and field.selected == actor.id, "double-click did not follow the unit")
+    var center: Vector3 = field.focus_point
+    press_key(KEY_F)
+    check(field.following < 0 and field.focus_point.is_equal_approx(center) and field.selected == actor.id,
+        "releasing follow moved the camera or lost the selection")
+    press_key(KEY_F)
+    check(field.following == actor.id and field.focus_point.is_equal_approx(actor.body.position),
+        "F did not follow the selected unit")
     var point := root.get_visible_rect().size * Vector2(.62, .54)
     var size_before: float = field.view_size
     click_map(MOUSE_BUTTON_WHEEL_UP, point)
