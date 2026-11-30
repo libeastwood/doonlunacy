@@ -25,6 +25,16 @@ void render(float dt) {
     app->RootState()->Execute(dt);
     app->RootWidget()->draw(app->Screen(), {});
 }
+void spaceEvent(uint32_t type, bool repeat = false) {
+    SDL_Event event{};
+    event.type = type;
+    event.key.key = SDLK_SPACE;
+    event.key.scancode = SDL_SCANCODE_SPACE;
+    event.key.down = type == SDL_EVENT_KEY_DOWN;
+    event.key.repeat = repeat;
+    check(SDL_PushEvent(&event), "SDL rejected the Space key");
+    Application::Instance()->HandleEvents();
+}
 void click(SPoint point, uint8_t button = SDL_BUTTON_LEFT) {
     auto *panel = Application::Instance()->RootWidget();
     check(panel->handleButtonDown(button, point) && panel->handleButtonUp(button, point),
@@ -141,9 +151,13 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
         if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
     };
-    // Both request the same pause. The guest resumes it from the HUD.
-    KeyInput pause{SDLK_F6, SDL_KMOD_NONE};
-    app->RootWidget()->handleKeyDown(&pause);
+    // Both request the same pause. A held Space key must not resume a later turn.
+    if (duel) {
+        KeyInput pause{SDLK_F6, SDL_KMOD_NONE};
+        app->RootWidget()->handleKeyDown(&pause);
+    } else {
+        spaceEvent(SDL_EVENT_KEY_DOWN);
+    }
     advanceTurn();
     advanceTurn();
     KeyInput faster{SDLK_KP_PLUS, SDL_KMOD_NONE}, slower{SDLK_MINUS, SDL_KMOD_NONE};
@@ -151,11 +165,26 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
     advanceTurn();
     check(Settings::Instance()->GetGameSpeed() == 6, "paused peers did not apply only the host speed");
     const auto frozen = matchStateDigest(game);
+    if (!duel) {
+        spaceEvent(SDL_EVENT_KEY_DOWN, true);
+        spaceEvent(SDL_EVENT_KEY_UP);
+    } else if (!host) {
+        KeyInput reconnect{SDLK_F5, SDL_KMOD_NONE};
+        check(app->RootWidget()->handleKeyDown(&reconnect) && wire->reconnecting(),
+              "guest could not reconnect during pause");
+    }
     click(SPoint(size.x / 2, 43));
     for (int i = 0; i < 8; ++i) advanceTurn();
     check(matchStateDigest(game) == frozen && game.cityCaption().find("Tax 8%") != std::string::npos,
           "paused battlefield changed or applied orders");
-    if (!host) click(SPoint(size.x - 8, 8));
+    if (!host) {
+        if (duel) {
+            spaceEvent(SDL_EVENT_KEY_DOWN);
+            spaceEvent(SDL_EVENT_KEY_UP);
+        } else {
+            click(SPoint(size.x - 8, 8));
+        }
+    }
     advanceTurn();
     advanceTurn();
     if (host) {
@@ -577,8 +606,8 @@ void splitScreen() {
     for (int i = 0; i < 8; ++i) render(.05f);
     check(matchStateDigest(game) == frozen, "paused split battlefield changed");
     event(61, SDL_EVENT_MOUSE_MOTION, size.x, -size.y);
-    event(61, SDL_EVENT_MOUSE_BUTTON_DOWN);
-    event(61, SDL_EVENT_MOUSE_BUTTON_UP);
+    spaceEvent(SDL_EVENT_KEY_DOWN); // Resume with the right commander holding keyboard focus.
+    spaceEvent(SDL_EVENT_KEY_UP);
     render(.05f);
     event(61, SDL_EVENT_MOUSE_MOTION, -4, 43);
     event(61, SDL_EVENT_MOUSE_REMOVED);
