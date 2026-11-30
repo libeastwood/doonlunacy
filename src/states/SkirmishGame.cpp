@@ -380,12 +380,15 @@ void SkirmishGameState::draw()
                 saveCampaignCheckpoint(m_house, 0);
                 PopState();
                 mp_parent->PushState(finale);
-            } else
+            } else {
                 mp_parent->PushState(new CampaignRegionMenu(m_house, mission, [this](int next) {
                     m_scenarioNumber = next;
                     m_scenario = campaignScenarioPath(m_house, next);
                     m_restartRequested = true;
                 }));
+                if (mission == 4 || mission == 8)
+                    mp_parent->PushState(new CutSceneState(m_house, mission));
+            }
         } else
             m_restartRequested = true;
     });

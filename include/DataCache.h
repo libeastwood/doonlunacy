@@ -95,6 +95,7 @@ class DataCache : public Singleton<DataCache>
         song getMusic(MUSICTYPE musicType, uint16_t ID);
         std::string	getBriefingText(uint16_t mission, eastwood::MissionType textType, HOUSETYPE house);
         std::string	getIntroString(uint16_t i);
+        std::string getInterludeString(uint16_t i);
         std::string	getCreditsString(uint16_t i);
         //@}
 
@@ -103,6 +104,7 @@ class DataCache : public Singleton<DataCache>
 
 		std::array<std::unique_ptr<eastwood::StringFile>, 3> BriefingStrings;
 		std::unique_ptr<eastwood::StringFile> IntroStrings;
+        std::unique_ptr<eastwood::StringFile> gameStrings_;
 		std::unique_ptr<eastwood::StringFile> CreditsStrings;
 		std::map<std::string, std::unique_ptr<GameData>> m_gameData;
 		std::map<std::string, std::map<std::string, python::object> > m_pyObjects;

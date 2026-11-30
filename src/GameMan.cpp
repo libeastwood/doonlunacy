@@ -458,8 +458,8 @@ bool GameMan::deployReinforcement(const Reinforcement& wave)
         for (int i = 0; i < perimeter; ++i) {
             const int index = (offset + i) % perimeter;
             const int side = index / (2 * radius), step = index % (2 * radius);
-            const SPoint edges[] = {{-radius + step, -radius}, {radius, -radius + step},
-                                    {radius - step, radius}, {-radius, radius - step}};
+            const SPoint edges[] = {SPoint(-radius + step, -radius), SPoint(radius, -radius + step),
+                                    SPoint(radius - step, radius), SPoint(-radius, radius - step)};
             const auto tile = center + edges[side];
             if (!m_map->cellExists(tile))
                 continue;

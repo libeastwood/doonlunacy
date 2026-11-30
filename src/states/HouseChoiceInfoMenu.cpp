@@ -33,7 +33,11 @@ HouseChoiceInfoMenuState::HouseChoiceInfoMenuState(HOUSETYPE newHouse) : MentatM
 	m_butYes = new GraphicButton(DataCache::Instance()->getGameData("UI_MentatYes")->getImage()->getResized(), DataCache::Instance()->getGameData("UI_MentatYes_Pressed")->getImage()->getResized());
 	m_butYes->setPosition(UPoint(168, 168).getScaled());
 	m_butYes->onClick.connect([this, newHouse] {
-	    mp_parent->PushState(new SkirmishGameState(newHouse, 1, SkirmishGameState::Mode::Campaign));
+	    auto* menus = mp_parent;
+            auto campaign = std::make_unique<SkirmishGameState>(newHouse, 1, SkirmishGameState::Mode::Campaign);
+            menus->PopState(); // house confirmation
+            menus->PopState(); // house selection
+            menus->PushState(campaign.release());
 	});
 	m_backgroundFrame->addChild(m_butYes);
 
