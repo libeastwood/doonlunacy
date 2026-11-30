@@ -14,6 +14,7 @@ var selected := -1
 var shortcuts: Dictionary[int, int] = {}
 var pilot := -1
 var heading := 0.0
+var look_offset := Vector2.ZERO
 var delivered := 0
 var cargo := 0.0
 var reload := 0.0
@@ -314,6 +315,7 @@ func show_regions(regions: Array) -> void:
 
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
+    look_offset = Vector2.ZERO
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
         focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
@@ -337,6 +339,7 @@ func _notification(what: int) -> void:
 func toggle_pause() -> void:
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
     fire_pressed = false
+    look_offset = Vector2.ZERO
     paused = not paused
     live_clock = 0
     if pilot >= 0 and DisplayServer.get_name() != "headless":
@@ -411,8 +414,15 @@ func _unhandled_input(event: InputEvent) -> void:
             fire_pressed = true
         elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
             fire_pressed = true
+        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+            look_offset = Vector2.ZERO
         if event is InputEventMouseMotion:
-            heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
+            if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+                look_offset.x = wrapf(look_offset.x + event.relative.x * .0025, -PI, PI)
+                look_offset.y = clampf(look_offset.y - event.relative.y * .0025, -PI / 3, PI / 3)
+            else:
+                look_offset = Vector2.ZERO
+                heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
         return
     if event is InputEventMouseButton and event.pressed:
         if event.button_index == MOUSE_BUTTON_LEFT:
@@ -622,6 +632,7 @@ func fire(a: Dictionary) -> void:
     get_tree().create_timer(.075).timeout.connect(tracer.queue_free)
 
 func update_camera() -> void:
+    crosshair.visible = pilot >= 0 and not paused and look_offset.is_zero_approx()
     instruments.visible = pilot >= 0 and actors.has(pilot)
     if instruments.visible:
         var a: Dictionary = actors[pilot]
@@ -635,7 +646,8 @@ func update_camera() -> void:
         camera.fov = 76
         var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
         camera.position = eye
-        camera.look_at(eye+Vector3(cos(heading),-.028,sin(heading)))
+        var yaw := heading + look_offset.x
+        camera.look_at(eye + Vector3(cos(yaw), tan(look_offset.y - .028), sin(yaw)))
     else:
         if following >= 0:
             focus_point = actors[following].body.position
@@ -665,14 +677,13 @@ func update_hud() -> void:
     title.text = "Atreides  •  Mission %d" % mission if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
-    crosshair.visible = pilot>=0 and not paused
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
     mode_button.disabled = paused or not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
     mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
-    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Hold RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
