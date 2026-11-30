@@ -197,7 +197,7 @@ void MatchSession::poll() {
                     enet_peer_disconnect_now(event.peer, NETWORKDISCONNECT_PROTOCOL_MISMATCH);
                     break;
                 }
-                if (n.peer) {
+                if (n.peer || n.running) {
                     enet_peer_disconnect(event.peer, NETWORKDISCONNECT_GAME_FULL);
                     break;
                 }
@@ -224,6 +224,8 @@ void MatchSession::poll() {
                     n.inLobby = n.ready = n.peerReady = false;
                     break;
                 }
+                if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT)
+                    break; // The shared house remains under host control.
                 switch (event.data) {
                 case NETWORKDISCONNECT_GAME_FULL: n.failure = "Game is full"; break;
                 case NETWORKDISCONNECT_PROTOCOL_MISMATCH: n.failure = "Incompatible game version"; break;
@@ -252,8 +254,11 @@ void MatchSession::confirmReady() {
 }
 
 bool MatchSession::started() const { return impl->running && impl->failure.empty(); }
+bool MatchSession::continuingAlone() const {
+    return started() && impl->hosting && !impl->duel && !impl->peer;
+}
 bool MatchSession::waitingForPeer() const {
-    return started() && impl->sent && !impl->remote &&
+    return started() && impl->peer && impl->sent && !impl->remote &&
            Clock::now() - impl->turnSentAt >= std::chrono::seconds(1);
 }
 const std::string &MatchSession::error() const { return impl->failure; }
@@ -271,6 +276,20 @@ std::optional<std::array<PlayerOrders, 2>> MatchSession::exchange(PlayerOrders &
     poll();
     if (!started())
         return {};
+    if (continuingAlone()) {
+        std::array<PlayerOrders, 2> orders;
+        if (n.sent) {
+            // The peer quit after this turn was sent. Apply it before any newer input.
+            orders[0].swap(n.local);
+            n.sent = false;
+        } else {
+            const auto end = pending.begin() + std::min(pending.size(), maxOrders);
+            orders[0].assign(pending.begin(), end);
+            pending.erase(pending.begin(), end);
+        }
+        ++n.cycle;
+        return orders;
+    }
     if (!n.sent) {
         const auto count = std::min(pending.size(), maxOrders);
         std::vector<uint8_t> data;

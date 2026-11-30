@@ -394,6 +394,10 @@ struct MultiplayerGame::Match final : Widget {
             return;
         layout();
         std::string message = status.empty() ? resultText : status;
+        if (status.empty() && finished())
+            message += network && network->continuingAlone() ? " - click to continue" : " - both click to continue";
+        if (message.empty() && network && network->continuingAlone())
+            message = "Guest left - " + std::to_string(GameMan::Instance()->LocalPlayer().getCredits()) + " cr";
         if (message.empty() && network && network->waitingForPeer())
             message = "Waiting for other player...";
         seats[0].draw(split(), 0, mission, message, screen, off);
@@ -595,7 +599,7 @@ int MultiplayerGame::Execute(float dt) {
         }
         m.accumulated -= turn;
         if (m.finished()) {
-            if (m.ready[0] && m.ready[1]) {
+            if (m.ready[0] && (m.ready[1] || (m.network && m.network->continuingAlone()))) {
                 if (!m.duel && m.outcome == SkirmishOutcome::Victory && m.mission == 10)
                     return -1;
                 if (!m.duel && m.outcome == SkirmishOutcome::Victory)
@@ -620,7 +624,6 @@ int MultiplayerGame::Execute(float dt) {
                 m.resultText = m.outcome == SkirmishOutcome::Victory ? "Atreides win" : "Harkonnen team wins";
             else
                 m.resultText = m.outcome == SkirmishOutcome::Victory ? "Victory" : "Defeat";
-            m.resultText += " - both click to continue";
         }
     }
     return 0;
