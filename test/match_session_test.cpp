@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 int main() try {
-    auto host = MatchSession::host(7, 0, true);
+    auto host = MatchSession::host(7, 0, true, CityDifficulty::Hard);
     auto guest = MatchSession::join("127.0.0.1", host->port());
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     auto wait = [&] {
@@ -36,6 +36,8 @@ int main() try {
     }
     guest = MatchSession::join("127.0.0.1", host->port());
     joinLobby();
+    if (guest->difficulty() != CityDifficulty::Hard)
+        throw std::runtime_error("replacement guest lost host difficulty");
     if (host->localReady() || guest->peerReady())
         throw std::runtime_error("new guest inherited old readiness");
     guest->confirmReady();

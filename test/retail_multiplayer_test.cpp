@@ -46,7 +46,7 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
               "could not load earlier scenario");
     std::unique_ptr<MatchSession> session;
     if (host) {
-        session = MatchSession::host(3, 0, duel);
+        session = MatchSession::host(3, 0, duel, CityDifficulty::Medium);
         std::ofstream(portFile) << session->port();
     } else {
         unsigned port = 0;
@@ -68,6 +68,8 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
     render(.001f);
     const auto size = Settings::Instance()->GetResolution();
+    check(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == (duel ? 7000 : 23100) &&
+          game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
     const auto original = destinations(game, HOUSE_ATREIDES);
     const auto originalGuest = destinations(game, HOUSE_HARKONNEN);
     check(!originalGuest.empty() && !applyPlayerOrder(game, {OrderKind::Stop, originalGuest.begin()->first}),
@@ -83,7 +85,8 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         click(SPoint(size.x / 2, size.y / 2), SDL_BUTTON_RIGHT);
     }
     auto* app = Application::Instance();
-    for (uint32_t turn = 0; turn < 720; ++turn) {
+    auto advanceTurn = [&] {
+        const auto turn = wire->cycle();
         // Grant exactly one turn, then pump the network without adding simulation time.
         app->RootState()->Execute(.048f);
         while (wire->cycle() == turn) {
@@ -94,7 +97,9 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         }
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
         if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
-    }
+    };
+    for (unsigned i = 0; i < 720; ++i)
+        advanceTurn();
     check(game.cityCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
     check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
     if (duel)
@@ -104,6 +109,28 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     {
         GameMan::PlayerView view(game, duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
         check(game.policeFunding() == 75, "guest order did not reach its house");
+    }
+    if (!duel) {
+        // Set up a victory on both peers, then use ordinary network input to advance.
+        for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+            for (const auto &[id, object] : group->second)
+                if (object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() != game.LocalPlayer())
+                    object->destroy();
+        game.Update(120);
+        advanceTurn();
+        check(game.cityMissionOutcome() == SkirmishOutcome::Victory, "cooperative victory missing");
+        if (host)
+            click({size.x / 2, size.y / 2});
+        advanceTurn();
+        check(game.cityBriefing.starts_with("Ash Quarter"), "host advanced without guest");
+        if (!host)
+            click({size.x / 2, size.y / 2});
+        advanceTurn();
+        render(0);
+        check(game.cityBriefing.starts_with("Arrakeen Blackout") &&
+              game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 21600,
+              "cooperative peers lost the mission or difficulty on advance");
+        advanceTurn();
     }
     std::ofstream(portFile.string() + (host ? ".host" : ".guest"))
         << wire->cycle() << " " << matchStateDigest(game);
@@ -120,11 +147,17 @@ void splitScreen() {
     root->PushState(multiplayerMenu());
     render(.02f);
     const auto size = Settings::Instance()->GetResolution();
-    click({size.x / 2, size.y / 2 + 91 + 22}); // Select versus.
-    click({size.x / 2, size.y / 2 + 91 + 44}); // Start local split screen from the lobby.
+    const int menuRow = std::min(size.y / 2 + 36, size.y - (8 * 22 + 55)) + 55;
+    for (int step = 0; step < 2; ++step)
+        click({size.x / 2, menuRow + 66}); // Select Medium.
+    click({size.x / 2, menuRow + 22}); // Select versus.
+    click({size.x / 2, menuRow + 44}); // Start local split screen from the lobby.
     render(.05f);
     auto *match = dynamic_cast<MultiplayerGame *>(root->GetCurrentState());
     check(match && match->split(), "split-screen match did not open");
+    check(GameMan::Instance()->cityBriefing.find("2m 0s") != std::string::npos &&
+          GameMan::Instance()->GetPlayer(HOUSE_HARKONNEN).getCredits() == 5000,
+          "split lobby difficulty or second human funds incorrect");
     auto event = [&](SDL_MouseID id, uint32_t type, float dx = 0, float dy = 0,
                      uint8_t button = SDL_BUTTON_LEFT) {
         SDL_Event e{};
@@ -171,12 +204,13 @@ void splitScreen() {
     const auto atreides = destinations(game, HOUSE_ATREIDES);
     const auto harkonnen = destinations(game, HOUSE_HARKONNEN);
     auto selectArmy = [&](SDL_MouseID mouse) {
-        event(mouse, SDL_EVENT_MOUSE_MOTION, 0, -38); // Click the header to give this seat the keyboard.
+        // Drag across this commander's map entirely with the assigned mouse.
+        event(mouse, SDL_EVENT_MOUSE_MOTION, -size.x, -size.y);
+        event(mouse, SDL_EVENT_MOUSE_MOTION, 1, 57);
         event(mouse, SDL_EVENT_MOUSE_BUTTON_DOWN);
+        event(mouse, SDL_EVENT_MOUSE_MOTION, size.x, size.y);
         event(mouse, SDL_EVENT_MOUSE_BUTTON_UP);
-        KeyInput key{SDLK_A, SDL_KMOD_CTRL};
-        Application::Instance()->RootWidget()->handleKeyDown(&key);
-        Application::Instance()->RootWidget()->handleKeyUp(&key);
+        event(mouse, SDL_EVENT_MOUSE_MOTION, -size.x / 4, -size.y / 2);
     };
     selectArmy(31);
     selectArmy(62);

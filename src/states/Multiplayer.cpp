@@ -7,6 +7,7 @@
 #include "Settings.h"
 #include "gui2/Button.h"
 #include "gui2/Container.h"
+#include "gui2/Frame.h"
 #include "gui2/Label.h"
 #include "gui2/MapWidget.h"
 #include "gui2/VBox.h"
@@ -89,7 +90,12 @@ class Lobby final : public MainMenuBaseState {
         local = add(new BoringButton("Split screen - two mice"));
         local->onClick.connect([this] {
             if (!session)
-                mp_parent->PushState(new MultiplayerGame(mission, {}, duel));
+                mp_parent->PushState(new MultiplayerGame(mission, {}, duel, difficulty));
+        });
+        level = add(new BoringButton(""));
+        level->onClick.connect([this] {
+            difficulty = static_cast<CityDifficulty>((static_cast<size_t>(difficulty) + 1) % cityDifficultyNames.size());
+            showDifficulty(difficulty);
         });
         host = add(new BoringButton("Host network game"));
         host->onClick.connect([this] { connect(true); });
@@ -121,6 +127,7 @@ class Lobby final : public MainMenuBaseState {
                     map->setCaption("City mission " + std::to_string(session->mission()));
                     mode->setCaption(session->duel() ? (session->isHost() ? "House: Atreides" : "House: Harkonnen")
                                                      : "Shared Atreides");
+                    showDifficulty(session->difficulty());
                     showingSetup = true;
                 }
                 const std::string label = session->localReady() ? "Waiting for peer..." :
@@ -148,14 +155,23 @@ class Lobby final : public MainMenuBaseState {
     }
 
   private:
+    void resize() override {
+        MainMenuBaseState::resize();
+        const int bottom = Settings::Instance()->GetResolution().y - m_menuFrame->h;
+        m_menuFrame->y = std::clamp(m_menuFrame->y, 0, std::max(0, bottom));
+    }
+    void showDifficulty(CityDifficulty selected) {
+        level->setCaption(std::string("Difficulty: ") + cityDifficultyName(selected));
+    }
     void restore() {
+        showDifficulty(difficulty);
         showingSetup = false;
         readyLabel.clear();
         map->setCaption("City mission " + std::to_string(mission));
         mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
         host->setCaption("Host network game");
         join->setCaption("Join network game");
-        for (auto *b : {host, join, map, mode, local, static_cast<BoringButton *>(address)})
+        for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address)})
             b->setEnabled(true);
     }
     void connect(bool server) {
@@ -167,20 +183,21 @@ class Lobby final : public MainMenuBaseState {
         restore();
         status = server ? host : join;
         try {
-            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel)
+            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel, difficulty)
                              : MatchSession::join(address->address);
             status->setCaption(server ? "Waiting for player..." : "Connecting...");
-            for (auto *b : {host, join, map, mode, local, static_cast<BoringButton *>(address)})
+            for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address)})
                 b->setEnabled(false);
         } catch (const std::exception &e) {
             status->setCaption(e.what());
         }
     }
+    CityDifficulty difficulty = CityDifficulty::Easiest;
     int mission = 1;
     bool showingSetup = false;
     std::string readyLabel;
     bool duel = false;
-    BoringButton *map, *mode, *local, *host, *join, *status = nullptr;
+    BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
     AddressButton *address;
     std::unique_ptr<MatchSession> session;
 };
@@ -294,8 +311,9 @@ struct Commander {
 State *multiplayerMenu() { return new Lobby(); }
 
 struct MultiplayerGame::Match final : Widget {
-    explicit Match(int m, std::unique_ptr<MatchSession> s, bool versus)
-        : mission(m), network(std::move(s)), duel(network ? network->duel() : versus) {
+    explicit Match(int m, std::unique_ptr<MatchSession> s, bool versus, CityDifficulty selected)
+        : mission(m), network(std::move(s)), duel(network ? network->duel() : versus),
+          difficulty(network ? network->difficulty() : selected) {
         if (duel) {
             if (!network)
                 seats[1].house = HOUSE_HARKONNEN;
@@ -322,6 +340,7 @@ struct MultiplayerGame::Match final : Widget {
     std::unique_ptr<MatchSession> network;
     std::array<Commander, 2> seats;
     bool duel;
+    CityDifficulty difficulty;
     SplitMice mice;
     std::array<PlayerOrders, 2> pending;
     std::string status, resultText;
@@ -437,8 +456,8 @@ struct MultiplayerGame::Match final : Widget {
     }
 };
 
-MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> session, bool duel)
-    : match(std::make_unique<Match>(mission, std::move(session), duel)) {}
+MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> session, bool duel, CityDifficulty difficulty)
+    : match(std::make_unique<Match>(mission, std::move(session), duel, difficulty)) {}
 MultiplayerGame::~MultiplayerGame() = default;
 bool MultiplayerGame::split() const { return match->split(); }
 Rect MultiplayerGame::viewport(unsigned seat) const { return match->seats.at(seat).map.visibleTiles(); }
@@ -472,7 +491,7 @@ int MultiplayerGame::Execute(float dt) {
         game.Init(); // Prior matches may have allocated different object IDs on each peer.
         randomEngine.seed((m.network ? m.network->seed() : 1u) + m.round);
         if (!game.LoadScenario(cityCampaignPath(m.mission), HOUSE_ATREIDES, true, 0, true,
-                               CityDifficulty::Easiest, m.duel))
+                               m.difficulty, m.duel))
             return -1;
         if (m.network)
             m.content = matchContentDigest(m.mission);
