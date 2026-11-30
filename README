@@ -322,7 +322,9 @@ over a Trike or the Harvester with P, or use the Possess button. Escort the
 Harvester or drive it between the field and the delivery apron to fill three loads.
 Pan the map with WASD and zoom around the pointer with the wheel. Press Home
 to center the map on the selected unit or building. Click a vehicle or press
-Tab to select. The mouse and A/D turn, W/S moves,
+Tab to select. Double-click a unit to keep it centered as it moves. The wheel
+zooms around the followed unit. Pan or select another unit to release the camera.
+The mouse and A/D turn, W/S moves,
 Space fires, P/Escape releases. F6 or the Pause button freezes play on the
 map or in the cockpit. Press F6 again or click Resume to continue. The cockpit shows the compass bearing and
 remaining hull strength. The other units continue their routes.
