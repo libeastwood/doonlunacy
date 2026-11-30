@@ -61,6 +61,7 @@ SET( DOONLUNACY_BASE_SRCS
   QuantBotStrategy.cpp
   CityForces.cpp
   FormationPlanner.cpp
+  CampaignRegions.cpp
   CampaignCheckpoint.cpp
   GameMan.cpp
   #ObjectTree.cpp

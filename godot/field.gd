@@ -32,6 +32,9 @@ var menu_plans: Array = []
 var placing := -1
 var footprint := MeshInstance3D.new()
 var credits := 0
+var scenario := 1
+var mission := 1
+var region_menu := VBoxContainer.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
@@ -55,12 +58,12 @@ func _ready() -> void:
         build_field()
     else:
         live = true
-        status.text = "Loading Atreides mission 1…"
+        status.text = "Loading Atreides battlefield…"
         bridge = preload("res://battle_link.gd").new()
         add_child(bridge)
         bridge.snapshot.connect(apply_snapshot)
         bridge.failed.connect(show_error)
-        bridge.start(program)
+        bridge.start(program, scenario)
     update_camera()
     update_hud()
 
@@ -174,6 +177,8 @@ func build_hud() -> void:
     column.add_child(economy)
     economy.hide()
     column.add_child(status)
+    column.add_child(region_menu)
+    region_menu.hide()
     layer.add_child(hint)
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
     hint.offset_left = 20
@@ -276,10 +281,25 @@ func pilotable(a: Dictionary) -> bool:
 
 func on_mode_pressed() -> void:
     if live and mission_result != "Ongoing":
-        if get_tree().reload_current_scene() != OK:
-            show_error("Could not restart the mission")
+        open_scenario(scenario)
     else:
         toggle_pilot()
+
+func open_scenario(number: int) -> void:
+    var next = load(scene_file_path).instantiate()
+    next.scenario = number
+    if get_tree().change_scene_to_node(next) != OK:
+        next.free()
+        show_error("Could not open the mission")
+
+func show_regions(regions: Array) -> void:
+    if regions.is_empty() or region_menu.get_child_count() > 0: return
+    for region in regions:
+        var button := Button.new()
+        button.text = "Advance to region %d" % int(region[0])
+        button.pressed.connect(open_scenario.bind(int(region[1])))
+        region_menu.add_child(button)
+    region_menu.show()
 
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
@@ -536,7 +556,7 @@ func update_camera() -> void:
             footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
 
 func update_hud() -> void:
-    title.text = "Atreides  •  Mission 1" if live else "Arrakis  •  Spice field"
+    title.text = "Atreides  •  Mission %d" % mission if live else "Arrakis  •  Spice field"
     crosshair.visible = pilot>=0
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
     mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
@@ -602,10 +622,12 @@ func apply_snapshot(data: Dictionary) -> void:
         credits = int(data.credits)
         economy.text = "Credits  %d     Spice  %d / %d" % [credits, int(data.spice), int(data.quota)]
         economy.show()
+        mission = int(data.get("mission", 1))
         mission_result = str(data.result)
         if mission_result != "Ongoing":
             if pilot >= 0: toggle_pilot()
             status.text = mission_result
+            show_regions(data.get("regions", []))
     for tile in data.get("tiles",[]):
         refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
     if not data.has("objects"): return

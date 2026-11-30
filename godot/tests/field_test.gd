@@ -137,6 +137,15 @@ func check_refinery_mission(field) -> void:
         "spice delivery did not finish the native mission after %d ticks: %s" % [advanced,field.economy.text])
     check(not field.build_menu.visible and field.mode_button.text == "Replay mission", "missing replay action")
 
+func await_new_field(previous_field: WeakRef):
+    var deadline := Time.get_ticks_msec() + 18000
+    while Time.get_ticks_msec() < deadline:
+        if current_scene != null and previous_field.get_ref() == null and current_scene.selected >= 0:
+            return current_scene
+        await process_frame
+    check(false, "new battlefield did not load")
+    return null
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -181,14 +190,9 @@ func run() -> void:
             await check_refinery_mission(field)
             if field.mission_result == "Victory":
                 var old_bridge = weakref(field.bridge)
-                click_map(MOUSE_BUTTON_LEFT, field.mode_button.get_global_rect().get_center())
                 var previous_field = weakref(field)
-                deadline = Time.get_ticks_msec() + 18000
-                while Time.get_ticks_msec() < deadline:
-                    if current_scene != null and previous_field.get_ref() == null and current_scene.selected >= 0:
-                        break
-                    await process_frame
-                field = current_scene
+                click_map(MOUSE_BUTTON_LEFT, field.mode_button.get_global_rect().get_center())
+                field = await await_new_field(previous_field)
                 if field == null:
                     push_error("Replay did not load the field scene")
                     quit(1)
@@ -201,6 +205,21 @@ func run() -> void:
                 press_key(KEY_P)
                 check(field.pilot >= 0, "fresh mission did not accept cockpit input")
                 press_key(KEY_ESCAPE)
+                await check_refinery_mission(field)
+                check(field.region_menu.get_child_count() == 3, "missing first victory region choices")
+                if field.region_menu.get_child_count() == 3:
+                    var region: Button = field.region_menu.get_child(1)
+                    check(region.text == "Advance to region 15", "wrong retail region label")
+                    previous_field = weakref(field)
+                    click_map(MOUSE_BUTTON_LEFT, region.get_global_rect().get_center())
+                    field = await await_new_field(previous_field)
+                    if field == null:
+                        quit(1)
+                        return
+                    check(field.title.text.ends_with("Mission 2") and field.credits == 1200 and
+                        field.economy.text.ends_with("/ 2700"), "region 15 loaded the wrong battlefield")
+                    press_key(KEY_X)
+                    await await_feedback(field, "Stop Accepted")
         field.bridge.close()
     else:
         check_navigation(field)
