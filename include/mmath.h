@@ -1,19 +1,15 @@
 #ifndef DUNE_MMATH_H
 #define DUNE_MMATH_H
 
-#include <sys/time.h>
+#include <chrono>
 #include <boost/random.hpp>
 
 #include "DuneConstants.h"
 #include "dMath.h"
 #include "Point.h"
 
-static int getSeed() {
-    struct timeval test;
-    gettimeofday(&test, NULL);
-    return test.tv_sec | test.tv_usec;
-}
-static boost::mt19937 randomEngine(getSeed());
+inline boost::mt19937 randomEngine(static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+inline int cosmeticRandom(int low, int high) { return low + static_cast<int>(SDL_rand(high - low + 1)); }
 
 template <typename T>
 inline T getRandom(T min, T max) {

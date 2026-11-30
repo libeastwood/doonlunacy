@@ -2,6 +2,8 @@
 #define DUNE_MAPWIDGET_H
 
 #include "FormationPlanner.h"
+#include "Network/MatchSession.h"
+#include <functional>
 
 #include "gui2/Widget.h"
 #include "GameMan.h"
@@ -29,6 +31,7 @@ class MapWidget : public Widget {
     //@{
 	MapWidget();
 	~MapWidget();
+    std::function<bool(const PlayerOrder&)> sendOrder;
     //@}
     void draw(Image& dest, SPoint off);
     
@@ -68,6 +71,7 @@ class MapWidget : public Widget {
   private:
     FormationPlanner::Shape m_formation = FormationPlanner::Shape::Box;
     void moveInFormation(std::vector<UnitClass*>& units, SPoint destination, bool inPlace);
+    bool submit(const PlayerOrder& order);
     void clearSelection();
     void drawCityOverlay(Image& dest, SPoint origin, const Rect& view);
     enum class Overlay { None, Power, Traffic, Pollution, Land, Crime, Population, Windtraps, Count };

@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <set>
 #include <stack>
+#include <bit>
+#include "Network/MatchOrders.h"
 
 #include "Application.h"
 #include "FontManager.h"
@@ -97,6 +99,11 @@ MapWidget::MapWidget()
     m_mouseButtonDown = false;
     m_modPressed = static_cast<KeyModifiers>(0);
 
+}
+
+bool MapWidget::submit(const PlayerOrder& order)
+{
+    return sendOrder ? sendOrder(order) : applyPlayerOrder(*GameMan::Instance(), order);
 }
 
 MapWidget::~MapWidget()
@@ -205,7 +212,7 @@ bool MapWidget::handleKeyDown(KeyInput* key)
             return true;
         case SDLK_D:
             if (enabled() && m_ordersEnabled && m_selectedList.size() == 1 &&
-                GameMan::Instance()->deployCityMCV(m_selectedList.begin()->second)) {
+                submit({OrderKind::Deploy, m_selectedList.begin()->first})) {
                 clearSelection();
                 return true;
             }
@@ -214,8 +221,8 @@ bool MapWidget::handleKeyDown(KeyInput* key)
             if (enabled() && m_ordersEnabled) {
                 pruneSelection();
                 for (const auto& [id, object] : m_selectedList)
-                    if (object->getStatus(STATUS_CONTROLLABLE) && object->hasAttribute(OBJECT_UNIT))
-                        static_cast<UnitClass&>(*object).stop();
+                    if ((object->getOwner() == GameMan::Instance()->LocalPlayer()) && object->hasAttribute(OBJECT_UNIT))
+                        submit({OrderKind::Stop, id});
             }
             return true;
         case PrintScreenKey:
@@ -251,7 +258,7 @@ namespace {
 bool isOwnedUnit(const ObjectPtr& object, const PlayerClass& player)
 {
     return object && object->hasAttribute(OBJECT_UNIT) && object->getOwner() == player &&
-           object->getStatus(STATUS_ACTIVE) && object->getStatus(STATUS_CONTROLLABLE) &&
+           object->getStatus(STATUS_ACTIVE) &&
            !object->getStatus(STATUS_DESTROYED | STATUS_PICKEDUP);
 }
 }
@@ -377,7 +384,7 @@ std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
         return {};
 
     const auto& object = m_selectedList.begin()->second;
-    if (object->getStatus(STATUS_CONTROLLABLE) && object->hasAttribute(OBJECT_BUILDER))
+    if ((object->getOwner() == GameMan::Instance()->LocalPlayer()) && object->hasAttribute(OBJECT_BUILDER))
         return std::static_pointer_cast<BuilderClass>(object);
     return {};
 }
@@ -410,7 +417,7 @@ void MapWidget::paintRoadTo(SPoint tile)
     // Connect diagonal mouse movement with orthogonal steps so traffic can use it.
     const auto layTile = [&] {
         if (map->cellExists(current) && map->getCell(current)->isExplored(game->LocalPlayer().getPlayerNumber()))
-            yard->placeBuilding(game->LocalPlayer(), current, placement.option);
+            submit({OrderKind::Build, placement.builder, current.x, current.y, static_cast<uint32_t>(placement.option)});
     };
     layTile();
     while (current != tile) {
@@ -447,7 +454,7 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
     if (m_buildingPlacement) {
         const auto builder = std::dynamic_pointer_cast<BuilderClass>(game->getObject(m_buildingPlacement->builder));
         if (!builder || !builder->canBuild(m_buildingPlacement->option) ||
-            builder->placeBuilding(game->LocalPlayer(), tile, m_buildingPlacement->option))
+            submit({OrderKind::Build, builder->getObjectID(), tile.x, tile.y, static_cast<uint32_t>(m_buildingPlacement->option)}))
             m_buildingPlacement.reset();
         return true;
     }
@@ -484,19 +491,17 @@ void MapWidget::moveInFormation(std::vector<UnitClass*>& units, SPoint destinati
 {
     auto* map = GameMan::Instance()->GetMap();
     std::vector<FormationPlanner::Member> members;
-    std::map<uint32_t, UnitClass*> joining;
     for (UnitClass* unit : units) {
         const bool infantry = unit->hasAttribute(OBJECT_INFANTRY);
         const auto kind = FormationPlanner::unitKind(unit->getObjectName(), infantry);
         if (unit->hasAttribute(OBJECT_AIRUNIT) || !FormationPlanner::joinsFormations(kind)) {
             if (!inPlace)
-                unit->setDestination(destination * BLOCKSIZE + BLOCKSIZE / 2, STATUS_DEFAULT);
+                submit({OrderKind::Move, unit->getObjectID(), destination.x * BLOCKSIZE + BLOCKSIZE / 2, destination.y * BLOCKSIZE + BLOCKSIZE / 2});
             continue;
         }
         const auto tile = unit->getPosition();
         const uint32_t id = unit->getObjectID();
         members.push_back({id, kind, {tile.x, tile.y}, FormationPlanner::roleOf(kind), unit->getSpeed(), infantry});
-        joining.emplace(id, unit);
     }
     if (members.empty() || (inPlace && members.size() < 2))
         return;
@@ -513,7 +518,7 @@ void MapWidget::moveInFormation(std::vector<UnitClass*>& units, SPoint destinati
         ? FormationPlanner::planInPlace(std::move(members), {0, -1}, map->w, map->h, canStand, 1, m_formation)
         : FormationPlanner::plan(std::move(members), {destination.x, destination.y}, map->w, map->h, canStand, 1, m_formation);
     for (const auto& [id, tile] : plan.slots)
-        joining.at(id)->setFormationDestination(SPoint(tile.x, tile.y), plan.groupSpeed);
+        submit({OrderKind::Formation, id, tile.x, tile.y, std::bit_cast<uint32_t>(plan.groupSpeed)});
 }
 
 void MapWidget::cycleFormation()
@@ -524,7 +529,7 @@ void MapWidget::cycleFormation()
     pruneSelection();
     std::vector<UnitClass*> units;
     for (const auto& [id, unit] : m_selectedList)
-        if (unit->getStatus(STATUS_CONTROLLABLE) && unit->hasAttribute(OBJECT_UNIT))
+        if ((unit->getOwner() == GameMan::Instance()->LocalPlayer()) && unit->hasAttribute(OBJECT_UNIT))
             units.push_back(static_cast<UnitClass*>(unit.get()));
     moveInFormation(units, {}, true);
 }
@@ -557,20 +562,20 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     for (const auto& entry : m_selectedList)
     {
         const auto& selected = entry.second;
-        if (!selected->getStatus(STATUS_CONTROLLABLE) || !selected->hasAttribute(OBJECT_UNIT))
+        if (selected->getOwner() != player || !selected->hasAttribute(OBJECT_UNIT))
             continue;
 
         auto& unit = static_cast<UnitClass&>(*selected);
         if (forceAttack)
-            unit.setDestination(worldPosition, STATUS_ATTACKING);
+            submit({OrderKind::ForceAttack, unit.getObjectID(), worldPosition.x, worldPosition.y});
         else if (visibleEnemy)
-            unit.orderAttack(target);
+            submit({OrderKind::Attack, unit.getObjectID(), 0, 0, target->getObjectID()});
         else
             movers.push_back(&unit);
     }
 
     if (movers.size() == 1)
-        movers.front()->setDestination(worldPosition, STATUS_DEFAULT);
+        submit({OrderKind::Move, movers.front()->getObjectID(), worldPosition.x, worldPosition.y});
     else if (!movers.empty() && game->isCityGame())
         moveInFormation(movers, tile, false);
     else if (!movers.empty())
@@ -618,7 +623,7 @@ bool MapWidget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
                 continue;
             ObjectPtr unit = map->getCell(SPoint(tileX, tileY))->getObject();
             if (unit && unit->hasAttribute(OBJECT_UNIT) &&
-                unit->getStatus(STATUS_CONTROLLABLE) && !unit->getStatus(STATUS_DESTROYED) &&
+                (unit->getOwner() == GameMan::Instance()->LocalPlayer()) && !unit->getStatus(STATUS_DESTROYED) &&
                 m_selectedList.emplace(unit->getObjectID(), unit).second)
                 unit->setStatus(STATUS_SELECTED);
         }
@@ -769,6 +774,22 @@ void MapWidget::draw(Image& dest, SPoint off)
             m_map->getCell(SPoint(i + m_view.x, j + m_view.y))
                 ->draw(dest, SPoint(off.x + x + BLOCKSIZE * i, off.y + y + BLOCKSIZE * j));
 
+    const auto drawObject = [&](const ObjectPtr& object) {
+        if (!isExplored(*m_map, object->getPosition(), player))
+            return;
+        // Selecting a unit can play a voice. Set the render flag directly
+        // so drawing a second viewport never issues a selection event.
+        const bool wasSelected = object->getStatus(STATUS_SELECTED);
+        if (m_selectedList.contains(object->getObjectID()))
+            object->ObjectClass::setStatus(STATUS_SELECTED);
+        else
+            object->clearStatus(STATUS_SELECTED);
+        object->draw(dest, off + getPosition(), m_view);
+        if (wasSelected)
+            object->ObjectClass::setStatus(STATUS_SELECTED);
+        else
+            object->clearStatus(STATUS_SELECTED);
+    };
     std::stack<const ObjectMap*> attributeKeys;
     for(ObjectTypeMap::const_iterator objTypeMap = GameMan::Instance()->getObjectsBegin(); objTypeMap != GameMan::Instance()->getObjectsEnd(); objTypeMap++) {
 	uint32_t attribute = objTypeMap->first;
@@ -777,16 +798,12 @@ void MapWidget::draw(Image& dest, SPoint off)
 	    continue;
 	}
 	for(ObjectMap::const_iterator objMap = (*objTypeMap).second.begin(); objMap != (*objTypeMap).second.end(); objMap++) {
-	    ObjectPtr object = objMap->second;
-	    if (isExplored(*m_map, object->getPosition(), player))
-		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
+            drawObject(objMap->second);
 	}
     }
     while(!attributeKeys.empty()) {
 	for(ObjectMap::const_iterator objMap = attributeKeys.top()->begin(); objMap != attributeKeys.top()->end(); objMap++) {
-	    ObjectPtr object = objMap->second;
-	    if (isExplored(*m_map, object->getPosition(), player))
-    		object->draw(dest, SPoint(off.x + x, off.y + y), m_view);
+            drawObject(objMap->second);
 	}
 	attributeKeys.pop();
     }

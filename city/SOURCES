@@ -25,3 +25,11 @@ and house restrictions come from config/ObjectData.ini.default.
 
 City campaign difficulty and opening raid timing follow include/MissionObjectives.h,
 src/MissionBriefing.cpp and src/INIMap/INIMapLoader.cpp at that revision.
+
+The bundled ENet 1.3.13 sources under third_party/dunecity-enet come from
+include/enet and src/enet at the revision above. Their license is in
+third_party/dunecity-enet/include/enet/LICENSE. NetworkPacketTypes.h and
+GameStateDigest.h come from include/Network at that revision (COPYING-DuneCity).
+The native game uses ENet reliable ordered delivery, the upstream start/command
+packet kinds, cycle-based command exchange, and the upstream state hasher with
+a Doon Lunacy protocol and game commands.

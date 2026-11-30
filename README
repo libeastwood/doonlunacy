@@ -33,6 +33,34 @@ The default is DUNE2 relative to the working directory. The game_dir setting
 points to the directory containing python/. DOONLUNACY_CONFIG_DIR can select
 a separate configuration directory, for example for a test run.
 
+Multiplayer
+-----------
+
+Open Multi Player on both computers. Pick a city mission and mode on the
+host, then choose Host network game. On the second computer, click Host,
+type the host's IPv4 address or DNS name, press Enter, and choose Join
+network game. Direct connections use UDP port 28747. For an Internet game
+the host must be reachable on that port. Use matching Doon Lunacy builds,
+map and Python rules, and game speed.
+
+Shared house gives both players control of Atreides. In Versus, player one
+controls Atreides and player two controls Harkonnen with its scenario allies.
+Each commander has a separate selection, camera and view of the map. Left
+click or drag to select and right click to order. Select a factory or
+construction yard, click Next to cycle designs, then click the design to
+produce a unit or place a building. The bottom row adjusts taxes and police
+funding. After a result, both players click to continue. A cooperative victory
+advances the campaign and a defeat retries the mission. Escape returns to the lobby.
+
+For local play choose Split screen - two mice. Click the first physical mouse
+to claim the left side and the other to claim the right. Move a pointer to a
+map edge to scroll that camera. Keyboard shortcuts go to the last player who
+clicked. A replacement mouse can claim a vacated seat. On Linux Wayland,
+when SDL supplies a single pointer, the game can use two readable
+/dev/input/by-id or by-path event-mouse devices while its window is focused.
+If the second click moves the first pointer, check that the session exposes
+two separate mice or that the two event devices are accessible.
+
 City building
 -------------
 

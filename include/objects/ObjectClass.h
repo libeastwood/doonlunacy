@@ -134,6 +134,7 @@ class ObjectClass : protected Rect
     inline void setObjectID(uint32_t newObjectID) { m_objectID = newObjectID; }
     inline int getArmor() const { return m_armor; }
     inline int getRadius() const { return m_radius; }
+    SPoint orderDestination() const { return m_realDestination; }
     inline SPoint getRealPosition() const { return m_realPosition; }
     inline float getSpeed() const { return m_maxSpeed; }
 
@@ -250,8 +251,8 @@ class ObjectClass : protected Rect
 
   private:
     uint32_t m_attributes,
-	   m_status,
-	   m_ticks;
+	   m_status;
+    float m_decaySeconds = 0;
 
     int16_t m_maxHealth;
 

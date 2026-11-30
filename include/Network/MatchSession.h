@@ -1,0 +1,43 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+enum class OrderKind : uint32_t { Move, ForceAttack, Attack, Formation, Stop, Build, Produce, Deploy, Tax, Police, Ready };
+
+struct PlayerOrder {
+    OrderKind kind;
+    uint32_t object = 0;
+    int32_t x = 0, y = 0;
+    uint32_t argument = 0;
+};
+using PlayerOrders = std::vector<PlayerOrder>;
+
+class MatchSession {
+public:
+    static constexpr uint16_t defaultPort = 28747;
+    static constexpr size_t maxOrders = 512;
+    static std::unique_ptr<MatchSession> host(int mission, uint16_t port = defaultPort, bool duel = false);
+    static std::unique_ptr<MatchSession> join(const std::string& address, uint16_t port = defaultPort);
+    ~MatchSession();
+    MatchSession(const MatchSession&) = delete;
+    void poll();
+    bool started() const;
+    const std::string& error() const;
+    int mission() const;
+    bool isHost() const;
+    bool duel() const;
+    uint32_t seed() const;
+    uint32_t cycle() const;
+    uint16_t port() const;
+    std::optional<std::array<PlayerOrders, 2>> exchange(PlayerOrders& pending, uint64_t digest);
+
+private:
+    explicit MatchSession(bool host);
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};

@@ -18,7 +18,7 @@ TerrainClass::TerrainClass() : UPoint(0,0)
     m_spice = 0;
     m_tile = Terrain_a1;
     m_type = Terrain_Sand;
-    m_hideTile = Terrain_HiddenFull;
+    m_hideTiles.fill(Terrain_HiddenFull);
     m_img = DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage();
     m_hiddenImg = DataCache::Instance()->getGameData("ObjPic_Terrain_Hidden")->getImage();
 
@@ -50,6 +50,11 @@ int TerrainClass::harvestSpice(int amount)
     return taken;
 }
 
+bool TerrainClass::isNextToHidden() const
+{
+    return m_hideTiles.at(GameMan::Instance()->LocalPlayer().getTeam()) != Terrain_HiddenFull;
+}
+
 void TerrainClass::draw(Image& dest, SPoint pos)
 {
     if (isExplored(GameMan::Instance()->LocalPlayer().getPlayerNumber()))
@@ -72,9 +77,10 @@ void TerrainClass::draw(Image& dest, SPoint pos)
             dest.fillRect(COLOUR_LIGHTGREY, Rect(pos.x+7,pos.y+7,2,2));
         }
         
-        if (m_hideTile != Terrain_HiddenFull)
+        const int hideTile = m_hideTiles.at(GameMan::Instance()->LocalPlayer().getTeam());
+        if (hideTile != Terrain_HiddenFull)
         {
-            Rect sourceHidden(m_hideTile*BLOCKSIZE, 0, BLOCKSIZE, BLOCKSIZE);
+            Rect sourceHidden(hideTile*BLOCKSIZE, 0, BLOCKSIZE, BLOCKSIZE);
             m_hiddenImg->blitTo(dest, sourceHidden, pos);
         }
     }

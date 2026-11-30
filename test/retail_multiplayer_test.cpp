@@ -1,0 +1,246 @@
+#include "Application.h"
+#include "CampaignCheckpoint.h"
+#include "GameMan.h"
+#include "Network/MatchOrders.h"
+#include "Settings.h"
+#include "gui2/Container.h"
+#include "states/Multiplayer.h"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <iostream>
+#include <stdexcept>
+#include <eastwood/Exception.h>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+void check(bool ok, const char *message) {
+    if (!ok)
+        throw std::runtime_error(message);
+}
+void render(float dt) {
+    auto *app = Application::Instance();
+    app->RootState()->Execute(dt);
+    app->RootWidget()->draw(app->Screen(), {});
+}
+void click(SPoint point, uint8_t button = SDL_BUTTON_LEFT) {
+    auto *panel = Application::Instance()->RootWidget();
+    check(panel->handleButtonDown(button, point) && panel->handleButtonUp(button, point),
+          "mouse click missed the match");
+}
+std::map<uint32_t, SPoint> destinations(GameMan &game, HOUSETYPE house) {
+    std::map<uint32_t, SPoint> out;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto &[id, unit] : group->second)
+            if (unit->getOwner().getHouse() == house && unit->hasAttribute(OBJECT_UNIT) && unit->hasWeapons())
+                out[id] = unit->orderDestination();
+    return out;
+}
+
+void network(bool host, const std::filesystem::path &portFile, bool duel) {
+    auto &game = *GameMan::Instance();
+    // One player has played a previous scenario and allocated objects before joining.
+    if (host)
+        check(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true),
+              "could not load earlier scenario");
+    std::unique_ptr<MatchSession> session;
+    if (host) {
+        session = MatchSession::host(3, 0, duel);
+        std::ofstream(portFile) << session->port();
+    } else {
+        unsigned port = 0;
+        std::ifstream(portFile) >> port;
+        check(port > 0 && port <= 65535, "invalid test port");
+        session = MatchSession::join("127.0.0.1", static_cast<uint16_t>(port));
+    }
+    const auto timeout = Clock::now() + std::chrono::seconds(45);
+    while (!session->started()) {
+        session->poll();
+        if (!session->error().empty())
+            throw std::runtime_error(session->error());
+        check(Clock::now() < timeout, "multiplayer handshake timed out");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    auto *wire = session.get();
+    Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
+    render(.001f);
+    const auto size = Settings::Instance()->GetResolution();
+    const auto original = destinations(game, HOUSE_ATREIDES);
+    const auto originalGuest = destinations(game, HOUSE_HARKONNEN);
+    check(!originalGuest.empty() && !applyPlayerOrder(game, {OrderKind::Stop, originalGuest.begin()->first}),
+          "a commander could order another house's unit");
+    if (host)
+        click(SPoint(size.x / 2, 43)); // Increase the host's tax.
+    else
+        click(SPoint(size.x - 8, 43)); // The guest reduces its police funding.
+    if (host || duel) {
+        KeyInput army{SDLK_A, SDL_KMOD_CTRL};
+        Application::Instance()->RootWidget()->handleKeyDown(&army);
+        Application::Instance()->RootWidget()->handleKeyUp(&army);
+        click(SPoint(size.x / 2, size.y / 2), SDL_BUTTON_RIGHT);
+    }
+    auto* app = Application::Instance();
+    for (uint32_t turn = 0; turn < 720; ++turn) {
+        // Grant exactly one turn, then pump the network without adding simulation time.
+        app->RootState()->Execute(.048f);
+        while (wire->cycle() == turn) {
+            if (!wire->error().empty()) throw std::runtime_error(wire->error());
+            check(Clock::now() < timeout, "multiplayer simulation stalled");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            app->RootState()->Execute(0);
+        }
+        check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
+        if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
+    }
+    check(game.cityCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
+    check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
+    if (duel)
+        check(destinations(game, HOUSE_HARKONNEN) != originalGuest,
+              "guest move did not reach the simulation");
+    check(game.policeFunding() == (duel ? 100 : 75), "command applied to wrong house");
+    {
+        GameMan::PlayerView view(game, duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+        check(game.policeFunding() == 75, "guest order did not reach its house");
+    }
+    std::ofstream(portFile.string() + (host ? ".host" : ".guest"))
+        << wire->cycle() << " " << matchStateDigest(game);
+    while (!std::filesystem::exists(portFile.string() + (host ? ".guest" : ".host"))) {
+        wire->poll();
+        check(Clock::now() < timeout, "peer did not finish");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    Application::Instance()->RootState()->PopState();
+}
+
+void splitScreen() {
+    auto *root = Application::Instance()->RootState();
+    root->PushState(multiplayerMenu());
+    render(.02f);
+    const auto size = Settings::Instance()->GetResolution();
+    click({size.x / 2, size.y / 2 + 91 + 22}); // Select versus.
+    click({size.x / 2, size.y / 2 + 91 + 44}); // Start local split screen from the lobby.
+    render(.05f);
+    auto *match = dynamic_cast<MultiplayerGame *>(root->GetCurrentState());
+    check(match && match->split(), "split-screen match did not open");
+    auto event = [&](SDL_MouseID id, uint32_t type, float dx = 0, float dy = 0,
+                     uint8_t button = SDL_BUTTON_LEFT) {
+        SDL_Event e{};
+        e.type = type;
+        if (type == SDL_EVENT_MOUSE_MOTION) {
+            e.motion.which = id;
+            e.motion.xrel = dx;
+            e.motion.yrel = dy;
+        } else if (type == SDL_EVENT_MOUSE_REMOVED)
+            e.mdevice.which = id;
+        else {
+            e.button.which = id;
+            e.button.button = button;
+            e.button.clicks = 1;
+        }
+        check(SDL_PushEvent(&e), "SDL rejected a mouse event");
+        Application::Instance()->HandleEvents();
+    };
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(61, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(31, SDL_EVENT_MOUSE_MOTION, 0, 43 - size.y / 2);
+    event(61, SDL_EVENT_MOUSE_MOTION, size.x / 4 - 4, 43 - size.y / 2);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(61, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP);
+    event(61, SDL_EVENT_MOUSE_BUTTON_UP);
+    render(.05f);
+    auto &game = *GameMan::Instance();
+    check(game.cityCaption().find("Tax 8%") != std::string::npos && game.policeFunding() == 100,
+          "first mouse lost its panel");
+    {
+        GameMan::PlayerView view(game, HOUSE_HARKONNEN);
+        check(game.cityCaption().find("Tax 7%") != std::string::npos && game.policeFunding() == 75,
+              "second mouse lost its panel");
+    }
+    event(61, SDL_EVENT_MOUSE_REMOVED);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    render(.05f);
+    {
+        GameMan::PlayerView view(game, HOUSE_HARKONNEN);
+        check(game.policeFunding() == 50, "replacement mouse did not reclaim the second seat");
+    }
+    const auto atreides = destinations(game, HOUSE_ATREIDES);
+    const auto harkonnen = destinations(game, HOUSE_HARKONNEN);
+    auto selectArmy = [&](SDL_MouseID mouse) {
+        event(mouse, SDL_EVENT_MOUSE_MOTION, 0, -38); // Click the header to give this seat the keyboard.
+        event(mouse, SDL_EVENT_MOUSE_BUTTON_DOWN);
+        event(mouse, SDL_EVENT_MOUSE_BUTTON_UP);
+        KeyInput key{SDLK_A, SDL_KMOD_CTRL};
+        Application::Instance()->RootWidget()->handleKeyDown(&key);
+        Application::Instance()->RootWidget()->handleKeyUp(&key);
+    };
+    selectArmy(31);
+    selectArmy(62);
+    event(31, SDL_EVENT_MOUSE_MOTION, 0, 150);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_RIGHT);
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_RIGHT);
+    render(.05f);
+    check(destinations(game, HOUSE_ATREIDES) != atreides && destinations(game, HOUSE_HARKONNEN) == harkonnen,
+          "second selection replaced the first commander's army");
+    event(62, SDL_EVENT_MOUSE_MOTION, -50, 150);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_RIGHT);
+    event(62, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_RIGHT);
+    render(.05f);
+    check(destinations(game, HOUSE_HARKONNEN) != harkonnen, "second mouse failed to move its own army");
+    root->PopState();
+    root->PushState(new MultiplayerGame(9));
+    render(.05f);
+    match = dynamic_cast<MultiplayerGame*>(root->GetCurrentState());
+    check(match && game.cityBriefing.starts_with("Carthag Vise"), "cooperative campaign did not load");
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    auto win = [&] {
+        for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+            for (const auto& [id, object] : group->second)
+                if (object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() != game.LocalPlayer())
+                    object->destroy();
+        game.Update(120);
+        render(.05f);
+        check(game.cityMissionOutcome() == SkirmishOutcome::Victory, "cooperative mission did not finish");
+    };
+    win();
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    render(.05f);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    render(.05f);
+    check(game.cityBriefing.starts_with("Carthag Vise"), "one seat advanced the campaign twice");
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    render(.05f);
+    render(.05f);
+    check(game.cityBriefing.starts_with("All Against Atreides"), "both seats failed to advance the campaign");
+    win();
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    render(.05f);
+    check(std::string(root->GetCurrentState()->GetName())=="MultiplayerLobby", "final mission did not return to lobby");
+    root->PopState();
+}
+} // namespace
+int main(int argc, char **argv) try {
+    Application::Instance()->Init();
+    if (argc == 2 && std::string(argv[1]) == "split")
+        splitScreen();
+    else if (argc == 4)
+        network(std::string(argv[1]) == "host", argv[2], std::string(argv[3]) == "duel");
+    else
+        throw std::invalid_argument("invalid test arguments");
+    Application::Destroy();
+    Settings::Destroy();
+    return 0;
+} catch (const eastwood::Exception &e) {
+    std::cerr << e.getMessage() << '\n';
+    return 1;
+} catch (const boost::python::error_already_set &) {
+    PyErr_Print();
+    return 1;
+} catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}
