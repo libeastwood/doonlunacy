@@ -20,7 +20,19 @@ int main() try {
             wait();
         }
     };
+    auto checkFull = [&] {
+        auto extra = MatchSession::join("127.0.0.1", host->port());
+        while (extra->error().empty()) {
+            host->poll();
+            guest->poll();
+            extra->poll();
+            wait();
+        }
+        if (extra->error() != "Game is full" || !host->error().empty() || !guest->error().empty())
+            throw std::runtime_error("extra guest did not receive an isolated lobby refusal");
+    };
     joinLobby();
+    checkFull();
     host->confirmReady();
     while (!guest->peerReady()) {
         host->poll();
@@ -54,6 +66,7 @@ int main() try {
     }
     if (host->seed() != guest->seed() || guest->mission() != 7 || !guest->duel())
         throw std::runtime_error("incorrect game setup");
+    checkFull();
     PlayerOrders hostOrders{{OrderKind::Build, 20, 6, 3, 1}}, guestOrders{{OrderKind::Move, 41, 123, 456}};
     std::optional<std::array<PlayerOrders, 2>> first, second;
     while (!first || !second) {

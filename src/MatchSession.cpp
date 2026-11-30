@@ -144,7 +144,8 @@ std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, boo
     auto session = std::unique_ptr<MatchSession>(new MatchSession(true));
     auto &net = *session->impl;
     ENetAddress address{ENET_HOST_ANY, port};
-    net.socket = enet_host_create(&address, 1, 1, 0, 0);
+    // One playing peer and one connection slot for delivering a refusal.
+    net.socket = enet_host_create(&address, 2, 1, 0, 0);
     if (!net.socket)
         throw std::runtime_error("Could not open the host port");
     net.socket->maximumPacketSize = (frameHeader + maxOrders * orderWords) * 4;
@@ -186,7 +187,8 @@ void MatchSession::poll() {
         }
         if (!result)
             break;
-        n.lastProgress = Clock::now();
+        if (event.peer == n.peer)
+            n.lastProgress = Clock::now();
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT:
             if (n.hosting) {
@@ -194,7 +196,12 @@ void MatchSession::poll() {
                     enet_peer_disconnect_now(event.peer, NETWORKDISCONNECT_PROTOCOL_MISMATCH);
                     break;
                 }
+                if (n.peer) {
+                    enet_peer_disconnect(event.peer, NETWORKDISCONNECT_GAME_FULL);
+                    break;
+                }
                 n.peer = event.peer;
+                n.lastProgress = Clock::now();
                 std::vector<uint8_t> start;
                 for (uint32_t v :
                      {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel),
@@ -216,8 +223,12 @@ void MatchSession::poll() {
                     n.inLobby = n.ready = n.peerReady = false;
                     break;
                 }
-                n.failure = event.data == NETWORKDISCONNECT_PROTOCOL_MISMATCH ? "Incompatible game version"
-                                                                              : "Peer disconnected";
+                switch (event.data) {
+                case NETWORKDISCONNECT_GAME_FULL: n.failure = "Game is full"; break;
+                case NETWORKDISCONNECT_PROTOCOL_MISMATCH: n.failure = "Incompatible game version"; break;
+                case NETWORKDISCONNECT_QUIT: n.failure = "Peer left the game"; break;
+                default: n.failure = "Peer disconnected"; break;
+                }
             }
             break;
         default:
