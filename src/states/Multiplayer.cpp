@@ -161,6 +161,8 @@ class Lobby final : public MainMenuBaseState {
             if (discovery && session->isHost() && !session->inLobby() &&
                 !session->started() && session->error().empty())
                 discovery->announce(session->port(), LanDiscovery::Details{session->mission(), session->duel()});
+            else if (discovery)
+                discovery->withdraw();
             if (!session->error().empty()) {
                 const auto reason = session->error();
                 session.reset();
@@ -268,20 +270,27 @@ class Lobby final : public MainMenuBaseState {
         if (auto found = discovery->receive()) {
             auto entry = std::find_if(lanGames.begin(), lanGames.end(),
                 [&](const LanGame& game) { return game.endpoint == found->endpoint; });
-            if (entry == lanGames.end() && lanGames.size() < 64) {
-                lanGames.push_back({found->endpoint, now, {}, {}});
-                entry = std::prev(lanGames.end());
-                changed = true;
-            }
-            if (entry != lanGames.end()) {
-                entry->lastSeen = now;
-                if (found->details || (entry->details && now - entry->detailsSeen >= lifetime)) {
-                    changed |= entry->details != found->details;
-                    entry->details = found->details;
-                    entry->detailsSeen = now;
+            if (found->withdrawn) {
+                if (entry != lanGames.end()) {
+                    lanGames.erase(entry);
+                    changed = true;
                 }
-                if (!selectedLan)
-                    selectHost(entry->endpoint);
+            } else {
+                if (entry == lanGames.end() && lanGames.size() < 64) {
+                    lanGames.push_back({found->endpoint, now, {}, {}});
+                    entry = std::prev(lanGames.end());
+                    changed = true;
+                }
+                if (entry != lanGames.end()) {
+                    entry->lastSeen = now;
+                    if (found->details || (entry->details && now - entry->detailsSeen >= lifetime)) {
+                        changed |= entry->details != found->details;
+                        entry->details = found->details;
+                        entry->detailsSeen = now;
+                    }
+                    if (!selectedLan)
+                        selectHost(entry->endpoint);
+                }
             }
         }
         if (lanGames.empty() && now >= searchUntil && !selectedLan) {

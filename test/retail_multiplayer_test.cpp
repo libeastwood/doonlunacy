@@ -312,6 +312,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         };
         if (host && discoveryTest) waitForMark(firstListed);
         if (!host && !discover) waitForMark(reopened);
+        std::optional<LanDiscovery> joiningObserver;
         if (discover) {
             auto alternate = MatchSession::host(1, 0, true);
             LanDiscovery announcer(false), observer(true);
@@ -343,6 +344,13 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
                 check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
                       "expired selection still allowed Join");
             }
+            if (std::string_view(discoveryTest) == "withdraw") {
+                announcer.withdraw();
+                browseFor(250, false);
+                check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
+                      "withdrawn selection still allowed Join");
+                joiningObserver.emplace(true);
+            }
             click(browse); // Explicitly select the resumed campaign host.
         }
         click(connect);
@@ -357,6 +365,12 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         render(0);
+        if (joiningObserver) {
+            bool hostWithdrew = false;
+            while (auto packet = joiningObserver->receive())
+                hostWithdrew |= packet->withdrawn && packet->endpoint.port == port;
+            check(hostWithdrew, "the occupied campaign lobby stayed advertised");
+        }
         check(game.cityBriefing.starts_with("Cielago Watch"), "lobby resumed the wrong mission");
         if (host) click(SPoint(size.x - 8, 43));
         else click(SPoint(size.x / 2, 43));

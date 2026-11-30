@@ -27,6 +27,7 @@ public:
     struct Announcement {
         Endpoint endpoint;
         std::optional<Details> details;
+        bool withdrawn;
     };
 
     explicit LanDiscovery(bool listen) {
@@ -50,6 +51,7 @@ public:
     LanDiscovery(const LanDiscovery&) = delete;
     LanDiscovery& operator=(const LanDiscovery&) = delete;
     ~LanDiscovery() {
+        withdraw();
         if (available()) enet_socket_destroy(socket);
         if (initialized) enet_deinitialize();
     }
@@ -57,8 +59,41 @@ public:
     void announce(uint16_t gamePort, std::optional<Details> details = {}) {
         if (!available() || Clock::now() < nextAnnouncement) return;
         nextAnnouncement = Clock::now() + std::chrono::seconds(1);
+        announcedPort = gamePort;
+        send(gamePort, false, details);
+    }
+    void withdraw() {
+        if (!announcedPort) return;
+        send(announcedPort, true, {});
+        announcedPort = 0;
+        nextAnnouncement = Clock::time_point::min();
+    }
+    std::optional<Announcement> receive() {
+        if (!available()) return {};
+        std::array<unsigned char, 11> bytes{};
+        ENetBuffer buffer{};
+        buffer.data = bytes.data();
+        buffer.dataLength = bytes.size();
+        ENetAddress source{};
+        const int length = enet_socket_receive(socket, &source, &buffer, 1);
+        if ((length != 8 && length != 10) ||
+            std::memcmp(bytes.data(), signature.data(), signature.size()) != 0 ||
+            bytes[5] > 1 || (bytes[5] == 1 && length != 8)) return {};
+        const uint16_t port = (bytes[6] << 8) | bytes[7];
+        char ip[16];
+        if (!port || enet_address_get_host_ip(&source, ip, sizeof(ip)) < 0) return {};
+        Announcement announcement{{ip, port}, {}, bytes[5] == 1};
+        if (length == 10) {
+            if (bytes[8] < 1 || bytes[8] > 10 || bytes[9] > 1) return {};
+            announcement.details = Details{bytes[8], bytes[9] == 1};
+        }
+        return announcement;
+    }
+private:
+    void send(uint16_t gamePort, bool withdrawn, std::optional<Details> details) {
         std::array<unsigned char, 10> bytes{};
         std::memcpy(bytes.data(), signature.data(), signature.size());
+        bytes[5] = withdrawn ? 1 : 0;
         bytes[6] = static_cast<unsigned char>(gamePort >> 8);
         bytes[7] = static_cast<unsigned char>(gamePort);
         ENetBuffer buffer{};
@@ -77,30 +112,10 @@ public:
             enet_socket_send(socket, &broadcast, &buffer, 1);
         }
     }
-    std::optional<Announcement> receive() {
-        if (!available()) return {};
-        std::array<unsigned char, 11> bytes{};
-        ENetBuffer buffer{};
-        buffer.data = bytes.data();
-        buffer.dataLength = bytes.size();
-        ENetAddress source{};
-        const int length = enet_socket_receive(socket, &source, &buffer, 1);
-        if ((length != 8 && length != 10) ||
-            std::memcmp(bytes.data(), signature.data(), 6) != 0) return {};
-        const uint16_t port = (bytes[6] << 8) | bytes[7];
-        char ip[16];
-        if (!port || enet_address_get_host_ip(&source, ip, sizeof(ip)) < 0) return {};
-        Announcement announcement{{ip, port}, {}};
-        if (length == 10) {
-            if (bytes[8] < 1 || bytes[8] > 10 || bytes[9] > 1) return {};
-            announcement.details = Details{bytes[8], bytes[9] == 1};
-        }
-        return announcement;
-    }
-private:
     static constexpr uint16_t discoveryPort = 28746;
-    static constexpr std::array<unsigned char, 8> signature{'D','O','O','N',1,0,0,0};
+    static constexpr std::array<unsigned char, 5> signature{'D','O','O','N',1};
     ENetSocket socket = ENET_SOCKET_NULL;
+    uint16_t announcedPort = 0;
     bool initialized = false;
     Clock::time_point nextAnnouncement = Clock::time_point::min();
 };
