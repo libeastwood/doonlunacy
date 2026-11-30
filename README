@@ -355,9 +355,12 @@ map or in the cockpit. Press F6 again or click Resume to continue. The cockpit s
 remaining hull strength. The other units continue their routes.
 
 With the original Dune II data configured for Doon Lunacy, run the actual
-Atreides campaign battles in the 3D client with
+campaign battles in the 3D client with
 
     godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
+
+The default house is Atreides. Append --house=ordos or --house=harkonnen to
+play that house’s campaign, including its starting forces and region choices.
 
 The local C++ simulation owns movement, firing, terrain exploration and orders.
 Click an owned unit or press Tab to cycle through your troops. Right-click

@@ -39,6 +39,7 @@ var menu_plans: Array = []
 var placing := -1
 var footprint := MeshInstance3D.new()
 var credits := 0
+var house := "atreides"
 var scenario := 1
 var mission := 1
 var region_menu := VBoxContainer.new()
@@ -63,16 +64,21 @@ func _ready() -> void:
     for argument in OS.get_cmdline_user_args():
         if argument.begins_with("--battle-engine="):
             program = argument.trim_prefix("--battle-engine=")
+        elif argument.begins_with("--house="):
+            house = argument.trim_prefix("--house=").to_lower()
     if program.is_empty():
         build_field()
     else:
         live = true
-        status.text = "Loading Atreides battlefield…"
+        status.text = "Loading %s battlefield…" % house.capitalize()
         bridge = preload("res://battle_link.gd").new()
         add_child(bridge)
         bridge.snapshot.connect(apply_snapshot)
         bridge.failed.connect(show_error)
-        bridge.start(program, scenario)
+        if house not in ["atreides", "ordos", "harkonnen"]:
+            show_error("Choose --house=atreides, ordos or harkonnen")
+            return
+        bridge.start(program, scenario, house)
     update_camera()
     update_hud()
 
@@ -712,7 +718,7 @@ func update_camera() -> void:
 
 func update_hud() -> void:
     update_selection_label()
-    title.text = "Atreides  •  Mission %d" % mission if live else "Arrakis  •  Spice field"
+    title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
