@@ -703,6 +703,10 @@ func update_camera() -> void:
         var bearing := posmod(roundi(rad_to_deg(heading) + 90), 360)
         var cardinal: String = ["N","NE","E","SE","S","SW","W","NW"][roundi(bearing / 45.0) % 8]
         instruments.text = "%s   %03d° %s" % [a.kind, bearing, cardinal]
+        if not live and a.kind != "Harvester":
+            instruments.text += "     Gun ready" if reload <= 0 else "     Reloading"
+        elif a.has("weapon_ready"):
+            instruments.text += "     Gun ready" if a.weapon_ready else "     Reloading"
         if a.max_health > 0:
             instruments.text += "     Hull %d%%" % health_percent(a)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -851,6 +855,10 @@ func apply_snapshot(data: Dictionary) -> void:
         else: a = actors[id]
         a.owned = bool(row[6])
         if row.size() > 10:
+            if row[10].has("weapon_ready"):
+                a.weapon_ready = bool(row[10].weapon_ready)
+            else:
+                a.erase("weapon_ready")
             a.health = row[10].get("health", 0)
             a.max_health = row[10].get("max_health", 0)
             a.commandable = a.owned and bool(row[10].unit)

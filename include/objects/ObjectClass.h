@@ -162,7 +162,7 @@ class ObjectClass : protected Rect
     ObjectPtr findTarget();
     //@}
   protected:
-    bool attackAt(SPoint aim);
+    bool attackAt(SPoint aim, bool advanceReload = true);
     inline void setAttribute(uint32_t attribute) { m_attributes |= attribute; }
     ATTACKTYPE m_attackMode;
 

@@ -61,27 +61,35 @@ func check_pause(field) -> void:
     check(not field.paused and field.pilot == id and field.sim_time > clock_before, "Resume lost the driver")
 
 func check_trigger_tap(field) -> void:
-    # Press and release within one frame: polling held input alone loses this shot.
+    # Wait with the trigger up, then send one press and release in the same frame.
+    var deadline := Time.get_ticks_msec() + 6000
+    while not field.instruments.text.contains("Gun ready") and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(field.instruments.text.contains("Gun ready"), "gun failed to load with the trigger released")
     if field.live:
         var previous: Array = field.actors.keys()
-        # The C++ weapon starts with a sampled reload phase. Use only short taps,
-        # including while it reloads, and require a projectile from the engine.
-        var deadline := Time.get_ticks_msec() + 6000
-        while Time.get_ticks_msec() < deadline:
-            for actor in field.actors.values():
-                if actor.id not in previous and actor.owned and actor.kind == "Projectile": return
-            if not field.fire_pressed and not field.bridge.waiting:
-                press_key(KEY_SPACE)
-                if not field.fire_pressed:
-                    check(false, "released trigger was lost before the battle tick")
-                    return
+        press_key(KEY_SPACE)
+        check(field.fire_pressed, "released trigger was lost before the battle tick")
+        deadline = Time.get_ticks_msec() + 2000
+        var shot := false
+        while not shot and Time.get_ticks_msec() < deadline:
             await process_frame
-        check(false, "short cockpit trigger press did not produce a native projectile")
+            for actor in field.actors.values():
+                if actor.id not in previous and actor.owned and actor.kind == "Projectile":
+                    shot = true
+                    break
+        check(shot, "single tap with a loaded gun produced no native projectile")
     else:
         click_map(MOUSE_BUTTON_LEFT, root.get_visible_rect().size / 2)
         await physics_frame
         await process_frame
         check(field.reload > 0, "brief mouse click did not fire the field Trike")
+    if field.actors[field.pilot].kind == "Trike":
+        check(field.instruments.text.contains("Reloading"), "cockpit did not show the spent gun reloading")
+        deadline = Time.get_ticks_msec() + 6000
+        while not field.instruments.text.contains("Gun ready") and Time.get_ticks_msec() < deadline:
+            await process_frame
+        check(field.instruments.text.contains("Gun ready"), "spent gun did not reload without another shot")
 
 func check_instruments(field) -> void:
     await check_pause(field)

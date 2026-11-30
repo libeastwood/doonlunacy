@@ -420,7 +420,7 @@ bool ObjectClass::attack()
     return getStatus(STATUS_ATTACKING) && attackAt(m_realDestination);
 }
 
-bool ObjectClass::attackAt(SPoint aim)
+bool ObjectClass::attackAt(SPoint aim, bool advanceReload)
 {
     bool inRange = false;
     GameMan* game = GameMan::Instance();
@@ -430,7 +430,8 @@ bool ObjectClass::attackAt(SPoint aim)
             continue;
 
         inRange = true;
-        weapon->tickReload();
+        if (advanceReload)
+            weapon->tickReload();
         if (weapon->loaded())
         {
             auto projectile = std::make_shared<WeaponClass>(*weapon);
