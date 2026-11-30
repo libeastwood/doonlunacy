@@ -359,7 +359,10 @@ Use the mouse or A/D to steer and W/S to drive.
 Hold the right mouse button and move the mouse to look around. Release to
 face forward again. The compass and gun stay aligned with the vehicle.
 Space fires, P/Escape releases. F6 or the Pause button freezes play on the
-map or in the cockpit. Press F6 again or click Resume to continue. The cockpit shows the compass bearing and
+map or in the cockpit. On the map, Space also pauses and resumes. While paused,
+use WASD, the middle mouse button, the wheel or saved views to inspect the battlefield.
+Click a friendly unit or building to read its condition.
+Press F6 again or click Resume to continue. The cockpit shows the compass bearing and
 remaining hull strength. The Trike gun reloads with the trigger released.
 When the cockpit reads Gun ready, a tap on Space or the left mouse button fires. The other units continue their routes.
 

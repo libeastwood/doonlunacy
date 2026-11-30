@@ -377,14 +377,15 @@ func toggle_pause() -> void:
     update_camera()
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_PAUSE, KEY_F6]:
+    if event is InputEventKey and event.pressed and not event.echo and (event.keycode in [KEY_PAUSE, KEY_F6] or
+            (event.keycode == KEY_SPACE and pilot < 0 and not event.is_command_or_control_pressed() and not event.alt_pressed)):
         toggle_pause()
         get_viewport().set_input_as_handled()
         return
-    if paused: return
     if pilot < 0 and navigate_map(event):
         get_viewport().set_input_as_handled()
         return
+    if paused: return
     if placing >= 0:
         if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
             end_placement()
@@ -401,51 +402,6 @@ func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
             toggle_pilot()
-            get_viewport().set_input_as_handled()
-        elif event.keycode == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and pilot < 0 and actors.has(selected) and actors[selected].commandable:
-            following = -1 if following == selected else selected
-            update_camera()
-            update_hud()
-            get_viewport().set_input_as_handled()
-        elif event.keycode == KEY_HOME and pilot < 0 and actors.has(selected):
-            focus_point = actors[selected].body.position
-            update_camera()
-            get_viewport().set_input_as_handled()
-        elif pilot < 0 and event.keycode >= KEY_0 and event.keycode <= KEY_9:
-            var digit: int = event.keycode - KEY_0
-            if event.ctrl_pressed:
-                if selectable(selected):
-                    shortcuts[digit] = selected
-                    update_selection_label()
-            elif shortcuts.has(digit) and selectable(shortcuts[digit]):
-                var target := shortcuts[digit]
-                if selected == target:
-                    focus_point = actors[target].body.position
-                else:
-                    following = -1
-                    selected = target
-                update_camera()
-                update_hud()
-            get_viewport().set_input_as_handled()
-        elif pilot < 0 and event.keycode in [KEY_TAB, KEY_G, KEY_B]:
-            var options := actors.keys().filter(selectable)
-            if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return
-            if event.keycode == KEY_G:
-                var base_kind := "Const Yard" if live else "Refinery"
-                options = options.filter(func(id): return actors[id].kind == base_kind)
-            elif event.keycode == KEY_B:
-                options = options.filter(func(id): return actors[id].get("produces_units", false))
-            if not options.is_empty():
-                following = -1
-                var step := -1 if event.shift_pressed else 1
-                var current := options.find(selected)
-                if current < 0:
-                    selected = options.back() if event.shift_pressed else options.front()
-                else:
-                    selected = options[posmod(current + step, options.size())]
-                focus_point = actors[selected].body.position
-                update_hud()
-                update_camera()
             get_viewport().set_input_as_handled()
         elif event.keycode == KEY_X and pilot < 0 and actors.has(selected) and actors[selected].commandable:
             if not live:
@@ -469,22 +425,67 @@ func _unhandled_input(event: InputEvent) -> void:
                 look_offset = Vector2.ZERO
                 heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
         return
-    if event is InputEventMouseButton and event.pressed:
-        if event.button_index == MOUSE_BUTTON_LEFT:
-            var hit := actor_at(event.position)
-            if hit >= 0:
-                if selected != hit:
-                    following = -1
-                selected = hit
-                if event.double_click and actors[hit].commandable:
-                    following = hit
-                update_hud()
-        elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
-            order_at(event.position, event.ctrl_pressed)
+    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
+        order_at(event.position, event.ctrl_pressed)
         update_camera()
 
+func select_from_keyboard(event: InputEventKey) -> bool:
+    if event.keycode == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and actors.has(selected) and actors[selected].commandable:
+        following = -1 if following == selected else selected
+        update_camera()
+        update_hud()
+    elif event.keycode == KEY_HOME and actors.has(selected):
+        focus_point = actors[selected].body.position
+        update_camera()
+    elif event.keycode >= KEY_0 and event.keycode <= KEY_9:
+        var digit: int = event.keycode - KEY_0
+        if event.ctrl_pressed:
+            if selectable(selected):
+                shortcuts[digit] = selected
+                update_selection_label()
+        elif shortcuts.has(digit) and selectable(shortcuts[digit]):
+            var target := shortcuts[digit]
+            if selected == target:
+                focus_point = actors[target].body.position
+            else:
+                following = -1
+                selected = target
+            update_camera()
+            update_hud()
+    elif event.keycode in [KEY_TAB, KEY_G, KEY_B]:
+        var options := actors.keys().filter(selectable)
+        if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return false
+        if event.keycode == KEY_G:
+            var base_kind := "Const Yard" if live else "Refinery"
+            options = options.filter(func(id): return actors[id].kind == base_kind)
+        elif event.keycode == KEY_B:
+            options = options.filter(func(id): return actors[id].get("produces_units", false))
+        if not options.is_empty():
+            following = -1
+            var step := -1 if event.shift_pressed else 1
+            var current := options.find(selected)
+            if current < 0:
+                selected = options.back() if event.shift_pressed else options.front()
+            else:
+                selected = options[posmod(current + step, options.size())]
+            focus_point = actors[selected].body.position
+            update_hud()
+            update_camera()
+    else:
+        return false
+    return true
+
 func navigate_map(event: InputEvent) -> bool:
-    if event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
+    if placing < 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+        var hit := actor_at(event.position)
+        if hit < 0: return false
+        if selected != hit: following = -1
+        selected = hit
+        if event.double_click and actors[hit].commandable: following = hit
+        update_hud()
+    elif placing < 0 and event is InputEventKey and event.pressed and not event.echo and select_from_keyboard(event):
+        return true
+    elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
         if event.alt_pressed or event.meta_pressed or event.shift_pressed:
             return false
         if event.ctrl_pressed:
@@ -590,17 +591,18 @@ func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key)
         Input.is_physical_key_pressed(negative) or Input.is_physical_key_pressed(alternate_negative))
 
 func _physics_process(dt: float) -> void:
-    if paused: return
-    sim_time += dt
     var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
     var steer := held(KEY_D,KEY_RIGHT,KEY_A,KEY_LEFT)
-    var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-    if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
-    elif steer or thrust:
+    if pilot < 0 and (steer or thrust):
         release_follow()
         var right := camera.global_basis.x
         var forward := Vector3.UP.cross(right)
         focus_point += (steer * right + thrust * forward).normalized() * dt * view_size * .48
+        if paused: update_camera()
+    if paused: return
+    sim_time += dt
+    var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
     if live:
         live_clock += dt
         if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
@@ -791,7 +793,7 @@ func update_hud() -> void:
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
     if paused:
-        hint.text = "Paused     F6  Resume"
+        hint.text = "Paused     F6  Resume" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel  Zoom     Space / F6  Resume"
 
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
