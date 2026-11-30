@@ -2,6 +2,7 @@
 #include "CampaignCheckpoint.h"
 #include "GameMan.h"
 #include "Network/MatchOrders.h"
+#include "Network/LanDiscovery.h"
 #include "Settings.h"
 #include "gui2/Container.h"
 #include "states/Multiplayer.h"
@@ -296,24 +297,43 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         const int row = std::min(size.y / 2 + 36, size.y - (10 * 22 + 55)) + 55;
         unsigned port = 0;
         std::ifstream(portFile) >> port;
-        const bool discover = !host && std::getenv("DOON_TEST_LAN_DISCOVERY");
+        const char* discoveryTest = std::getenv("DOON_TEST_LAN_DISCOVERY");
+        const bool discover = !host && discoveryTest;
         setLobbyPort(x, row, discover ? "0" : std::to_string(port));
         const SPoint connect{x, row + (host ? 4 : 7) * 22};
-        // The host may still be playing alone on the old port after the guest leaves.
+        const SPoint browse{x, row + 8 * 22};
         const auto reopened = portFile.string() + ".reopened";
-        if (!host) {
-            while (!std::filesystem::exists(reopened)) {
-                check(Clock::now() < timeout, "host did not reopen its lobby");
+        const auto firstListed = portFile.string() + ".first-listed";
+        auto waitForMark = [&](const std::string& file) {
+            while (!std::filesystem::exists(file)) {
+                check(Clock::now() < timeout, "timed out waiting for LAN lobby");
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
-        }
+        };
+        if (host && discoveryTest) waitForMark(firstListed);
+        if (!host && !discover) waitForMark(reopened);
         if (discover) {
-            click({x, row + 8 * 22});
-            const auto searchEnd = Clock::now() + std::chrono::seconds(2);
-            while (Clock::now() < searchEnd) {
-                render(0);
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            auto alternate = MatchSession::host(1, 0, true);
+            LanDiscovery announcer(false);
+            auto browseFor = [&](int milliseconds, bool advertise) {
+                const auto end = Clock::now() + std::chrono::milliseconds(milliseconds);
+                while (Clock::now() < end) {
+                    if (advertise) announcer.announce(alternate->port());
+                    render(0);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
+            };
+            click(browse);
+            browseFor(250, true);
+            std::ofstream(firstListed) << alternate->port();
+            waitForMark(reopened);
+            browseFor(2200, true); // Repeated announcements, two ports on the same address.
+            if (std::string_view(discoveryTest) == "expire") {
+                browseFor(4500, false); // The selected host stops advertising, the other stays live.
+                check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
+                      "expired selection still allowed Join");
             }
+            click(browse); // Explicitly select the resumed campaign host.
         }
         click(connect);
         if (host) std::ofstream(reopened) << port;
