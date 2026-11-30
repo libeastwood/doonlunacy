@@ -19,6 +19,16 @@ public:
         bool operator==(const Endpoint&) const = default;
     };
 
+    struct Details {
+        int mission;
+        bool duel;
+        bool operator==(const Details&) const = default;
+    };
+    struct Announcement {
+        Endpoint endpoint;
+        std::optional<Details> details;
+    };
+
     explicit LanDiscovery(bool listen) {
         initialized = enet_initialize() == 0;
         if (!initialized) return;
@@ -44,35 +54,48 @@ public:
         if (initialized) enet_deinitialize();
     }
     bool available() const { return socket != ENET_SOCKET_NULL; }
-    void announce(uint16_t gamePort) {
+    void announce(uint16_t gamePort, std::optional<Details> details = {}) {
         if (!available() || Clock::now() < nextAnnouncement) return;
         nextAnnouncement = Clock::now() + std::chrono::seconds(1);
-        auto bytes = signature;
+        std::array<unsigned char, 10> bytes{};
+        std::memcpy(bytes.data(), signature.data(), signature.size());
         bytes[6] = static_cast<unsigned char>(gamePort >> 8);
         bytes[7] = static_cast<unsigned char>(gamePort);
         ENetBuffer buffer{};
         buffer.data = bytes.data();
-        buffer.dataLength = bytes.size();
+        buffer.dataLength = 8; // Original address/port announcement for older browsers.
         ENetAddress broadcast{ENET_HOST_BROADCAST, discoveryPort};
         if (enet_socket_send(socket, &broadcast, &buffer, 1) < 0) {
             // On a loopback-only system two local game processes can still discover each other.
             broadcast.host = ENET_HOST_TO_NET_32(0x7fffffff);
             enet_socket_send(socket, &broadcast, &buffer, 1);
         }
+        if (details && details->mission >= 1 && details->mission <= 10) {
+            bytes[8] = static_cast<unsigned char>(details->mission);
+            bytes[9] = static_cast<unsigned char>(details->duel);
+            buffer.dataLength = bytes.size();
+            enet_socket_send(socket, &broadcast, &buffer, 1);
+        }
     }
-    std::optional<Endpoint> receive() {
+    std::optional<Announcement> receive() {
         if (!available()) return {};
-        std::array<unsigned char, 9> bytes{};
+        std::array<unsigned char, 11> bytes{};
         ENetBuffer buffer{};
         buffer.data = bytes.data();
         buffer.dataLength = bytes.size();
         ENetAddress source{};
-        if (enet_socket_receive(socket, &source, &buffer, 1) != 8 ||
+        const int length = enet_socket_receive(socket, &source, &buffer, 1);
+        if ((length != 8 && length != 10) ||
             std::memcmp(bytes.data(), signature.data(), 6) != 0) return {};
         const uint16_t port = (bytes[6] << 8) | bytes[7];
         char ip[16];
         if (!port || enet_address_get_host_ip(&source, ip, sizeof(ip)) < 0) return {};
-        return Endpoint{ip, port};
+        Announcement announcement{{ip, port}, {}};
+        if (length == 10) {
+            if (bytes[8] < 1 || bytes[8] > 10 || bytes[9] > 1) return {};
+            announcement.details = Details{bytes[8], bytes[9] == 1};
+        }
+        return announcement;
     }
 private:
     static constexpr uint16_t discoveryPort = 28746;

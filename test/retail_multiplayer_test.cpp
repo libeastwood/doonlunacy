@@ -314,11 +314,20 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         if (!host && !discover) waitForMark(reopened);
         if (discover) {
             auto alternate = MatchSession::host(1, 0, true);
-            LanDiscovery announcer(false);
+            LanDiscovery announcer(false), observer(true);
+            bool sawLegacy = false, sawVersus = false, sawCampaign = false;
             auto browseFor = [&](int milliseconds, bool advertise) {
                 const auto end = Clock::now() + std::chrono::milliseconds(milliseconds);
                 while (Clock::now() < end) {
-                    if (advertise) announcer.announce(alternate->port());
+                    if (advertise) announcer.announce(alternate->port(), LanDiscovery::Details{1, true});
+                    if (auto listing = observer.receive()) {
+                        const auto gamePort = listing->endpoint.port;
+                        if (!listing->details && gamePort == alternate->port()) sawLegacy = true;
+                        if (listing->details == LanDiscovery::Details{1, true} && gamePort == alternate->port())
+                            sawVersus = true;
+                        if (listing->details == LanDiscovery::Details{5, false} && gamePort == port)
+                            sawCampaign = true;
+                    }
                     render(0);
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 }
@@ -328,6 +337,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
             std::ofstream(firstListed) << alternate->port();
             waitForMark(reopened);
             browseFor(2200, true); // Repeated announcements, two ports on the same address.
+            check(sawLegacy && sawVersus && sawCampaign, "LAN advertisements lost the port, mission or game mode");
             if (std::string_view(discoveryTest) == "expire") {
                 browseFor(4500, false); // The selected host stops advertising, the other stays live.
                 check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
