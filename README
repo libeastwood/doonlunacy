@@ -39,12 +39,13 @@ Multiplayer
 Open Multi Player on both computers. Pick a city mission, difficulty and mode on the
 host, then choose Host network game. On the second computer, click Host,
 type the host's IPv4 address or DNS name, press Enter, and choose Join
-network game. Review the displayed mission, difficulty and house, then both click Confirm
+network game. Review the displayed mission, speed, difficulty and house, then both click Confirm
 ready. Back cancels before the match starts. If a guest leaves the lobby,
 the host can accept another guest and both confirm again.
 Direct connections use UDP port 28747. For an Internet game
 the host must be reachable on that port. Use matching Doon Lunacy builds,
-map and Python rules, and game speed.
+map and Python rules. The host sets the game speed for the match. Leaving
+the match restores each player's local speed.
 
 Difficulty scales computer starting funds and the first raid timer. Human
 houses keep their authored starting funds.

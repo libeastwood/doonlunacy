@@ -10,7 +10,7 @@
 #include <utility>
 
 namespace {
-constexpr uint32_t protocol = 0x444c0003; // Mission setup includes the campaign difficulty.
+constexpr uint32_t protocol = 0x444c0004; // Mission setup includes the host game speed.
 constexpr size_t frameHeader = 5, orderWords = 5;
 using Clock = std::chrono::steady_clock;
 
@@ -40,7 +40,7 @@ struct MatchSession::Impl {
     bool hosting, running = false, sent = false;
     ENetHost *socket = nullptr;
     ENetPeer *peer = nullptr;
-    int map = 1;
+    int map = 1, gameSpeed = 4;
     CityDifficulty difficulty = CityDifficulty::Easiest;
     uint32_t seed = 0, cycle = 0;
     uint64_t peerDigest = 0, sentDigest = 0;
@@ -84,13 +84,15 @@ struct MatchSession::Impl {
             return;
         }
         const auto type = word(data, 0);
-        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 24 &&
+        if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 28 &&
+            word(data, 6) >= 1 && word(data, 6) <= 10 &&
             word(data, 5) < cityDifficultyNames.size() &&
             word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
             map = static_cast<int>(word(data, 2));
             seed = word(data, 3);
             duel = word(data, 4) != 0;
             difficulty = static_cast<CityDifficulty>(word(data, 5));
+            gameSpeed = static_cast<int>(word(data, 6));
             inLobby = true;
             return;
         }
@@ -132,7 +134,9 @@ MatchSession::MatchSession(bool host) : impl(std::make_unique<Impl>(host)) {
 }
 MatchSession::~MatchSession() = default;
 
-std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel, CityDifficulty difficulty) {
+std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel, CityDifficulty difficulty, int gameSpeed) {
+    if (gameSpeed < 1 || gameSpeed > 10)
+        throw std::invalid_argument("Network game speed must be between 1 and 10");
     if (static_cast<size_t>(difficulty) >= cityDifficultyNames.size())
         throw std::invalid_argument("Unknown city difficulty");
     if (mission < 1 || mission > 10)
@@ -145,6 +149,7 @@ std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, boo
         throw std::runtime_error("Could not open the host port");
     net.socket->maximumPacketSize = (frameHeader + maxOrders * orderWords) * 4;
     net.socket->maximumWaitingData = 128 * 1024;
+    net.gameSpeed = gameSpeed;
     net.map = mission;
     net.duel = duel;
     net.difficulty = difficulty;
@@ -193,7 +198,7 @@ void MatchSession::poll() {
                 std::vector<uint8_t> start;
                 for (uint32_t v :
                      {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel),
-                      uint32_t(n.difficulty)})
+                      uint32_t(n.difficulty), uint32_t(n.gameSpeed)})
                     append(start, v);
                 n.send(start);
                 n.inLobby = true;
@@ -239,6 +244,7 @@ const std::string &MatchSession::error() const { return impl->failure; }
 bool MatchSession::isHost() const { return impl->hosting; }
 bool MatchSession::duel() const { return impl->duel; }
 CityDifficulty MatchSession::difficulty() const { return impl->difficulty; }
+int MatchSession::gameSpeed() const { return impl->gameSpeed; }
 int MatchSession::mission() const { return impl->map; }
 uint32_t MatchSession::seed() const { return impl->seed; }
 uint32_t MatchSession::cycle() const { return impl->cycle; }

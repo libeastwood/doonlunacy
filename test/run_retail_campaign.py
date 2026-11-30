@@ -14,6 +14,8 @@ def main():
         "sound": {"music_on": False, "sound_on": False},
         "debug": 0,
     }
+    if arguments and arguments[0] in ("host", "guest"):
+        config["game_speed"] = 5 if arguments[0] == "host" else 3
     with TemporaryDirectory() as directory:
         (Path(directory) / "config.py").write_text(f"config = {config!r}\n", encoding="utf-8")
         environment = dict(os.environ, DOONLUNACY_CONFIG_DIR=directory,

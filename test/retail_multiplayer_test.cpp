@@ -40,13 +40,15 @@ std::map<uint32_t, SPoint> destinations(GameMan &game, HOUSETYPE house) {
 
 void network(bool host, const std::filesystem::path &portFile, bool duel) {
     auto &game = *GameMan::Instance();
+    const int localSpeed = Settings::Instance()->GetGameSpeed();
+    check(localSpeed == (host ? 5 : 3), "expected distinct local speeds");
     // One player has played a previous scenario and allocated objects before joining.
     if (host)
         check(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true),
               "could not load earlier scenario");
     std::unique_ptr<MatchSession> session;
     if (host) {
-        session = MatchSession::host(3, 0, duel, CityDifficulty::Medium);
+        session = MatchSession::host(3, 0, duel, CityDifficulty::Medium, localSpeed);
         std::ofstream(portFile) << session->port();
     } else {
         unsigned port = 0;
@@ -67,6 +69,7 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
     auto *wire = session.get();
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
     render(.001f);
+    check(Settings::Instance()->GetGameSpeed() == 5, "match lost host speed");
     const auto size = Settings::Instance()->GetResolution();
     check(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == (duel ? 7000 : 23100) &&
           game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
@@ -140,6 +143,7 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     Application::Instance()->RootState()->PopState();
+    check(Settings::Instance()->GetGameSpeed() == localSpeed, "local speed lost after match");
 }
 
 void splitScreen() {
