@@ -3,6 +3,7 @@
 #include "Network/MatchSession.h"
 #include "PlatformSDL.h"
 #include <memory>
+#include <functional>
 
 struct Rect;
 
@@ -17,6 +18,7 @@ public:
     const char* GetName() override { return "MultiplayerGame"; }
     void JustMadeActive() override;
     void JustMadeInactive() override;
+    std::function<void(const std::string&)> onConnectionLost;
     bool split() const;
     Rect viewport(unsigned seat) const;
     bool mouseEvent(const SDL_Event& event, float scaleX, float scaleY);

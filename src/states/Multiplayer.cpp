@@ -152,7 +152,9 @@ class Lobby final : public MainMenuBaseState {
                 }
             } else if (session->started()) {
                 int selected = session->mission();
-                mp_parent->PushState(new MultiplayerGame(selected, std::move(session)));
+                auto* game = new MultiplayerGame(selected, std::move(session));
+                game->onConnectionLost = [this](const std::string& reason) { lastMatchError = reason; };
+                mp_parent->PushState(game);
             } else if (showingSetup) {
                 showingSetup = false;
                 readyLabel.clear();
@@ -165,6 +167,9 @@ class Lobby final : public MainMenuBaseState {
     void JustMadeActive() override {
         MainMenuBaseState::JustMadeActive();
         restore();
+        if (!lastMatchError.empty()) {
+            join->setCaption(std::exchange(lastMatchError, {}));
+        }
     }
 
   private:
@@ -216,7 +221,7 @@ class Lobby final : public MainMenuBaseState {
     CityDifficulty difficulty = CityDifficulty::Easiest;
     int mission = 1;
     bool showingSetup = false;
-    std::string readyLabel;
+    std::string readyLabel, lastMatchError;
     bool duel = false;
     BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
     ConnectionField *address, *port;
@@ -552,8 +557,14 @@ int MultiplayerGame::Execute(float dt) {
         s.map.updateCamera(dt);
     if (m.network) {
         m.network->poll();
-        if (!m.network->error().empty())
+        if (!m.network->error().empty()) {
+            if (!m.network->isHost()) {
+                if (!m.finished() && onConnectionLost)
+                    onConnectionLost(m.network->error());
+                return -1;
+            }
             m.status = m.network->error();
+        }
     }
     if (!m.status.empty())
         return 0;

@@ -48,7 +48,9 @@ the host must be reachable on that port. Use matching Doon Lunacy builds,
 map and Python rules. The host sets the game speed for the match. Leaving
 the match restores each player's local speed. If another player's turn takes
 more than a second to arrive, the match displays a waiting message. Play
-continues from the same turn when the orders arrive.
+continues from the same turn when the orders arrive. If the host leaves,
+the guest returns to the lobby with the address and port still set. Click
+Join again once the host opens a new match.
 
 Difficulty scales computer starting funds and the first raid timer. Human
 houses keep their authored starting funds.

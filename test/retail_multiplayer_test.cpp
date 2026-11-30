@@ -67,6 +67,7 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     auto *wire = session.get();
+    Application::Instance()->RootState()->PushState(multiplayerMenu());
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
     render(.001f);
     check(Settings::Instance()->GetGameSpeed() == 5, "match lost host speed");
@@ -175,7 +176,21 @@ void network(bool host, const std::filesystem::path &portFile, bool duel) {
         check(Clock::now() < timeout, "peer did not finish");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    Application::Instance()->RootState()->PopState();
+    if (host) {
+        KeyInput escape{SDLK_ESCAPE, SDL_KMOD_NONE};
+        app->RootWidget()->handleKeyDown(&escape);
+        render(0);
+        render(0); // Release the retired game state and its ENet host.
+    } else {
+        while (dynamic_cast<MultiplayerGame*>(app->RootState()->GetCurrentState())) {
+            render(.048f);
+            check(Clock::now() < timeout, "guest did not leave after host exit");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    check(std::string(app->RootState()->GetCurrentState()->GetName()) == "MultiplayerLobby",
+          "host departure did not return to multiplayer lobby");
+    app->RootState()->PopState();
     check(Settings::Instance()->GetGameSpeed() == localSpeed, "local speed lost after match");
 }
 
@@ -211,8 +226,47 @@ void checkLobbyPort(int menuRow) {
     setPort(std::to_string(port));
     click({x, menuRow + 7 * 22});
     ready(*host, 7);
-    click({x, menuRow + 8 * 22}); // Leave before both peers confirm.
+    host->confirmReady();
+    auto enterMatch = [&] {
+        const auto deadline = Clock::now() + std::chrono::seconds(5);
+        while (!dynamic_cast<MultiplayerGame*>(app->RootState()->GetCurrentState())) {
+            host->poll();
+            render(0);
+            check(Clock::now() < deadline, "guest lobby did not start the match");
+        }
+        render(0);
+    };
+    enterMatch();
+    const auto deadline = Clock::now() + std::chrono::seconds(5);
     host.reset();
+    while (dynamic_cast<MultiplayerGame*>(app->RootState()->GetCurrentState())) {
+        render(.05f);
+        check(Clock::now() < deadline, "host quit stranded the guest");
+    }
+    host = MatchSession::host(2, port);
+    click({x, menuRow + 7 * 22}); // Rejoin on the same address and port.
+    ready(*host, 7);
+    host->confirmReady();
+    enterMatch();
+    auto &game = *GameMan::Instance();
+    click({2 * x - 8, 43}); // Reduce police funding through the rejoined guest's HUD.
+    PlayerOrders orders{{OrderKind::Tax, 0, 1}};
+    const auto digest = matchStateDigest(game) ^ matchContentDigest(2);
+    render(.048f);
+    std::optional<std::array<PlayerOrders, 2>> received;
+    const auto turnDeadline = Clock::now() + std::chrono::seconds(5);
+    while (!received || game.policeFunding() != 75) {
+        if (!received) received = host->exchange(orders, digest);
+        render(0);
+        check(Clock::now() < turnDeadline, "new match failed to apply rejoined orders");
+    }
+    check((*received)[1].size() == 1 && (*received)[1][0].kind == OrderKind::Police &&
+          game.cityCaption().find("Tax 8%") != std::string::npos, "rejoined orders went to the wrong seat");
+    host.reset();
+    while (dynamic_cast<MultiplayerGame*>(app->RootState()->GetCurrentState())) {
+        render(.05f);
+        check(Clock::now() < turnDeadline, "second host quit stranded the guest");
+    }
     click({x, menuRow + 4 * 22});
     auto guest = MatchSession::join("127.0.0.1", port);
     ready(*guest, 4);

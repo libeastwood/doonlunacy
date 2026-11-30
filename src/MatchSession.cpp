@@ -227,7 +227,7 @@ void MatchSession::poll() {
                 switch (event.data) {
                 case NETWORKDISCONNECT_GAME_FULL: n.failure = "Game is full"; break;
                 case NETWORKDISCONNECT_PROTOCOL_MISMATCH: n.failure = "Incompatible game version"; break;
-                case NETWORKDISCONNECT_QUIT: n.failure = "Peer left the game"; break;
+                case NETWORKDISCONNECT_QUIT: n.failure = n.hosting ? "Peer left the game" : "Host left - rejoin"; break;
                 default: n.failure = "Peer disconnected"; break;
                 }
             }
