@@ -99,6 +99,21 @@ func check_instruments(field) -> void:
 func check_navigation(field) -> void:
     var point := root.get_visible_rect().size * Vector2(.62, .54)
     var anchor: Vector3 = field.ground_at(point)
+    var drag := InputEventMouseMotion.new()
+    drag.relative = Vector2(48, -32)
+    drag.position = point + drag.relative
+    drag.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+    var middle := InputEventMouseButton.new()
+    middle.button_index = MOUSE_BUTTON_MIDDLE
+    middle.pressed = true
+    middle.position = point
+    root.push_input(middle, true)
+    root.push_input(drag, true)
+    middle.pressed = false
+    middle.position = drag.position
+    root.push_input(middle, true)
+    check(anchor.distance_to(field.ground_at(drag.position)) < .01, "middle drag lost the grabbed ground")
+    anchor = field.ground_at(point)
     var size_before: float = field.view_size
     click_map(MOUSE_BUTTON_WHEEL_UP, point)
     check(field.view_size < size_before, "scroll did not zoom in")
@@ -129,12 +144,17 @@ func check_follow_and_pan(field, actor: Dictionary) -> void:
     pan.physical_keycode = KEY_D
     pan.pressed = true
     Input.parse_input_event(pan)
+    for frame in 3: await physics_frame
+    var fixed_point: Vector3 = field.focus_point
+    var before: Vector2 = field.camera.unproject_position(fixed_point)
     for frame in 4: await physics_frame
     pan.pressed = false
     Input.parse_input_event(pan)
     await physics_frame
     check(field.following < 0 and field.focus_point.distance_to(actor.body.position) > .1,
         "keyboard pan did not release the camera")
+    var delta: Vector2 = field.camera.unproject_position(fixed_point) - before
+    check(delta.x < -1 and absf(delta.y) < .1, "right pan drifted vertically in the angled view")
     press_key(KEY_HOME)
 
 func await_feedback(field, expected: String) -> void:

@@ -388,6 +388,14 @@ func _unhandled_input(event: InputEvent) -> void:
         if event is InputEventMouseMotion:
             heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
         return
+    if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+        var previous = ground_at(event.position - event.relative)
+        var current = ground_at(event.position)
+        if previous != null and current != null:
+            release_follow()
+            focus_point += previous - current
+            update_camera()
+            get_viewport().set_input_as_handled()
     if event is InputEventMouseButton and event.pressed:
         if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
             var anchor = ground_at(event.position)
@@ -463,6 +471,11 @@ func end_placement() -> void:
     footprint.hide()
     update_hud()
 
+func release_follow() -> void:
+    if following >= 0:
+        following = -1
+        update_hud()
+
 func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
     return int(Input.is_physical_key_pressed(positive) or Input.is_physical_key_pressed(alternate)) - int(
         Input.is_physical_key_pressed(negative) or Input.is_physical_key_pressed(alternate_negative))
@@ -476,10 +489,10 @@ func _physics_process(dt: float) -> void:
     var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
     if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
     elif steer or thrust:
-        if following >= 0:
-            following = -1
-            update_hud()
-        focus_point += Vector3(steer,0,-thrust)*dt*view_size*.48
+        release_follow()
+        var right := camera.global_basis.x
+        var forward := Vector3.UP.cross(right)
+        focus_point += (steer * right + thrust * forward).normalized() * dt * view_size * .48
     if live:
         live_clock += dt
         if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
