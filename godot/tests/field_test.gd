@@ -144,6 +144,20 @@ func check_mouse_navigation(field) -> void:
     check(is_equal_approx(field.view_size, size_before), "scroll did not zoom back out")
 
 func check_navigation(field) -> void:
+    var unit: int = field.selected
+    var center: Vector3 = field.focus_point
+    var zoom: float = field.view_size
+    press_key(KEY_F1, true)
+    click_map(MOUSE_BUTTON_WHEEL_UP, root.get_visible_rect().size * Vector2(.62, .54))
+    var closer: float = field.view_size
+    press_key(KEY_F4, true)
+    press_key(KEY_F1)
+    check(field.focus_point.is_equal_approx(center) and is_equal_approx(field.view_size, zoom),
+        "F1 did not restore the saved map position and zoom")
+    press_key(KEY_F4)
+    check(is_equal_approx(field.view_size, closer) and field.selected == unit,
+        "F4 did not recall its own view with the same unit selected")
+    press_key(KEY_F1)
     check_mouse_navigation(field)
     field.focus_point = Vector3(10000, 0, -10000)
     field.update_camera()
@@ -301,6 +315,20 @@ func check_refinery_mission(field) -> void:
     # Open rock northwest of the yard in the retail Atreides starting map.
     var site: Vector3 = Vector3(26.5,0,23.5) * field.TILE - field.live_origin
     click_map(MOUSE_BUTTON_LEFT, button_point)
+    var unit: int = field.selected
+    var center: Vector3 = field.focus_point
+    var zoom: float = field.view_size
+    press_key(KEY_F1, true)
+    click_map(MOUSE_BUTTON_WHEEL_UP, root.get_visible_rect().size * Vector2(.62, .54))
+    var closer: float = field.view_size
+    press_key(KEY_F4, true)
+    press_key(KEY_F1)
+    check(field.focus_point.is_equal_approx(center) and is_equal_approx(field.view_size, zoom),
+        "F1 did not restore the saved map position and zoom")
+    press_key(KEY_F4)
+    check(is_equal_approx(field.view_size, closer) and field.selected == unit,
+        "F4 did not recall its own view with the same unit selected")
+    press_key(KEY_F1)
     check_mouse_navigation(field)
     check(field.placing == 0 and field.credits == funds and field.footprint.visible, "navigation lost the refinery plan")
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
