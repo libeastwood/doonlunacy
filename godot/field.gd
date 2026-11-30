@@ -199,7 +199,9 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
-        "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false}
+        "route":[],"waypoint":0,"order":null,"health":3,"heading":0.0,"trigger":false,
+        "commandable":false,"hostile":false}
+    actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
 
@@ -273,11 +275,14 @@ func _unhandled_input(event: InputEvent) -> void:
             toggle_pilot()
             get_viewport().set_input_as_handled()
         elif event.keycode == KEY_TAB and pilot < 0:
-            var options := actors.keys().filter(func(id): return pilotable(actors[id]))
+            var options := actors.keys().filter(func(id): return actors[id].commandable)
             if not options.is_empty():
                 selected = options[(options.find(selected)+1)%options.size()]
                 focus_point = actors[selected].body.position
                 update_hud()
+        elif event.keycode == KEY_X and live and pilot < 0 and actors.has(selected) and actors[selected].commandable and bridge.connected_to_battle:
+            bridge.order("stop %d" % selected)
+            get_viewport().set_input_as_handled()
     if pilot >= 0:
         if event is InputEventMouseMotion:
             heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
@@ -286,28 +291,47 @@ func _unhandled_input(event: InputEvent) -> void:
         if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
             view_size = clampf(view_size + (3 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -3),12,75)
         elif event.button_index == MOUSE_BUTTON_LEFT:
-            select_at(event.position)
-        elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected):
-            var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(event.position),
-                                                         camera.project_ray_normal(event.position))
-            if point != null and pilotable(actors[selected]):
-                if live:
-                    bridge.order("move %d %d %d" % [selected,roundi((point.x+live_origin.x)/TILE*16),roundi((point.z+live_origin.z)/TILE*16)])
-                else:
-                    actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
+            var hit := actor_at(event.position)
+            if hit >= 0:
+                selected = hit
+                update_hud()
+        elif event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
+            order_at(event.position)
         update_camera()
 
-func select_at(screen: Vector2) -> void:
-    var nearest := 36.0
+func order_at(screen: Vector2) -> void:
+    if live:
+        if not bridge.connected_to_battle: return
+        var target := actor_at(screen, true)
+        if target >= 0:
+            bridge.order("attack %d %d" % [selected,target])
+            return
+    var point = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+    if point == null: return
+    if live:
+        var world: Vector3 = (point + live_origin) * (16.0 / TILE)
+        bridge.order("move %d %d %d" % [selected,roundi(world.x),roundi(world.z)])
+    else:
+        actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
+
+func actor_at(screen: Vector2, hostile := false) -> int:
+    var nearest := INF
+    var hit := -1
     for id in actors:
         var a: Dictionary = actors[id]
+        if not (a.hostile if hostile else a.commandable): continue
         var center: Vector3 = a.body.position + Vector3.UP*a.size*.22
-        if not pilotable(a) or camera.is_position_behind(center): continue
-        var gap := camera.unproject_position(center).distance_to(screen)
-        if gap < nearest:
-            selected = id
+        if camera.is_position_behind(center): continue
+        var projected := camera.unproject_position(center)
+        var radius := 36.0
+        if hostile:
+            var edge: Vector3 = center + camera.global_basis.x * a.size * .5
+            radius = maxf(5.0, projected.distance_to(camera.unproject_position(edge)))
+        var gap := projected.distance_to(screen)
+        if gap <= radius and gap < nearest:
+            hit = id
             nearest = gap
-    update_hud()
+    return hit
 
 func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
     return int(Input.is_physical_key_pressed(positive) or Input.is_physical_key_pressed(alternate)) - int(
@@ -433,12 +457,14 @@ func update_camera() -> void:
 func update_hud() -> void:
     title.text = "Atreides  •  Mission 1" if live else "Arrakis  •  Spice field"
     crosshair.visible = pilot>=0
-    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected])
+    mode_button.disabled = not actors.has(selected) or not pilotable(actors[selected]) or (live and not bridge.connected_to_battle)
     mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
     hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select vehicle     P  Possess     Right click  Move     WASD  Pan     Wheel  Zoom"
+    if live and pilot < 0:
+        hint.text = "Click / Tab  Select unit     Right click  Move / attack     X  Stop     P  Pilot Trike"
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
@@ -458,6 +484,8 @@ func apply_snapshot(data: Dictionary) -> void:
         terrain.material_override.set_shader_parameter("has_spice",false)
         build_battle_terrain(data)
         status.text = "Live battle   •   Doon Lunacy"
+    if data.has("order_feedback"):
+        status.text = str(data.order_feedback).capitalize()
     for tile in data.get("tiles",[]):
         refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
     if not data.has("objects"): return
@@ -471,6 +499,10 @@ func apply_snapshot(data: Dictionary) -> void:
             a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
             attach_sprite(a,str(row[7]))
         else: a = actors[id]
+        a.owned = bool(row[6])
+        if row.size() > 10:
+            a.commandable = a.owned and bool(row[10].unit)
+            a.hostile = bool(row[10].hostile)
         a["frame"] = int(row[9])
         a.body.position = pos
         a.heading = -float(row[4])*PI/4
@@ -485,7 +517,7 @@ func apply_snapshot(data: Dictionary) -> void:
         if id==selected: selected = -1
     if selected<0:
         for id in actors:
-            if pilotable(actors[id]):
+            if actors[id].commandable:
                 selected = id
                 focus_point = actors[id].body.position
                 break

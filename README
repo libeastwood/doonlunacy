@@ -322,7 +322,9 @@ first Atreides mission in the 3D client with
     godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
 
 The local C++ simulation owns movement, firing, terrain exploration and orders.
-Its Godot client supports driving Trikes and issuing move orders in this mission.
+Click an owned unit or press Tab to cycle through your troops. Right-click
+terrain to move, right-click an enemy to attack, or press X to stop the
+selected unit. Press P with a Trike selected to switch to cockpit control.
 The complete campaign interface remains available in the SDL executable.
 
 The 3D models use the original silhouettes for their length and width and
