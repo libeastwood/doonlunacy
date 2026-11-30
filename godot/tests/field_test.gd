@@ -193,6 +193,15 @@ func check_navigation(field) -> void:
 func check_shortcuts(field) -> void:
     var scout: int = field.selected
     press_key(KEY_1, true)
+    press_key(KEY_F)
+    press_key(KEY_B)
+    check(field.selected == scout and field.following == scout, "empty producer list interrupted camera tracking")
+    press_key(KEY_G)
+    var base: Dictionary = field.actors[field.selected]
+    check(base.kind == ("Const Yard" if field.live else "Refinery") and base.owned and
+        field.following < 0 and field.focus_point.is_equal_approx(base.body.position),
+        "G did not leave the followed scout and center its base")
+    press_key(KEY_1)
     var actor: Dictionary = field.actors[scout]
     var health := roundi(100.0 * actor.health / actor.max_health)
     check(field.selection_label.visible and field.selection_label.text.begins_with(actor.kind) and
@@ -213,6 +222,7 @@ func check_shortcuts(field) -> void:
     press_key(KEY_1)
     check(field.focus_point.is_equal_approx(field.actors[scout].body.position), "second recall did not center")
     press_key(KEY_P)
+    press_key(KEY_G)
     press_key(KEY_0)
     check(not field.selection_label.visible, "map details obscured the cockpit instruments")
     check(field.pilot == scout and field.selected == scout, "map shortcut changed the driver")
@@ -325,7 +335,8 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
         if not actor.plans.is_empty(): yard = actor
     check(not yard.is_empty(), "mission lacks a construction yard")
     if yard.is_empty(): return
-    field.focus_point = yard.body.position
+    press_key(KEY_G)
+    check(field.selected == yard.id and field.build_menu.visible, "G did not open the yard build menu")
     var previous_zoom: float = field.view_size
     field.view_size = 12
     field.update_camera()
@@ -430,7 +441,8 @@ func check_production(field) -> void:
         if actor.owned and actor.kind == "Barracks": barracks = actor
     check(not barracks.is_empty(), "new barracks missing")
     if barracks.is_empty(): return
-    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(barracks.body.position))
+    press_key(KEY_B)
+    check(field.focus_point.is_equal_approx(barracks.body.position), "B did not center the new producer")
     await process_frame
     check(field.selected == barracks.id and field.build_menu.visible, "barracks did not offer production")
     if field.selected != barracks.id or not field.build_menu.visible: return
