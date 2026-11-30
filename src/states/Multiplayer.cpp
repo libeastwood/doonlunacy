@@ -16,15 +16,17 @@
 #include "mmath.h"
 #include <algorithm>
 #include <cmath>
+#include <charconv>
 #include <functional>
 #include <utility>
 
 namespace {
 constexpr int toolbarHeight = 56;
 
-class AddressButton final : public BoringButton {
+class ConnectionField final : public BoringButton {
   public:
-    AddressButton() : BoringButton("Host: localhost") {
+    ConnectionField(std::string label, std::string initial, bool numeric = false)
+        : BoringButton(label + ": " + initial), value(std::move(initial)), label(std::move(label)), numeric(numeric) {
         onClick.connect([this] {
             editing = !editing;
             fresh = editing;
@@ -32,36 +34,42 @@ class AddressButton final : public BoringButton {
         });
     }
     bool handleKeyDown(KeyInput *key) override {
-        if (!editing)
+        if (!editing || !enabled())
             return false;
         if (key->sym == SDLK_RETURN || key->sym == SDLK_ESCAPE)
             editing = false;
         else if (key->sym == SDLK_BACKSPACE) {
             if (fresh)
-                address.clear();
-            else if (!address.empty())
-                address.pop_back();
+                value.clear();
+            else if (!value.empty())
+                value.pop_back();
             fresh = false;
         } else {
             const auto c = key->sym;
-            if (!(c == '.' || c == '-' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')))
+            if (!(c >= '0' && c <= '9') && (numeric || !(c == '.' || c == '-' || (c >= 'a' && c <= 'z'))))
                 return false;
             if (fresh)
-                address.clear();
+                value.clear();
             fresh = false;
-            if (address.size() < 253)
-                address.push_back(static_cast<char>(c));
+            if (value.size() < 253)
+                value.push_back(static_cast<char>(c));
         }
         refresh();
         return true;
     }
-    std::string address = "localhost";
+    std::string value;
+    void finishEditing() {
+        editing = false;
+        refresh();
+    }
 
   private:
+    std::string label;
+    bool numeric;
     bool editing = false, fresh = false;
     void refresh() {
-        setCaption((editing ? "> " : "Host: ") +
-                   address.substr(address.size() > 19 ? address.size() - 19 : 0));
+        setCaption((editing ? "> " : label + ": ") +
+                   value.substr(value.size() > 19 ? value.size() - 19 : 0));
     }
 };
 
@@ -99,8 +107,12 @@ class Lobby final : public MainMenuBaseState {
         });
         host = add(new BoringButton("Host network game"));
         host->onClick.connect([this] { connect(true); });
-        address = new AddressButton();
+        address = new ConnectionField("Host", "localhost");
         add(address);
+        port = new ConnectionField("UDP port", std::to_string(MatchSession::defaultPort), true);
+        add(port);
+        address->onClick.connect([this] { port->finishEditing(); });
+        port->onClick.connect([this] { address->finishEditing(); });
         join = add(new BoringButton("Join network game"));
         join->onClick.connect([this] { connect(false); });
         auto *back = add(new BoringButton("Back"));
@@ -172,7 +184,7 @@ class Lobby final : public MainMenuBaseState {
         mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
         host->setCaption("Host network game");
         join->setCaption("Join network game");
-        for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address)})
+        for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
             b->setEnabled(true);
     }
     void connect(bool server) {
@@ -184,11 +196,18 @@ class Lobby final : public MainMenuBaseState {
         restore();
         status = server ? host : join;
         try {
-            session = server ? MatchSession::host(mission, MatchSession::defaultPort, duel, difficulty,
+            address->finishEditing();
+            port->finishEditing();
+            uint16_t selectedPort = 0;
+            const auto &text = port->value;
+            const auto result = std::from_chars(text.data(), text.data() + text.size(), selectedPort);
+            if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || !selectedPort)
+                throw std::invalid_argument("Port must be 1-65535");
+            session = server ? MatchSession::host(mission, selectedPort, duel, difficulty,
                                                   Settings::Instance()->GetGameSpeed())
-                             : MatchSession::join(address->address);
+                             : MatchSession::join(address->value, selectedPort);
             status->setCaption(server ? "Waiting for player..." : "Connecting...");
-            for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address)})
+            for (auto *b : {host, join, map, mode, local, level, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
                 b->setEnabled(false);
         } catch (const std::exception &e) {
             status->setCaption(e.what());
@@ -200,7 +219,7 @@ class Lobby final : public MainMenuBaseState {
     std::string readyLabel;
     bool duel = false;
     BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
-    AddressButton *address;
+    ConnectionField *address, *port;
     std::unique_ptr<MatchSession> session;
 };
 
