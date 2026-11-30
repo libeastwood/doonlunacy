@@ -39,6 +39,17 @@ std::map<uint32_t, SPoint> destinations(GameMan &game, HOUSETYPE house) {
     return out;
 }
 
+SPoint yardOnScreen(const MultiplayerGame& match, unsigned seat, HOUSETYPE house) {
+    auto &game = *GameMan::Instance();
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto &[id, object] : group->second)
+            if (object->getOwner().getHouse() == house && object->getObjectName() == "Const Yard" &&
+                match.viewport(seat).contains(object->getPosition()))
+                return (object->getPosition() - match.viewport(seat).getPosition()) * BLOCKSIZE +
+                       SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+    throw std::runtime_error("missing construction yard");
+}
+
 void setLobbyPort(int x, int menuRow, const std::string &port) {
     auto *app = Application::Instance();
     click({x, menuRow + 6 * 22});
@@ -92,6 +103,16 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
     const auto size = Settings::Instance()->GetResolution();
     check(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == (duel ? 7000 : 23100) &&
           game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
+    auto* match = dynamic_cast<MultiplayerGame*>(Application::Instance()->RootState()->GetCurrentState());
+    check(match, "missing network match");
+    click(yardOnScreen(*match, 0, !host && duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES));
+    KeyInput road{SDLK_R, SDL_KMOD_SHIFT}, cancel{SDLK_ESCAPE, SDL_KMOD_NONE};
+    auto *panel = Application::Instance()->RootWidget();
+    check(panel->handleKeyDown(&road), "network player could not start road placement");
+    panel->handleKeyUp(&road);
+    panel->handleKeyDown(&cancel);
+    render(0);
+    check(Application::Instance()->RootState()->GetCurrentState() == match, "cancel left the network match");
     const auto original = destinations(game, HOUSE_ATREIDES);
     const auto originalGuest = destinations(game, HOUSE_HARKONNEN);
     check(!originalGuest.empty() && !applyPlayerOrder(game, {OrderKind::Stop, originalGuest.begin()->first}),
@@ -502,6 +523,30 @@ void splitScreen() {
     };
     event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
     event(61, SDL_EVENT_MOUSE_BUTTON_DOWN);
+    // Put both commanders in road placement, then cancel each using its keyboard focus.
+    KeyInput road{SDLK_R, SDL_KMOD_SHIFT}, cancel{SDLK_ESCAPE, SDL_KMOD_NONE};
+    auto *panel = Application::Instance()->RootWidget();
+    const SPoint center{size.x / 4, size.y / 2};
+    for (unsigned seat = 0; seat < 2; ++seat) {
+        const auto yard = yardOnScreen(*match, seat, seat ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+        const auto mouse = seat ? 61 : 31;
+        event(mouse, SDL_EVENT_MOUSE_MOTION, yard.x - center.x, yard.y - center.y);
+        event(mouse, SDL_EVENT_MOUSE_BUTTON_DOWN);
+        event(mouse, SDL_EVENT_MOUSE_BUTTON_UP);
+        check(panel->handleKeyDown(&road), "commander could not start road placement");
+        panel->handleKeyUp(&road);
+        event(mouse, SDL_EVENT_MOUSE_MOTION, center.x - yard.x, center.y - yard.y);
+    }
+    panel->handleKeyDown(&cancel);
+    render(0);
+    check(root->GetCurrentState() == match, "second commander left match while cancelling placement");
+    event(31, SDL_EVENT_MOUSE_MOTION, -center.x + 4, -center.y + 22);
+    event(31, SDL_EVENT_MOUSE_BUTTON_DOWN); // Focus the first toolbar without placing a building.
+    event(31, SDL_EVENT_MOUSE_BUTTON_UP);
+    panel->handleKeyDown(&cancel);
+    render(0);
+    check(root->GetCurrentState() == match, "second commander cancelled the first commander's placement");
+    event(31, SDL_EVENT_MOUSE_MOTION, center.x - 4, center.y - 22);
     event(31, SDL_EVENT_MOUSE_MOTION, 0, 43 - size.y / 2);
     event(61, SDL_EVENT_MOUSE_MOTION, size.x / 4 - 4, 43 - size.y / 2);
     event(31, SDL_EVENT_MOUSE_BUTTON_DOWN);
