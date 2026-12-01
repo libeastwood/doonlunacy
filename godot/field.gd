@@ -8,6 +8,7 @@ const SPICE := Vector3(12, 0, -7)
 const DOCK := Vector3(-5.8, 0, 2.4)
 const FIELD_HALF := 24.0
 const TILE := 2.0
+const DEFAULT_MOUSE_TURN := .0025
 
 var camera := Camera3D.new()
 var actors: Dictionary = {}
@@ -50,6 +51,12 @@ var mission := 1
 var region_menu := VBoxContainer.new()
 var paused := false
 var pause_button := Button.new()
+var options_button := Button.new()
+var options_panel := VBoxContainer.new()
+var sensitivity_slider := HSlider.new()
+var settings_path := "user://controls.cfg"
+var settings := ConfigFile.new()
+var mouse_turn := DEFAULT_MOUSE_TURN
 var campaign_button := Button.new()
 var checkpoint_controls := HBoxContainer.new()
 var save_button := Button.new()
@@ -69,6 +76,7 @@ var live_clock := 0.0
 var live_origin := Vector3.ZERO
 
 func _ready() -> void:
+    settings.load(settings_path)
     load_models()
     build_environment()
     build_hud()
@@ -208,10 +216,13 @@ func build_hud() -> void:
     column.add_child(status)
     column.add_child(selection_label)
     column.add_child(instruments)
-    column.add_child(pause_button)
+    var pause_controls := HBoxContainer.new()
+    column.add_child(pause_controls)
+    pause_controls.add_child(pause_button)
     pause_button.focus_mode = Control.FOCUS_NONE
     pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
     pause_button.pressed.connect(toggle_pause)
+    build_options(pause_controls, column)
     column.add_child(checkpoint_controls)
     for button in [save_button, load_button]:
         button.focus_mode = Control.FOCUS_NONE
@@ -259,6 +270,51 @@ func build_hud() -> void:
     crosshair.offset_right = 10
     crosshair.offset_top = -14
     crosshair.offset_bottom = 14
+
+func build_options(buttons: HBoxContainer, column: VBoxContainer) -> void:
+    buttons.add_child(options_button)
+    options_button.focus_mode = Control.FOCUS_NONE
+    options_button.pressed.connect(toggle_options)
+    column.add_child(options_panel)
+    options_panel.hide()
+
+    var sensitivity := Label.new()
+    options_panel.add_child(sensitivity)
+    options_panel.add_child(sensitivity_slider)
+    sensitivity_slider.focus_mode = Control.FOCUS_NONE
+    sensitivity_slider.custom_minimum_size.x = 196
+    sensitivity_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    sensitivity_slider.min_value = .5
+    sensitivity_slider.max_value = 2.0
+    sensitivity_slider.step = .1
+    sensitivity_slider.value = float(settings.get_value("cockpit", "sensitivity", 1.0))
+    mouse_turn = DEFAULT_MOUSE_TURN * sensitivity_slider.value
+    sensitivity.text = "Cockpit mouse sensitivity  %d%%" % roundi(sensitivity_slider.value * 100.0)
+    sensitivity_slider.value_changed.connect(func(value: float):
+        mouse_turn = DEFAULT_MOUSE_TURN * value
+        sensitivity.text = "Cockpit mouse sensitivity  %d%%" % roundi(value * 100.0)
+        settings.set_value("cockpit", "sensitivity", value)
+        if settings.save(settings_path) != OK:
+            push_warning("Could not save cockpit mouse sensitivity"))
+
+    if DisplayServer.get_name() != "headless":
+        var fullscreen := CheckButton.new()
+        options_panel.add_child(fullscreen)
+        fullscreen.text = "Fullscreen"
+        fullscreen.focus_mode = Control.FOCUS_NONE
+        fullscreen.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+        fullscreen.button_pressed = get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+        fullscreen.toggled.connect(func(enabled: bool):
+            get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED)
+
+func toggle_options() -> void:
+    if options_panel.visible:
+        options_panel.hide()
+    else:
+        if not paused: toggle_pause()
+        options_panel.show()
+    update_hud()
+
 
 func build_construction_panel(layer: CanvasLayer) -> void:
     layer.add_child(build_panel)
@@ -414,6 +470,7 @@ func toggle_pause() -> void:
     fire_pressed = false
     look_offset = Vector2.ZERO
     paused = not paused
+    if not paused: options_panel.hide()
     live_clock = 0
     if pilot >= 0 and DisplayServer.get_name() != "headless":
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
@@ -437,6 +494,11 @@ func handle_campaign_key(event: InputEventKey) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
+    if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
+        if (event.keycode == KEY_O and options_button.visible) or (event.keycode == KEY_ESCAPE and options_panel.visible):
+            toggle_options()
+            viewport.set_input_as_handled()
+            return
     if event is InputEventKey and handle_campaign_key(event):
         viewport.set_input_as_handled()
         return
@@ -487,11 +549,11 @@ func _unhandled_input(event: InputEvent) -> void:
             look_offset = Vector2.ZERO
         if event is InputEventMouseMotion:
             if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-                look_offset.x = wrapf(look_offset.x + event.relative.x * .0025, -PI, PI)
-                look_offset.y = clampf(look_offset.y - event.relative.y * .0025, -PI / 3, PI / 3)
+                look_offset.x = wrapf(look_offset.x + event.relative.x * mouse_turn, -PI, PI)
+                look_offset.y = clampf(look_offset.y - event.relative.y * mouse_turn, -PI / 3, PI / 3)
             else:
                 look_offset = Vector2.ZERO
-                heading = wrapf(heading+event.relative.x*.0025,-PI,PI)
+                heading = wrapf(heading+event.relative.x * mouse_turn,-PI,PI)
         return
     if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
         order_at(event.position, event.ctrl_pressed)
@@ -850,11 +912,14 @@ func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
-    checkpoint_controls.visible = paused and supports_checkpoint and live and bridge.connected_to_battle
+    options_button.visible = pause_button.visible
+    if not options_button.visible: options_panel.hide()
+    options_button.text = "Close options" if options_panel.visible else "Options   O"
+    checkpoint_controls.visible = paused and not options_panel.visible and supports_checkpoint and live and bridge.connected_to_battle
     load_button.visible = not checkpoint.is_empty()
     if load_button.visible:
         load_button.text = "Load %s mission %d" % [str(checkpoint[0]).capitalize(), int(checkpoint[2])]
-    campaign_button.visible = live and bridge.connected_to_battle and (paused or mission_result != "Ongoing")
+    campaign_button.visible = live and bridge.connected_to_battle and not options_panel.visible and (paused or mission_result != "Ongoing")
     if not campaign_button.visible:
         campaign_button.button_pressed = false
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
