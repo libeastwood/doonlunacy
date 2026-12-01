@@ -427,7 +427,8 @@ available region or click its button to advance to its battlefield. Region choic
 Press B to select and center a building that produces units. B and Shift+B cycle
 through those buildings in either direction. Click Produce to order an available unit.
 The production panel shows the queued unit and its progress from the battle
-engine, or asks you to clear the exit when the unit is ready.
+engine, or asks you to clear the exit when the unit is ready. Cancel training
+returns the credits already reserved for the order.
 The building reports when its exit needs to be cleared.
 The complete campaign interface remains available in the SDL executable.
 
