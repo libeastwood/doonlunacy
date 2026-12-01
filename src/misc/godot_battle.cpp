@@ -244,8 +244,12 @@ void snapshot(GameMan& game, BattleView& view)
                 out << ",\"health\":" << obj->getHealth() << ",\"max_health\":" << obj->maxHealth();
             }
             if (const auto* unit = dynamic_cast<const UnitClass*>(obj.get());
-                unit && unit->canPilot() && unit->hasWeapons())
-                out << ",\"weapon_ready\":" << unit->hasLoadedWeapon();
+                unit && obj->getOwner() == player) {
+                const bool canPilot = unit->canPilot();
+                out << ",\"pilotable\":" << canPilot;
+                if (canPilot && unit->hasWeapons())
+                    out << ",\"weapon_ready\":" << unit->hasLoadedWeapon();
+            }
             const auto* builder = dynamic_cast<const BuilderClass*>(obj.get());
             if (builder && obj->getOwner() == player && !builder->constructionOptions().empty()) {
                 out << ",\"plans\":[";

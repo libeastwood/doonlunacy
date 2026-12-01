@@ -387,6 +387,7 @@ The local C++ simulation owns movement, firing, terrain exploration and orders.
 Click an owned unit or press Tab to cycle through your troops. Right-click
 terrain to move or an enemy to attack. Ctrl+right-click orders the selected
 unit to attack the ground at the pointer. Press X to stop. Press P with a Trike selected to switch to cockpit control.
+Press V to center the next vehicle you can drive, or Shift+V for the previous one.
 Press G to select and center an owned Construction Yard. Press it again to cycle
 through yards, or Shift+G to cycle backwards. In the field trial, G selects the refinery.
 To meet the first mission's spice quota, select the Construction Yard and
