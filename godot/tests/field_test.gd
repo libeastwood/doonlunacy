@@ -821,7 +821,18 @@ func check_production(field) -> void:
     var funds: int = field.credits
     var previous: Array = field.actors.keys()
     var original_button: WeakRef = weakref(button)
-    click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
+    var produce_point := button.get_global_rect().get_center()
+    click_map(MOUSE_BUTTON_LEFT, produce_point)
+    click_map(MOUSE_BUTTON_LEFT, produce_point)
+    var command := "produce %d 0" % barracks.id
+    check(field.bridge.orders.count(command) == 1 and button.disabled,
+        "double-click submitted duplicate production or left the button enabled")
+    var send_deadline := Time.get_ticks_msec() + 2000
+    while field.bridge.orders.has(command) and not failed and Time.get_ticks_msec() < send_deadline:
+        await physics_frame
+    if field.bridge.waiting and barracks.queued.is_empty():
+        check(field.bridge.has_pending_order("produce %d" % barracks.id) and button.disabled,
+            "sent production reopened its button before the snapshot")
     await await_feedback(field, "Produce Accepted")
     check(original_button.get_ref() == field.build_menu.get_child(0),
         "production availability rebuilt the panel")

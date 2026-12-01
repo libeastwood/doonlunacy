@@ -1186,9 +1186,10 @@ func update_build_menu(orders_enabled: bool) -> void:
                 button.pressed.connect(begin_placement.bind(i))
             build_menu.add_child(button)
     menu_plans = plans
+    var pending := not plans.is_empty() and production_order_pending()
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
-        build_menu.get_child(i).disabled = paused or not bool(plan.get("available", credits >= plan.cost))
+        build_menu.get_child(i).disabled = paused or pending or not bool(plan.get("available", credits >= plan.cost))
     build_panel.visible = not menu_plans.is_empty() and not options_panel.visible and not house_menu.visible
     build_scroll.visible = placing < 0
     build_menu.visible = build_panel.visible and placing < 0
@@ -1197,7 +1198,7 @@ func update_build_menu(orders_enabled: bool) -> void:
     var builder: Dictionary = actors.get(selected, {})
     production_status.visible = build_panel.visible and placing < 0 and not builder.queued.is_empty()
     cancel_training_button.visible = production_status.visible and builder.get("can_cancel_training", false)
-    cancel_training_button.disabled = paused
+    cancel_training_button.disabled = paused or pending
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name
@@ -1216,13 +1217,19 @@ func update_build_menu(orders_enabled: bool) -> void:
         build_panel.reset_size()
     mode_button.visible = menu_plans.is_empty()
 
+func production_order_pending() -> bool:
+    return bridge != null and (bridge.has_pending_order("produce %d" % selected) or
+        bridge.has_pending_order("cancel_training %d" % selected))
+
 func cancel_training() -> void:
-    var command := "cancel_training %d" % selected
-    if not bridge.orders.has(command):
-        bridge.order(command)
+    if paused or not cancel_training_button.is_visible_in_tree() or production_order_pending(): return
+    bridge.order("cancel_training %d" % selected)
+    update_hud()
 
 func request_production(index: int) -> void:
+    if paused or not build_menu.is_visible_in_tree() or production_order_pending(): return
     bridge.order("produce %d %d" % [selected, index])
+    update_hud()
 
 func show_error(message: String) -> void:
     paused = false
