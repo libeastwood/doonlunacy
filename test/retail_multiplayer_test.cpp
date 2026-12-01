@@ -370,7 +370,19 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
         std::ifstream(portFile) >> port;
         const char* discoveryTest = std::getenv("DOON_TEST_LAN_DISCOVERY");
         const bool discover = !host && discoveryTest;
-        setLobbyPort(x, row, discover ? "0" : std::to_string(port));
+        setLobbyPort(x, row, host ? std::to_string(port) : "0");
+        if (!host && !discover) {
+            auto paste = [&](int field, const char *text, SDL_Keymod modifier) {
+                click({x, row + field * 22});
+                check(SDL_SetClipboardText(text), "could not set lobby clipboard");
+                KeyInput shortcut{SDLK_V, modifier}, enter{SDLK_RETURN, SDL_KMOD_NONE};
+                check(app->RootWidget()->handleKeyDown(&shortcut), "paste shortcut was ignored");
+                app->RootWidget()->handleKeyDown(&enter);
+            };
+            paste(5, " 127.0.0.1\n", SDL_KMOD_CTRL);
+            paste(6, std::to_string(port).c_str(), SDL_KMOD_GUI);
+            paste(6, "12x34", SDL_KMOD_CTRL); // Keep the valid port intact.
+        }
         const SPoint connect{x, row + (host ? 4 : 7) * 22};
         const SPoint browse{x, row + 8 * 22};
         const auto reopened = portFile.string() + ".reopened";
