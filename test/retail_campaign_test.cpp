@@ -681,6 +681,61 @@ void checkResumeAndRetry()
     root->PopState();
 }
 
+void checkAircraftCockpit()
+{
+    auto& game = *GameMan::Instance();
+    require(game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES, 1), HOUSE_ATREIDES),
+            "could not load the campaign for flight");
+    auto* map = game.GetMap();
+    const auto& owner = game.LocalPlayer();
+    const auto ground = std::dynamic_pointer_cast<UnitClass>(owner.createUnit("Trike"));
+    require(bool(ground), "could not create the ground control unit");
+
+    SPoint start, blocked;
+    for (int y = 1; y + 1 < map->h && blocked == start; ++y) {
+        for (int x = 1; x + 2 < map->w; ++x) {
+            const SPoint candidate(x,y), destination(x+1,y);
+            if (ground->canPass(candidate) && map->getCell(destination)->isMountain()) {
+                start = candidate;
+                blocked = destination;
+                break;
+            }
+        }
+    }
+    require(start != blocked && !ground->canPass(blocked), "no mountain blocking the ground unit");
+    game.removeObject(ground->getObjectID());
+
+    const auto aircraft = std::dynamic_pointer_cast<UnitClass>(owner.placeUnit("Ornithopter", start));
+    require(aircraft && aircraft->canPass(blocked) && !aircraft->canPass({map->w, map->h}),
+            "aircraft passability did not follow the map bounds");
+    const auto wingman = owner.placeUnit("Carryall", blocked);
+    require(wingman && !aircraft->canPass(blocked) && !map->getCell(blocked)->hasAGroundObject(),
+            "an aircraft did not reserve its own layer");
+    game.removeObject(wingman->getObjectID());
+    aircraft->setAngle(RIGHT);
+    const auto route = (blocked + SPoint(1,0)) * BLOCKSIZE + BLOCKSIZE / 2;
+    require(aircraft->setDestination(route), "aircraft map order failed");
+
+    MapWidget view(true);
+    view.setSize({320,200});
+    view.centerMapOn(start);
+    const auto point = (start-view.visibleTiles().getPosition()) * BLOCKSIZE + BLOCKSIZE / 2;
+    require(view.handleButtonDown(SDL_BUTTON_LEFT,point) && view.handleButtonUp(SDL_BUTTON_LEFT,point),
+            "aircraft could not be selected on the map");
+    KeyInput pilot{SDLK_P,SDL_KMOD_NONE}, forward{SDLK_UP,SDL_KMOD_NONE};
+    require(view.handleKeyDown(&pilot) && view.inCockpit(), "P did not enter the aircraft cockpit");
+    view.handleKeyDown(&forward);
+    for (int tick = 0; tick < 120 && aircraft->getPosition() == start; ++tick) {
+        view.updateCamera(.04f);
+        game.Update(.04f);
+    }
+    require(aircraft->getPosition() == blocked && map->getCell(blocked)->isMountain(),
+            "cockpit input did not fly over the mountain");
+    view.handleKeyUp(&forward);
+    require(view.handleKeyDown(&pilot) && !view.inCockpit() && aircraft->orderDestination() == route,
+            "leaving the cockpit did not restore the aircraft order");
+}
+
 void checkCockpit()
 {
     auto& game = *GameMan::Instance();
@@ -875,6 +930,7 @@ int main(int argc, char** argv) try
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
+        checkAircraftCockpit();
         checkCockpit();
         Application::Destroy();
         Settings::Destroy();

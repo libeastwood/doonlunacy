@@ -20,7 +20,7 @@ struct Color { uint8_t r, g, b; };
 struct Triangle { Vertex points[3]; Color color; };
 #include "MentatMeshes.inc"
 
-constexpr float eyeHeight = .29f; // Tile widths above the sand.
+constexpr float groundEyeHeight = .29f; // Tile widths above the sand.
 constexpr float nearPlane = .065f;
 constexpr float viewDistance = 24.f;
 
@@ -34,7 +34,9 @@ public:
     CockpitFrame(int width, int height, const UnitClass& unit, float heading, SDL_Surface* surface)
         : w(width), h(height), horizon(h*.43f), focal(w*.76f),
           originX(float(unit.getRealPosition().x)/BLOCKSIZE), originZ(float(unit.getRealPosition().y)/BLOCKSIZE),
-          forwardX(std::cos(heading)), forwardZ(std::sin(heading)), palette(surface),
+          forwardX(std::cos(heading)), forwardZ(std::sin(heading)),
+          eyeHeight(groundEyeHeight + (unit.hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0)),
+          palette(surface),
           pixels(w*h), depth(w*h)
     {}
 
@@ -174,7 +176,7 @@ public:
 
 private:
     int w,h;
-    float horizon,focal,originX,originZ,forwardX,forwardZ;
+    float horizon,focal,originX,originZ,forwardX,forwardZ,eyeHeight;
     SDL_Surface* palette;
     std::vector<uint8_t> pixels;
     std::vector<float> depth;
@@ -250,16 +252,16 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
                     std::span<const Triangle>(windtrap) : std::span<const Triangle>(refinery);
                 frame.model(mesh,x,z,{float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE},0);
             } else if (obj->hasAttribute(OBJECT_WEAPON))
-                marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},eyeHeight);
+                marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},groundEyeHeight);
             else if (auto art = mentatSilhouette(name))
                 frame.silhouette(*art,x,z,float(obj->getSize().x)/BLOCKSIZE,
-                                 obj->hasAttribute(OBJECT_AIRUNIT) ? 1.2f : 0);
+                                 obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
             else {
                 const auto size = obj->getSize();
                 const bool building = obj->hasAttribute(OBJECT_STRUCTURE);
                 const auto house = SDL_GetSurfacePalette(dest.getSurface())->colors[houseColour[obj->getOwner().getColour()]];
                 marker(frame,x,z,{float(size.x)/BLOCKSIZE,building?.75f:.35f,float(size.y)/BLOCKSIZE},
-                       {house.r,house.g,house.b},obj->hasAttribute(OBJECT_AIRUNIT) ? 1.2f : 0);
+                       {house.r,house.g,house.b},obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
             }
         }
     frame.present(dest,viewport);

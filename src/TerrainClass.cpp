@@ -112,6 +112,16 @@ ObjectPtr TerrainClass::getGroundObject()
     return {};
 }
 
+bool TerrainClass::hasAirUnit() const
+{
+    for (const auto& [id, object] : m_assignedObjects) {
+        if (object && object->hasAttribute(OBJECT_AIRUNIT) && object->hasAttribute(OBJECT_UNIT) &&
+            !object->getStatus(STATUS_DESTROYED | STATUS_PICKEDUP))
+            return true;
+    }
+    return false;
+}
+
 /*
 ObjectClass* TerrainClass::getInfantry()
 {

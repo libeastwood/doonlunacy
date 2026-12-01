@@ -291,6 +291,7 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
                 << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
                 << ",\"structure\":" << obj->hasAttribute(OBJECT_STRUCTURE)
+                << ",\"flight_height\":" << (obj->hasAttribute(OBJECT_AIRUNIT) && !shot ? AircraftHeightInTiles : 0.f)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
             if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE)) {
