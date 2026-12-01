@@ -411,7 +411,8 @@ To meet the first mission's spice quota, select the Construction Yard and
 click Build Refinery in the right-hand construction panel. Scroll inside the
 panel to browse a long list. While placing, use middle drag and the wheel to inspect
 the site. Move the footprint onto open rock near the base and
-left-click to place it. Use Cancel placement in the panel, right-click or press
+left-click to place it. If the site is rejected, pick another tile with the same
+plan. Use Cancel placement in the panel, right-click or press
 Escape to cancel. The refinery
 deploys its harvester and credits its deliveries. The HUD shows construction
 funds, stored spice and the mission quota. The simulation stops at victory
