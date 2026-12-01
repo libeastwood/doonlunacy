@@ -804,6 +804,33 @@ func check_production(field) -> void:
         if actor.owned and actor.kind == "Barracks": barracks = actor
     check(not barracks.is_empty(), "new barracks missing")
     if barracks.is_empty(): return
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.build_menu.get_child(1).get_global_rect().get_center())
+    var second_site := Vector2.INF
+    for offset in [Vector2i(0, 2), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, -2),
+            Vector2i(2, 2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2)]:
+        var point: Vector2 = field.camera.unproject_position(site + Vector3(offset.x, 0, offset.y) * field.TILE)
+        var motion := InputEventMouseMotion.new()
+        motion.position = point
+        root.push_input(motion, true)
+        var tile: Vector2i = field.tile_at(point)
+        var deadline := Time.get_ticks_msec() + 1000
+        while Time.get_ticks_msec() < deadline:
+            var preview: Array = field.build_preview
+            if preview.size() == 5 and preview[2] == tile.x and preview[3] == tile.y:
+                if bool(preview[4]): second_site = point
+                break
+            await process_frame
+        if second_site != Vector2.INF: break
+    check(second_site != Vector2.INF, "no valid site for a second barracks")
+    if second_site == Vector2.INF: return
+    click_map(MOUSE_BUTTON_LEFT, second_site)
+    var build_deadline := Time.get_ticks_msec() + 3000
+    while field.placement_pending and Time.get_ticks_msec() < build_deadline:
+        await process_frame
+    await await_feedback(field, "Build Accepted")
+    check(field.actors.values().filter(func(a): return a.owned and a.kind == "Barracks").size() == 2,
+        "second barracks did not deploy")
     press_key(KEY_ESCAPE)
     await process_frame
     var before_factory: Vector3 = field.focus_point
@@ -811,8 +838,26 @@ func check_production(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.factory_shortcut.get_global_rect().get_center())
     check(field.selected == barracks.id and field.build_menu.visible and field.focus_point.is_equal_approx(before_factory),
         "factory shortcut did not open the production panel in place")
+    await process_frame
+    var stale_click := InputEventMouseButton.new()
+    var old_button: Button = field.build_menu.get_child(0)
+    var pressed := [false]
+    old_button.button_down.connect(func(): pressed[0] = true, CONNECT_ONE_SHOT)
+    stale_click.button_index = MOUSE_BUTTON_LEFT
+    stale_click.position = old_button.get_global_rect().get_center()
+    stale_click.pressed = true
+    var prior_orders: Array = field.bridge.orders.duplicate()
+    root.push_input(stale_click, true)
+    check(pressed[0], "mouse press did not reach the original factory button")
     press_key(KEY_B)
-    check(field.focus_point.is_equal_approx(barracks.body.position), "B did not center the new producer")
+    var other_id: int = field.selected
+    check(other_id != barracks.id and field.focus_point.is_equal_approx(field.actors[other_id].body.position),
+        "B did not center the second barracks")
+    stale_click = stale_click.duplicate()
+    stale_click.pressed = false
+    root.push_input(stale_click, true)
+    check(field.bridge.orders == prior_orders, "release ordered infantry from a different barracks")
+    press_key(KEY_B)
     await process_frame
     check(field.selected == barracks.id and field.build_menu.visible, "barracks did not offer production")
     if field.selected != barracks.id or not field.build_menu.visible: return

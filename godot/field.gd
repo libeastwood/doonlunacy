@@ -52,6 +52,8 @@ var production_status := Label.new()
 var cancel_training_button := Button.new()
 var cancel_build_button := Button.new()
 var menu_plans: Array = []
+var panel_builder := -1
+var cancel_pressed_builder := -1
 var placing := -1
 var placement_pending := false
 var footprint := MeshInstance3D.new()
@@ -411,6 +413,7 @@ func build_construction_panel(layer: CanvasLayer) -> void:
     content.add_child(cancel_training_button)
     cancel_training_button.text = "Cancel training"
     cancel_training_button.focus_mode = Control.FOCUS_NONE
+    cancel_training_button.button_down.connect(func(): cancel_pressed_builder = panel_builder)
     cancel_training_button.pressed.connect(cancel_training)
     content.add_child(cancel_build_button)
     cancel_build_button.text = "Cancel placement   Esc"
@@ -1167,7 +1170,10 @@ func plan_catalog_changed(plans: Array) -> bool:
 
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
-    if plans != menu_plans and plan_catalog_changed(plans):
+    var builder_id := selected if not plans.is_empty() else -1
+    if builder_id != panel_builder or (plans != menu_plans and plan_catalog_changed(plans)):
+        panel_builder = builder_id
+        cancel_pressed_builder = -1
         placing = -1
         placement_pending = false
         footprint.hide()
@@ -1180,10 +1186,11 @@ func update_build_menu(orders_enabled: bool) -> void:
             var plan: Dictionary = plans[i]
             if plan.has("available"):
                 button.text = "Produce %s (%d cr)" % [plan.name, plan.cost]
-                button.pressed.connect(request_production.bind(i))
+                button.pressed.connect(request_production.bind(i, builder_id))
             else:
                 button.text = "Build %s (%d cr)" % [plan.name, plan.cost]
-                button.pressed.connect(begin_placement.bind(i))
+                button.pressed.connect(func():
+                    if selected == builder_id: begin_placement(i))
             build_menu.add_child(button)
     menu_plans = plans
     var pending := pending_production_status() if not plans.is_empty() else ""
@@ -1227,12 +1234,14 @@ func pending_production_status() -> String:
     return ""
 
 func cancel_training() -> void:
-    if paused or not cancel_training_button.is_visible_in_tree() or not pending_production_status().is_empty(): return
+    if selected != cancel_pressed_builder or paused or not cancel_training_button.is_visible_in_tree() or \
+            not pending_production_status().is_empty(): return
     bridge.order("cancel_training %d" % selected)
     update_hud()
 
-func request_production(index: int) -> void:
-    if paused or not build_menu.is_visible_in_tree() or not pending_production_status().is_empty(): return
+func request_production(index: int, builder_id: int) -> void:
+    if selected != builder_id or paused or not build_menu.is_visible_in_tree() or \
+            not pending_production_status().is_empty(): return
     bridge.order("produce %d %d" % [selected, index])
     update_hud()
 
