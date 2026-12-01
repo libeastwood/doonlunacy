@@ -141,13 +141,22 @@ func check_instruments(field) -> void:
     check(field.paused and field.options_panel.visible and field.pilot == driver,
         "Options shortcut did not pause and keep the driver")
     await process_frame
+    var previous_fov: float = field.camera.fov
+    var fov_slider: Rect2 = field.cockpit_fov_slider.get_global_rect()
+    click_map(MOUSE_BUTTON_LEFT, fov_slider.position + fov_slider.size * Vector2(.9, .5))
+    var wider_fov: float = field.camera.fov
+    var fov_config := ConfigFile.new()
+    check(wider_fov > previous_fov and fov_config.load(field.settings_path) == OK and
+        is_equal_approx(float(fov_config.get_value("cockpit", "fov", 0)), wider_fov),
+        "cockpit view angle did not preview or save")
     click_map(MOUSE_BUTTON_LEFT, field.invert_look_button.get_global_rect().get_center())
     var saved := ConfigFile.new()
     check(field.invert_look_button.button_pressed and saved.load(field.settings_path) == OK and
         saved.get_value("cockpit", "invert_vertical", false) == true, "invert free look did not save")
     press_key(KEY_ESCAPE)
     press_key(KEY_F6)
-    check(not field.paused and field.pilot == driver, "Options interrupted cockpit control")
+    check(not field.paused and field.pilot == driver and is_equal_approx(field.camera.fov, wider_fov),
+        "Options interrupted cockpit control or lost the view angle")
     var initial_heading: float = field.heading
     var inverted_look := InputEventMouseMotion.new()
     inverted_look.button_mask = MOUSE_BUTTON_MASK_RIGHT
@@ -161,6 +170,7 @@ func check_instruments(field) -> void:
     await process_frame
     click_map(MOUSE_BUTTON_LEFT, field.invert_look_button.get_global_rect().get_center())
     check(not field.invert_look_button.button_pressed, "invert free look could not be switched back")
+    field.cockpit_fov_slider.value = previous_fov
     DirAccess.remove_absolute(field.settings_path)
     press_key(KEY_ESCAPE)
     press_key(KEY_F6)

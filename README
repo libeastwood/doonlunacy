@@ -378,8 +378,9 @@ use WASD, the middle mouse button, the wheel or saved views to inspect the battl
 Click a friendly unit or building to read its condition.
 Click Options or press O to pause and open the display and cockpit controls. Use Cockpit mouse
 sensitivity to adjust steering and free look. Invert vertical free look reverses
-the up and down motion while you hold the right mouse button. The client
-remembers both settings.
+the up and down motion while you hold the right mouse button. Cockpit field
+of view adjusts how much you can see from the driver’s seat. The client
+remembers these settings.
 Fullscreen is available in graphical sessions. Close Options or press Escape to
 return to the pause controls, then press F6 or click Resume to continue.
 The cockpit shows the compass bearing and
