@@ -827,6 +827,8 @@ func check_production(field) -> void:
     var command := "produce %d 0" % barracks.id
     check(field.bridge.orders.count(command) == 1 and button.disabled,
         "double-click submitted duplicate production or left the button enabled")
+    check(field.production_status.is_visible_in_tree() and field.production_status.text == "Waiting to start training…",
+        "production panel did not show the queued request")
     var send_deadline := Time.get_ticks_msec() + 2000
     while field.bridge.orders.has(command) and not failed and Time.get_ticks_msec() < send_deadline:
         await physics_frame
@@ -865,9 +867,11 @@ func check_production(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, cancel_point)
     check(field.bridge.orders.count("cancel_training %d" % barracks.id) == 1,
         "double-click submitted more than one cancellation")
+    check(field.production_status.is_visible_in_tree() and field.production_status.text == "Waiting to cancel training…",
+        "production panel did not show the queued cancellation")
     await await_feedback(field, "Training Cancelled")
     check(field.credits == funds and barracks.queued.is_empty() and
-        not field.cancel_training_button.visible and not button.disabled,
+        not field.production_status.visible and not field.cancel_training_button.visible and not button.disabled,
         "cancel did not refund credits or reopen the original production button")
     click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
     await await_feedback(field, "Produce Accepted")
