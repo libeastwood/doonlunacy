@@ -69,6 +69,31 @@ func check_pause(field) -> void:
     for frame in 5: await physics_frame
     check(not field.paused and field.pilot == id and field.sim_time > clock_before, "Resume lost the driver")
 
+func check_options(field) -> void:
+    var selected: int = field.selected
+    var previous_turn: float = field.mouse_turn
+    var previous_setting: float = field.sensitivity_slider.value
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.options_button.get_global_rect().get_center())
+    await process_frame
+    check(field.paused and field.options_panel.is_visible_in_tree(), "Options did not pause and open")
+    var slider: Rect2 = field.sensitivity_slider.get_global_rect()
+    var value_point := slider.position + slider.size * Vector2(.92 if previous_setting < 1.5 else .1, .5)
+    click_map(MOUSE_BUTTON_LEFT, value_point)
+    check(field.mouse_turn != previous_turn, "Options slider did not adjust mouse sensitivity")
+    var saved := ConfigFile.new()
+    check(saved.load(field.settings_path) == OK and
+        saved.get_value("cockpit", "sensitivity") == field.sensitivity_slider.value,
+        "cockpit sensitivity did not save")
+    field.sensitivity_slider.value = previous_setting
+    DirAccess.remove_absolute(field.settings_path)
+    press_key(KEY_ESCAPE)
+    check(not field.options_panel.visible and field.paused and field.selected == selected,
+        "closing Options lost the pause or selection")
+    press_key(KEY_F6)
+    check(not field.paused, "Resume failed after changing options")
+
+
 func check_trigger_tap(field) -> void:
     # Wait with the trigger up, then send one press and release in the same frame.
     var deadline := Time.get_ticks_msec() + 6000
@@ -111,6 +136,13 @@ func check_trigger_tap(field) -> void:
         check(field.instruments.text.contains("Gun ready"), "spent gun did not reload without another shot")
 
 func check_instruments(field) -> void:
+    var driver: int = field.pilot
+    press_key(KEY_O)
+    check(field.paused and field.options_panel.visible and field.pilot == driver,
+        "Options shortcut did not pause and keep the driver")
+    press_key(KEY_ESCAPE)
+    press_key(KEY_F6)
+    check(not field.paused and field.pilot == driver, "Options interrupted cockpit control")
     await check_pause(field)
     await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
@@ -124,7 +156,7 @@ func check_instruments(field) -> void:
     right.pressed = true
     root.push_input(right, true)
     turn.button_mask = MOUSE_BUTTON_MASK_RIGHT
-    turn.relative = Vector2(PI / 2 / .0025, -120)
+    turn.relative = Vector2(PI / 2 / field.mouse_turn, -120)
     root.push_input(turn, true)
     for frame in 2: await physics_frame
     var looking: Vector3 = -field.camera.global_basis.z
@@ -150,7 +182,7 @@ func check_instruments(field) -> void:
         "releasing right mouse did not restore forward sight")
     turn.button_mask = 0
     for sample in [[-PI / 2, "000° N"], [PI / 4, "135° SE"], [-PI, "270° W"]]:
-        turn.relative = Vector2(wrapf(float(sample[0]) - field.heading, -PI, PI) / .0025, 0)
+        turn.relative = Vector2(wrapf(float(sample[0]) - field.heading, -PI, PI) / field.mouse_turn, 0)
         root.push_input(turn, true)
         await physics_frame
         await process_frame
@@ -159,7 +191,7 @@ func check_instruments(field) -> void:
     if actor.max_health > 0:
         var percent := roundi(100.0 * actor.health / actor.max_health)
         check(field.instruments.text.ends_with("Hull %d%%" % percent), "cockpit hull disagrees with the vehicle")
-    turn.relative = Vector2(wrapf(initial - field.heading, -PI, PI) / .0025, 0)
+    turn.relative = Vector2(wrapf(initial - field.heading, -PI, PI) / field.mouse_turn, 0)
     root.push_input(turn, true)
 
 func check_mouse_navigation(field) -> void:
@@ -680,6 +712,7 @@ func check_saved_campaign(field):
 
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
+    field.settings_path = "user://test-controls-%d.cfg" % OS.get_process_id()
     root.add_child(field)
     current_scene = field
     for asset in field.models:
@@ -713,6 +746,7 @@ func run() -> void:
             for sheet in field.sheets.values():
                 if sheet[2] != null:
                     check(sheet[2].get_size() == 2*sheet[0].get_size(), "Incorrect MMPX sprite size")
+            await check_options(field)
             await check_navigation(field)
             check_shortcuts(field)
             var id: int = field.selected
@@ -786,6 +820,7 @@ func run() -> void:
         press_key(KEY_F6)
         check(not field.checkpoint_controls.visible and not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
         press_key(KEY_F6)
+        await check_options(field)
         await check_navigation(field)
         check_shortcuts(field)
         check_refinery_selection(field)
