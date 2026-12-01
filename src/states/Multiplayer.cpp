@@ -5,6 +5,8 @@
 #include "Network/MatchOrders.h"
 #include "Network/LanDiscovery.h"
 #include "SplitMice.h"
+#include "ResMan.h"
+#include <eastwood/IniFile.h>
 #include "Settings.h"
 #include "gui2/Button.h"
 #include "gui2/Container.h"
@@ -186,7 +188,7 @@ class Lobby final : public MainMenuBaseState {
             session->poll();
             if (discovery && session->isHost() && !session->inLobby() &&
                 !session->started() && session->error().empty())
-                discovery->announce(session->port(), LanDiscovery::Details{session->mission(), session->duel()});
+                discovery->announce(session->port(), advertisedMap);
             else if (discovery)
                 discovery->withdraw();
             if (!session->error().empty()) {
@@ -296,6 +298,10 @@ class Lobby final : public MainMenuBaseState {
         else
             caption = "LAN " + std::to_string(current - lanGames.begin() + 1) + "/" +
                       std::to_string(lanGames.size()) + " - next";
+        std::string joinCaption = "Join network game";
+        if (current != lanGames.end() && current->details && !current->details->mapName.empty())
+            joinCaption = "Join: " + current->details->mapName.substr(0, 20);
+        if (join->getCaption() != joinCaption) join->setCaption(joinCaption);
         if (findLan->getCaption() != caption)
             findLan->setCaption(caption);
     }
@@ -319,7 +325,12 @@ class Lobby final : public MainMenuBaseState {
                 }
                 if (entry != lanGames.end()) {
                     entry->lastSeen = now;
-                    if (found->details || (entry->details && now - entry->detailsSeen >= lifetime)) {
+                    // A host also sends the shorter listings understood by earlier clients.
+                    const bool expired = now - entry->detailsSeen >= lifetime;
+                    const bool keepName = entry->details && !entry->details->mapName.empty() &&
+                        found->details && found->details->mapName.empty() &&
+                        entry->details->mission == found->details->mission && entry->details->duel == found->details->duel;
+                    if ((found->details && !keepName) || (entry->details && expired)) {
                         changed |= entry->details != found->details;
                         entry->details = found->details;
                         entry->detailsSeen = now;
@@ -339,6 +350,7 @@ class Lobby final : public MainMenuBaseState {
         lanGames.clear();
         selectedLan.reset();
         join->setEnabled(true);
+        join->setCaption("Join network game");
         findLan->setCaption("Find LAN game");
     }
     void restore() {
@@ -380,7 +392,16 @@ class Lobby final : public MainMenuBaseState {
             session = server ? MatchSession::host(mission, selectedPort, houses, difficulty,
                                                   Settings::Instance()->GetGameSpeed())
                              : MatchSession::join(address->value, selectedPort);
-            if (server) discovery.emplace(false);
+            if (server) {
+                advertisedMap = {mission, session->duel()};
+                try {
+                    eastwood::IniFile scenario(ResMan::Instance()->getFile(cityCampaignPath(mission)));
+                    advertisedMap.mapName = scenario.getStringValue("BRIEFING", "Name");
+                } catch (const std::runtime_error&) {
+                    // The lobby can still advertise the mission number without the briefing.
+                }
+                discovery.emplace(false);
+            }
             status->setCaption(server ? "Waiting for player..." : "Connecting...");
             for (auto *b : {host, join, map, mode, local, level, findLan, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
                 b->setEnabled(false);
@@ -396,6 +417,7 @@ class Lobby final : public MainMenuBaseState {
     MatchHouses houses = MatchHouses::Shared;
     BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
     BoringButton *findLan;
+    LanDiscovery::Details advertisedMap{};
     std::optional<LanDiscovery> discovery;
     std::vector<LanGame> lanGames;
     std::optional<LanDiscovery::Endpoint> selectedLan;

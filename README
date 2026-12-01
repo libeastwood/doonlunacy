@@ -51,7 +51,8 @@ of a waiting host. Opening the list asks waiting hosts to announce immediately.
 Keep the search open to see hosts that start later. Clicking Find LAN game again
 while the list is empty sends another discovery request. When several hosts appear, click the LAN button to cycle
 through their addresses and ports. The LAN button shows the selected host’s
-mission number and Co-op or Versus mode when advertised. Click Join network game
+mission number and Co-op or Versus mode when advertised. The Join button shows
+the selected host’s map name when included in its announcement. Click Join network game
 to confirm the setup with the host. When a host closes its lobby or accepts a guest, its game disappears from
 the list on receipt of the withdrawal. A silent host expires after four seconds. Discovery uses UDP
 broadcasts on port 28746. Both computers default to game port 28747. Click UDP port before hosting or

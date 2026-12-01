@@ -433,7 +433,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
             // Begin searching just after the host broadcast, with its next heartbeat a second away.
             announcer.announce(alternate->port(), LanDiscovery::Details{1, true});
             LanDiscovery observer(true);
-            bool sawLegacy = false, sawVersus = false, sawCampaign = false;
+            bool sawLegacy = false, sawVersus = false, sawCampaign = false, sawMapName = false;
             auto browseFor = [&](int milliseconds, bool advertise) {
                 const auto end = Clock::now() + std::chrono::milliseconds(milliseconds);
                 while (Clock::now() < end) {
@@ -445,6 +445,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
                             sawVersus = true;
                         if (listing->details == LanDiscovery::Details{5, false} && gamePort == port)
                             sawCampaign = true;
+                        if (listing->details == LanDiscovery::Details{5, false, "Cielago Watch"} && gamePort == port)
+                            sawMapName = true;
                     }
                     render(0);
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -462,6 +464,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
             waitForMark(reopened);
             browseFor(2200, true); // Repeated announcements, two ports on the same address.
             check(sawLegacy && sawVersus && sawCampaign, "LAN advertisements lost the port, mission or game mode");
+            check(sawMapName, "resumed host did not advertise its authored map name");
             if (std::string_view(discoveryTest) == "expire") {
                 browseFor(4500, false); // The selected host stops advertising, the other stays live.
                 check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
