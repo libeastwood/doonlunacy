@@ -258,7 +258,7 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (8 * 22 + 55)) + 55;
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (9 * 22 + 55)) + 55;
     const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
@@ -268,7 +268,7 @@ void checkCity()
     const int updatedSpeed = oldSpeed + (increaseSpeed ? 1 : -1);
     const int scaleLeft = screen.x / 2 - 90 - 15 + 9;
     click(SPoint(scaleLeft + (increaseSpeed ? 10 : 30), optionsRow + 6 * 22));
-    click(SPoint(screen.x / 2, optionsRow + 7 * 22)); // Ok.
+    click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Ok.
     require(settings->GetGameSpeed() == updatedSpeed, "game speed did not apply on return from Options");
     require(ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
             std::to_string(updatedSpeed) + ",") != std::string::npos, "game speed did not save");
@@ -466,6 +466,8 @@ void checkCity()
             require(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 25000 &&
                     game.cityBriefing.find("2m 0s") != std::string::npos,
                     "Sihaya Basin did not scale enemy credits and grace together");
+        if (mission == 4)
+            require(!game.cityPlaneBuildTime(), "the next city mission lost the saved plane build rule");
         if (mission == 3) {
             require(game.LocalPlayer().getCredits() == 14000 && game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 23100 &&
                     game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200,
@@ -489,6 +491,16 @@ void checkCity()
                     "Airport button did not start one paid airplane");
             frame(28.8f);
             require(terminal->productionPercent() == 50, "airplane did not reach half production");
+            click(SPoint(114, 12));
+            frame(0);
+            require(active("OptionsMenuState"), "city Options did not open");
+            click(SPoint(screen.x / 2, optionsRow + 7 * 22)); // City planes: timed -> instant.
+            click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Save and return.
+            frame(0);
+            require(active("SkirmishGameState") && !game.cityPlaneBuildTime() && terminal->productionPercent() == 50,
+                    "changing future orders disturbed the paid airplane");
+            require(ResMan::Instance()->readText("CONFIG:config.py").find("'city_plane_build_time' : False") !=
+                    std::string::npos, "city plane build time did not save");
             frame(28.8f);
             const auto runway = airport->getPosition() + airport->getSize() / (2 * BLOCKSIZE) + SPoint(3, 0);
             require(!terminal->isProducingUnit() && game.GetMap()->getCell(runway)->hasAirUnit(),
@@ -532,6 +544,17 @@ void checkCity()
             for (const auto id : fleet)
                 game.removeObject(id);
             require(terminal->canProduceUnit(), "Airport did not reopen after the fleet shrank");
+            frame(0);
+            const int instantBalance = game.LocalPlayer().getCredits();
+            click(planButton);
+            require(!terminal->queuedUnit() && game.GetMap()->getCell(runway)->hasAirUnit() &&
+                    game.LocalPlayer().getCredits() == instantBalance - 1500,
+                    "instant purchase did not charge and launch on the same click");
+            frame(0);
+            widgets->handleButtonDown(SDL_BUTTON_LEFT, planButton);
+            widgets->handleButtonUp(SDL_BUTTON_LEFT, planButton);
+            require(!terminal->canProduceUnit() && game.LocalPlayer().getCredits() == instantBalance - 1500,
+                    "instant purchase charged again with the runway occupied");
             const auto origin = game.getTacticalPos();
             SPoint emptyTile(-1, -1);
             for (int y = 1; y < 6 && emptyTile.x < 0; ++y)

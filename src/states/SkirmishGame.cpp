@@ -214,6 +214,9 @@ bool SkirmishGameState::loadScenario()
                             cityGame(), m_cityDifficulty))
         return false;
 
+    if (cityGame())
+        game->setCityPlaneBuildTime(Settings::Instance()->cityPlaneBuildTime());
+
     // Maps with only one side can still serve as practice or editor maps.
     m_briefingPending = m_mode == Mode::Campaign || m_mode == Mode::CityCampaign;
     m_buildChoices.clear();

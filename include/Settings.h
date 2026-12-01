@@ -127,6 +127,11 @@ class Settings: public Singleton<Settings>
 
 	inline int GetGameSpeed() { return m_networkGameSpeed.value_or(m_gameSpeed); }
 	void SetGameSpeed(int speed);
+    bool cityPlaneBuildTime() const { return python::extract<bool>(local["config"]["city_plane_build_time"]); }
+    void setCityPlaneBuildTime(bool enabled) {
+        local["config"]["city_plane_build_time"] = enabled;
+        m_updated = true;
+    }
 	void setNetworkGameSpeed(std::optional<int> speed) { m_networkGameSpeed = speed; }
 
 	inline int GetMaxSearchPath() { return m_maxPathSearch; }

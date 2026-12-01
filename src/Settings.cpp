@@ -75,6 +75,7 @@ void Settings::load()
     config["data_dir"] = "DUNE2";
     config["debug"] = 8;
     config["game_speed"] = 4;
+    config["city_plane_build_time"] = true;
     config["game_dir"] = defaultGameDir().string();
     config["play_intro"] = false;
 

@@ -4,6 +4,7 @@
 #include "states/OptionsMenu.h"
 
 #include "Application.h"
+#include "GameMan.h"
 #include "Settings.h"
 #include "SoundPlayer.h"
 
@@ -30,7 +31,7 @@ public:
 };
 }
 
-OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
+OptionsMenuState::OptionsMenuState(bool cityRules) : MainMenuBaseState()
 {
     std::string m_caption;
     UPoint resolution = set->GetResolution();
@@ -113,6 +114,20 @@ OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
     m_vbox->addChild(speedLabel);
     m_hscaleGameSpeed = new HScale(1, 10, std::clamp(set->GetGameSpeed(), 1, 10));
     m_vbox->addChild(m_hscaleGameSpeed);
+
+    if (cityRules) {
+        const auto caption = [](bool timed) { return timed ? "City planes: timed" : "City planes: instant"; };
+        auto* planes = new BoringButton(caption(GameMan::Instance()->cityPlaneBuildTime()));
+        planes->setSize(UPoint(bw, bh));
+        planes->onClick.connect([this, planes, caption] {
+            auto& game = *GameMan::Instance();
+            const bool timed = !game.cityPlaneBuildTime();
+            game.setCityPlaneBuildTime(timed);
+            set->setCityPlaneBuildTime(timed);
+            planes->setCaption(caption(timed));
+        });
+        m_vbox->addChild(planes);
+    }
 
     m_butOk = new OptionsOkButton("Ok (Esc)");
     m_butOk->setSize(UPoint(bw, bh));

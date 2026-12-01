@@ -60,7 +60,7 @@ void GameMenuState::draw()
             DataCache::Instance()->getGameData("UI_Options_Pressed")->getImage(m_house));
 
         m_optionsButton->onClick.connect([this] {
-            mp_parent->PushState(new OptionsMenuState());
+            mp_parent->PushState(new OptionsMenuState(GameMan::Instance()->isCityGame()));
         });
         m_topFrame->addChild(m_optionsButton);
     }
