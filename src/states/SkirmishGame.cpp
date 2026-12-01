@@ -344,7 +344,7 @@ void SkirmishGameState::updateProductionButton()
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
     if (m_mapWidget->inCockpit() || m_mapWidget->canToggleCockpit()) {
-        m_cancelProductionButton->setVisible(false);
+        m_cancelBuildButton->setVisible(false);
         m_previousBuildButton->setVisible(false);
         m_nextBuildButton->setVisible(false);
         const char* caption = m_mapWidget->inCockpit() ? "Return (P)" : "Pilot (P)";
@@ -362,11 +362,15 @@ void SkirmishGameState::updateProductionButton()
     const auto* recipe = builder && !construction ? builder->getUnitProduction(m_buildChoice) : nullptr;
     const bool ongoing = m_outcome == SkirmishOutcome::Ongoing;
     const bool producing = builder && !construction && builder->isProducingUnit();
-    m_cancelProductionButton->setVisible(producing && ongoing);
-    m_cancelProductionButton->setEnabled(!m_paused);
+    const bool placing = m_mapWidget->isPlacingBuilding();
+    const char* cancelCaption = placing ? "Cancel placement" : "Cancel training";
+    if (m_cancelBuildButton->getCaption() != cancelCaption)
+        m_cancelBuildButton->setCaption(cancelCaption);
+    m_cancelBuildButton->setVisible((placing || producing) && ongoing);
+    m_cancelBuildButton->setEnabled(!m_paused);
     for (auto* button : {m_previousBuildButton, m_nextBuildButton}) {
-        button->setVisible(count > 1 && ongoing && !producing);
-        button->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
+        button->setVisible(count > 1 && ongoing && !producing && !placing);
+        button->setEnabled(!m_paused);
     }
     if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
     {
@@ -379,10 +383,10 @@ void SkirmishGameState::updateProductionButton()
     bool available = false;
     if (construction) {
         const auto& plan = builder->constructionOptions()[m_buildChoice];
-        available = builder->canBuild(m_buildChoice) && !m_mapWidget->isPlacingBuilding();
+        available = builder->canBuild(m_buildChoice) && !placing;
         if (m_mapWidget->isLayingRoad())
             caption = "Lay road";
-        else if (m_mapWidget->isPlacingBuilding())
+        else if (placing)
             caption = plan.structure.ends_with(" Zone") ? "Place zone" : "Place on rock";
         else
             caption = plan.structure + " " + std::to_string(plan.cost);
@@ -466,18 +470,20 @@ void SkirmishGameState::draw()
     m_previousBuildButton = addCycleButton("Previous", 8, true);
     m_nextBuildButton = addCycleButton("Next", 72, false);
 
-    m_cancelProductionButton = new SkirmishButton("Cancel training");
-    m_cancelProductionButton->setSize(SPoint(124, 20));
-    m_cancelProductionButton->setPosition(SPoint(8, 22));
-    m_cancelProductionButton->setVisible(false);
-    m_cancelProductionButton->onClick.connect([this] {
-        if (const auto builder = m_mapWidget->getSelectedBuilder(); builder && !m_paused &&
-            m_outcome == SkirmishOutcome::Ongoing) {
+    m_cancelBuildButton = new SkirmishButton("Cancel training");
+    m_cancelBuildButton->setSize(SPoint(124, 20));
+    m_cancelBuildButton->setPosition(SPoint(8, 22));
+    m_cancelBuildButton->setVisible(false);
+    m_cancelBuildButton->onClick.connect([this] {
+        if (m_paused || m_outcome != SkirmishOutcome::Ongoing)
+            return;
+        if (m_mapWidget->isPlacingBuilding())
+            m_mapWidget->cancelBuildingPlacement();
+        else if (const auto builder = m_mapWidget->getSelectedBuilder())
             builder->cancelUnitProduction(GameMan::Instance()->LocalPlayer());
-            updateProductionButton();
-        }
+        updateProductionButton();
     });
-    m_sideBarFrame->addChild(m_cancelProductionButton);
+    m_sideBarFrame->addChild(m_cancelBuildButton);
 
     if (cityGame()) {
         const auto taxButton = [this](const char* label, int x, int delta) {

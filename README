@@ -118,7 +118,8 @@ The original Dune II PAKs supply the RTS units, sounds and interface.
 
 Select a Construction Yard. In the right sidebar, use Previous and Next to
 choose a plan, click its name and price, then click the map to build. The
-outline is green on a valid site and red on a blocked site. A zone costs 100
+outline is green on a valid site and red on a blocked site. Click Cancel placement,
+right-click the map or press Escape to leave placement and keep the selected plan. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
 vehicles through. With a yard selected, Shift+R activates the road tool. Drag

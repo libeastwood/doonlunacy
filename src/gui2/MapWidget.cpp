@@ -280,7 +280,7 @@ bool MapWidget::handleKeyDown(KeyInput* key)
             return true;
         case SDLK_ESCAPE:
             if (isPlacingBuilding())
-                m_buildingPlacement.reset();
+                cancelBuildingPlacement();
             else
                 Application::Instance()->RootState()->PopState();
             return true;
@@ -637,7 +637,7 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     if (!m_pilot.expired())
         return true;
     if (isPlacingBuilding()) {
-        m_buildingPlacement.reset();
+        cancelBuildingPlacement();
         return true;
     }
 
