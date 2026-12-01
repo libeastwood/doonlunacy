@@ -146,7 +146,9 @@ struct SplitMice::Devices {
                         e = {};
                         e.type = r.value ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
                         e.button.which = device;
-                        e.button.clicks = 1;
+                        // evdev has no click count. Pass the hardware report time to the seat.
+                        e.button.timestamp = SDL_SECONDS_TO_NS(static_cast<Uint64>(r.input_event_sec)) +
+                                             SDL_US_TO_NS(static_cast<Uint64>(r.input_event_usec));
                         e.button.button = r.code == BTN_LEFT    ? SDL_BUTTON_LEFT
                                           : r.code == BTN_RIGHT ? SDL_BUTTON_RIGHT
                                                                 : SDL_BUTTON_MIDDLE;
