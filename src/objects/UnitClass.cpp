@@ -53,7 +53,12 @@ bool UnitClass::canPass(UPoint pos)
 {
     MapClass * map = m_owner->getMap();
 
-    return (map->cellExists(pos) && !map->getCell(pos)->hasAGroundObject() && !map->getCell(pos)->isMountain());
+    if (!map->cellExists(pos))
+        return false;
+    auto* cell = map->getCell(pos);
+    if (hasAttribute(OBJECT_AIRUNIT))
+        return !cell->hasAirUnit();
+    return !cell->hasAGroundObject() && !cell->isMountain();
 }
 
 /*virtual*/

@@ -1053,7 +1053,7 @@ func update_camera() -> void:
             instruments.text += "     Hull %d%%" % health_percent(a)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
         camera.fov = cockpit_fov_slider.value
-        var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
+        var eye: Vector3 = a.body.position + Vector3.UP * (a.size * .41 + a.get("flight_height", 0.0))
         camera.position = eye
         var view_offset := look_offset
         if not paused:
@@ -1158,6 +1158,8 @@ func update_hud() -> void:
         hint.text = "R  %s     WASD  Pan     Wheel / PgUp / PgDn  Zoom" % mode_button.text
     if live and pilot>=0 and not actors[pilot].has("weapon_ready"):
         hint.text = "W/S  Move     Mouse or A/D  Steer     Q/E  Sides     C  Rear     P / Esc  Return"
+    if live and pilot >= 0 and actors[pilot].get("flight_height", 0.0) > 0:
+        hint.text = hint.text.replace("Drive", "Fly").replace("Move", "Fly")
     if not live and pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
@@ -1330,6 +1332,7 @@ func apply_snapshot(data: Dictionary) -> void:
             a.max_health = row[10].get("max_health", 0)
             a.commandable = a.owned and bool(row[10].unit)
             a.hostile = bool(row[10].hostile)
+            a.flight_height = float(row[10].get("flight_height", 0.0)) * TILE
             a.plans = row[10].get("plans", row[10].get("products", []))
             if row[10].get("structure", not row[10].unit and (a.hostile or not a.plans.is_empty())):
                 a.building_size = Vector2(row[5], row[8]) * (TILE / 16.0)
@@ -1445,12 +1448,13 @@ func update_representation(a: Dictionary) -> void:
         var magnification := get_viewport().get_visible_rect().size.y * TILE / (view_size*16.0)
         if pilot>=0:
             magnification = get_viewport().get_visible_rect().size.y * TILE / (32.0 * tan(deg_to_rad(camera.fov*.5)) * maxf(.1,camera.position.distance_to(a.body.position)))
+        var lift: float = a.get("flight_height", 0.0)
         var portrait: Texture2D = sheet[3] if pilot>=0 and sheet.size()>3 else null
         if portrait:
             sprite.hframes = 1
             sprite.texture = portrait
             sprite.pixel_size = a.size / portrait.get_width()
-            sprite.position.y = portrait.get_height()*sprite.pixel_size*.5
+            sprite.position.y = lift + portrait.get_height() * sprite.pixel_size * .5
             sprite.rotation = Vector3.ZERO
             sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
             return
@@ -1467,7 +1471,7 @@ func update_representation(a: Dictionary) -> void:
             sprite.frame = clampi(map_frame,0,sprite.hframes-1)
         else:
             sprite.rotation = Vector3.ZERO
-            sprite.position.y = sprite.texture.get_height()*sprite.pixel_size*.48
+            sprite.position.y = lift + sprite.texture.get_height() * sprite.pixel_size * .48
             sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
             var relative: Vector3 = camera.position-a.body.position
             var side := roundi(atan2(relative.z,relative.x)/(PI/4))

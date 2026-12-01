@@ -74,6 +74,7 @@
 #define ROCKBITS 10			//how many of the single bits of rock
 #define conv2char 2.0 * PI / 256
 #define BLOCKSIZE 16		//size of tile pieces 16x16
+inline constexpr float AircraftHeightInTiles = 1.2f;
 #define GAMEBARWIDTH 144
 //#define NONE -1
 #define NONE ((uint32_t) -1) // unsigned -1

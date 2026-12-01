@@ -77,6 +77,7 @@ class TerrainClass  : public UPoint
 	 * @return ObjectClass*  pointer to ground object
 	 */
 	ObjectPtr getGroundObject();
+	bool hasAirUnit() const;
 
 	/*!
 	 * returns a pointer to infantry object in current cell (if there's one)
