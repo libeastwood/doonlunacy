@@ -391,6 +391,11 @@ func toggle_pause() -> void:
     update_camera()
 
 func _unhandled_input(event: InputEvent) -> void:
+    if live and mission_result != "Ongoing" and not house_menu.visible and event is InputEventKey:
+        if event.keycode == KEY_R and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
+            get_viewport().set_input_as_handled()
+            on_mode_pressed()
+            return
     if event is InputEventKey and event.pressed and not event.echo and (event.keycode in [KEY_PAUSE, KEY_F6] or
             (event.keycode == KEY_SPACE and pilot < 0 and not event.is_command_or_control_pressed() and not event.alt_pressed)):
         toggle_pause()
@@ -831,7 +836,7 @@ func update_hud() -> void:
     if mission_result != "Ongoing":
         mode_button.text = "Replay mission" if mission_result == "Victory" else "Retry mission"
         mode_button.disabled = false
-        hint.text = "WASD  Pan     Wheel / PgUp / PgDn  Zoom"
+        hint.text = "R  %s     WASD  Pan     Wheel / PgUp / PgDn  Zoom" % mode_button.text
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 

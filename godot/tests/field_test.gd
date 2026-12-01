@@ -730,7 +730,9 @@ func run() -> void:
             if field.mission_result == "Victory":
                 var old_bridge = weakref(field.bridge)
                 var previous_field = weakref(field)
-                click_map(MOUSE_BUTTON_LEFT, field.mode_button.get_global_rect().get_center())
+                press_key(KEY_R, true)
+                check(current_scene == field, "modified R restarted the mission")
+                press_key(KEY_R)
                 field = await await_new_field(previous_field)
                 if field == null:
                     push_error("Replay did not load the field scene")
