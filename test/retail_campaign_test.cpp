@@ -420,10 +420,33 @@ void checkCity()
             require(game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 25000 &&
                     game.cityBriefing.find("2m 0s") != std::string::npos,
                     "Sihaya Basin did not scale enemy credits and grace together");
-        if (mission == 3)
+        if (mission == 3) {
             require(game.LocalPlayer().getCredits() == 14000 && game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 23100 &&
                     game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200,
                     "Ash Quarter starting funds did not respect each house and difficulty");
+            keyPress(SDLK_F);
+            frame(0);
+            std::shared_ptr<BuilderClass> producer;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getOwner() == game.LocalPlayer() && object->getStatus(STATUS_SELECTED))
+                        producer = std::dynamic_pointer_cast<BuilderClass>(object);
+            require(producer && producer->canProduceUnit(), "F did not select an available producer");
+            const int credits = game.LocalPlayer().getCredits();
+            const auto& recipe = producer->unitOptions().front();
+            click(SPoint(screen.x - 72, sidebarY + 10));
+            require(producer->queuedUnit() == &recipe && game.LocalPlayer().getCredits() == credits - recipe.cost &&
+                    producer->productionPercent() == 0, "sidebar did not start the advertised production");
+            frame(recipe.seconds * .5f);
+            const auto progressPercent = producer->productionPercent();
+            require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");
+            keyPress(SDLK_F6);
+            frame(recipe.seconds);
+            require(producer->productionPercent() == progressPercent, "paused production advanced");
+            keyPress(SDLK_F6);
+            frame(recipe.seconds);
+            require(!producer->isProducingUnit(), "factory did not deploy the ordered unit");
+        }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)
                 for (const auto& [id, enemy] : group->second)
