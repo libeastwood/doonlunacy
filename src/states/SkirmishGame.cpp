@@ -321,7 +321,7 @@ void SkirmishGameState::updateHud()
     m_restartButton->setVisible(finished);
     m_radar->setVisible(!finished);
     m_mapWidget->setEnabled(!finished);
-    m_mapWidget->setOrdersEnabled(!finished && !m_paused);
+    m_mapWidget->setOrdersEnabled(!finished && !m_paused, !finished && m_paused);
 }
 
 void SkirmishGameState::cycleBuildChoice(bool backwards)
@@ -343,7 +343,7 @@ void SkirmishGameState::updateProductionButton()
         m_overlayButton->setCaption(m_mapWidget->cityOverlayName());
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
-    if (m_mapWidget->canToggleCockpit()) {
+    if (m_mapWidget->inCockpit() || m_mapWidget->canToggleCockpit()) {
         m_cancelProductionButton->setVisible(false);
         m_previousBuildButton->setVisible(false);
         m_nextBuildButton->setVisible(false);
