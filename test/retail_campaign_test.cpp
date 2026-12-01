@@ -432,11 +432,16 @@ void checkCity()
                     if (object->getOwner() == game.LocalPlayer() && object->getStatus(STATUS_SELECTED))
                         producer = std::dynamic_pointer_cast<BuilderClass>(object);
             require(producer && producer->canProduceUnit(), "F did not select an available producer");
-            const int credits = game.LocalPlayer().getCredits();
+            auto& commander = game.LocalPlayer();
+            commander.addCredits(7);
+            const int credits = commander.getCredits();
+            const int spice = commander.getStoredSpice();
             const auto& recipe = producer->unitOptions().front();
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->queuedUnit() == &recipe && game.LocalPlayer().getCredits() == credits - recipe.cost &&
                     producer->productionPercent() == 0, "sidebar did not start the advertised production");
+            const int spentSpice = spice - commander.getStoredSpice();
+            require(spentSpice > 0 && spentSpice < recipe.cost, "expected mixed production funds");
             frame(recipe.seconds * .5f);
             const auto progressPercent = producer->productionPercent();
             require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");
@@ -444,8 +449,18 @@ void checkCity()
             frame(recipe.seconds);
             require(producer->productionPercent() == progressPercent, "paused production advanced");
             keyPress(SDLK_F6);
+            const int beforeCancel = commander.getCredits();
+            const int spiceBeforeCancel = commander.getStoredSpice();
+            click(SPoint(screen.x - 72, sidebarY + 32)); // Cancel training.
+            require(!producer->isProducingUnit() && commander.getCredits() == beforeCancel + recipe.cost &&
+                    commander.getStoredSpice() == spiceBeforeCancel + spentSpice,
+                    "cancel did not restore the paid credits and spice");
+            require(!producer->cancelUnitProduction(commander), "idle producer refunded a second time");
+            click(SPoint(screen.x - 72, sidebarY + 10));
+            require(producer->queuedUnit() == &recipe && commander.getCredits() == beforeCancel,
+                    "producer did not reopen after cancellation");
             frame(recipe.seconds);
-            require(!producer->isProducingUnit(), "factory did not deploy the ordered unit");
+            require(!producer->isProducingUnit(), "factory did not deploy the reordered unit");
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)

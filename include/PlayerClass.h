@@ -38,6 +38,7 @@ class PlayerClass
         int getStoredSpice() const noexcept { return m_storedSpice; }
         void addCredits(int amount) noexcept;
         bool spendCredits(int cost) noexcept;
+        void refundCredits(int amount, int storedSpice) noexcept;
         void settleCityBudget(int amount, int capacity) noexcept;
 
 	int getMapPlayerNum() const noexcept { return m_mapPlayerNum; }

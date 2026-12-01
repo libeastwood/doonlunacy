@@ -33,6 +33,7 @@ class BuilderClass : public StructureClass
         bool hasPrerequisite(const UnitProduction& recipe) const;
         bool canProduceUnit(std::size_t option = 0) const;
         bool queueUnit(PlayerClass& player, std::size_t option = 0);
+        bool cancelUnitProduction(PlayerClass& player);
         bool isProducingUnit() const { return m_producing; }
         int productionPercent() const;
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
@@ -46,6 +47,7 @@ class BuilderClass : public StructureClass
         std::vector<UnitProduction> m_units;
         std::size_t m_queuedOption = 0;
         float m_trainingTime = 0;
+        int m_reservedSpice = 0;
         bool m_producing = false;
 };
 

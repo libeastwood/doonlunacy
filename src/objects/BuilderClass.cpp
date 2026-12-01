@@ -87,11 +87,25 @@ bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
     if (player != getOwner() || m_producing || !canProduceUnit(option))
         return false;
     const auto& recipe = m_units[option];
+    const int spiceBefore = player.getStoredSpice();
     if (!player.spendCredits(recipe.cost))
         return false;
+    m_reservedSpice = spiceBefore - player.getStoredSpice();
     m_queuedOption = option;
     m_trainingTime = recipe.seconds;
     m_producing = true;
+    return true;
+}
+
+bool BuilderClass::cancelUnitProduction(PlayerClass& player)
+{
+    const auto* recipe = queuedUnit();
+    if (!recipe || player != getOwner() || getStatus(STATUS_DESTROYED))
+        return false;
+    player.refundCredits(recipe->cost, m_reservedSpice);
+    m_producing = false;
+    m_trainingTime = 0;
+    m_reservedSpice = 0;
     return true;
 }
 
