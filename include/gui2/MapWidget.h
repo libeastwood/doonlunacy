@@ -107,6 +107,7 @@ class MapWidget : public Widget {
     SPoint m_selectStart;
     SPoint m_selectEnd;
     Rect m_selectRect;
+    std::optional<SPoint> m_panAnchor;
     SPoint m_edgeScroll;
     uint8_t m_scrollKeys = 0;
     float m_scrollRemainder = 0;
