@@ -7,6 +7,7 @@ var waiting := false
 var connected_to_battle := false
 var incoming := PackedByteArray()
 var orders: Array[String] = []
+var sent_orders: Array[String] = []
 var started := 0
 
 func start(program: String, scenario: int, house := "atreides") -> void:
@@ -26,11 +27,19 @@ func save_checkpoint() -> void:
 func order(command: String) -> void:
     orders.append(command)
 
+func has_pending_order(prefix: String) -> bool:
+    for queue in [orders, sent_orders]:
+        for command in queue:
+            if command == prefix or command.begins_with(prefix + " "):
+                return true
+    return false
+
 func step(dt: float, heading: float, throttle: int, trigger: bool, preview: Array = []) -> void:
     if waiting or process.is_empty(): return
     var tick := "tick %.5f %.5f %d %d" % [dt,heading,throttle,int(trigger)]
     if not preview.is_empty():
         tick += " %d %d %d %d" % preview
+    sent_orders.assign(orders)
     orders.append(tick)
     process.stdio.store_string("\n".join(orders)+"\n")
     orders.clear()
@@ -53,7 +62,9 @@ func _process(_dt: float) -> void:
                 var data = JSON.parse_string(line)
                 if data is Dictionary:
                     connected_to_battle = true
-                    if not data.has("checkpoint_saved"): waiting = false
+                    if not data.has("checkpoint_saved"):
+                        waiting = false
+                        sent_orders.clear()
                     snapshot.emit(data)
             end = incoming.find(10)
     if not OS.is_process_running(process.pid) or (not connected_to_battle and Time.get_ticks_msec()-started>15000):
@@ -67,6 +78,8 @@ func close() -> void:
         process.clear()
     connected_to_battle = false
     waiting = false
+    orders.clear()
+    sent_orders.clear()
 
 func _exit_tree() -> void:
     close()
