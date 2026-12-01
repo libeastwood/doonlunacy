@@ -93,6 +93,11 @@ void GameData::drawImage()
                 Image source(eastwood::PcxFile(data).getSurface());
                 m_surface = std::make_shared<Image>(source.getSize());
                 m_surface->setPalette(palette);
+                if (PyObject_HasAttrString(pyObject.ptr(), "transparent_index")) {
+                    source.setColorKey(python::extract<int>(pyObject.attr("transparent_index")));
+                    m_surface->fillRect(0);
+                    m_surface->setColorKey();
+                }
                 m_surface->blitFrom(source);
             }
 

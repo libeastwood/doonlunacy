@@ -32,6 +32,7 @@ class BuilderClass : public StructureClass
         }
         const UnitProduction* queuedUnit() const { return m_producing ? &m_units[m_queuedOption] : nullptr; }
         bool hasPrerequisite(const UnitProduction& recipe) const;
+        const char* airportOrderBlock() const;
         bool canProduceUnit(std::size_t option = 0) const;
         bool queueUnit(PlayerClass& player, std::size_t option = 0);
         bool cancelUnitProduction(PlayerClass& player);

@@ -75,6 +75,10 @@ class Budget:
     load: int = 0
 
     @property
+    def powered(self):
+        return self.supply > 0 and self.supply >= self.load
+
+    @property
     def population(self):
         return 20 * (self.residents + self.commerce + self.industry)
 
@@ -163,7 +167,7 @@ class City:
             density = residential_density(level) if kind == RES else level
             demand += power_load[kind][density]
         budget.supply, budget.load = supply, demand
-        powered = supply > 0 and supply >= demand
+        powered = budget.powered
         counts = defaultdict(int)
         for _, kind, _, _, _ in structures:
             counts[kind] += 1

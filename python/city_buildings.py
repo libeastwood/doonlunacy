@@ -1,37 +1,64 @@
 from functools import partial
 
 from city import buildings
-from StructureClass import Structure
+from StructureClass import Structure, Builder
+from UnitClass import AirUnit
 from GameDataClass import GameDataConst
 
 
 class CitySprite(GameDataConst):
-    def __init__(self, sprite):
+    def __init__(self, sprite, transparent_index=None):
         super().__init__()
         self.filename = f"CITY:{sprite}.pcx"
         self.type = "PCX"
+        if transparent_index is not None:
+            self.transparent_index = transparent_index
+
+
+def configure_city_building(building, sprite, width, health, power):
+    building.size = (width, width)
+    building.health = building.maxHealth = health
+    building.powerRequirement = power
+    building.viewRange = 2
+    building.graphic = f"city.{sprite}"
+    building.firstAnimFrame = building.lastAnimFrame = 0
 
 
 class CityBuilding(Structure):
     def __init__(self, sprite, width, health, power, construction_size=None):
         super().__init__()
-        self.size = (width, width)
-        self.health = self.maxHealth = health
-        self.powerRequirement = power
-        self.viewRange = 2
-        self.graphic = f"city.{sprite}"
-        self.firstAnimFrame = self.lastAnimFrame = 0
+        configure_city_building(self, sprite, width, health, power)
         if construction_size is not None:
             self.construction_size = construction_size
             self.construction_graphic = f"city.{sprite}_full"
 
 
+class CityAirport(Builder):
+    def __init__(self):
+        super().__init__()
+        sprite, width, _, health, power = buildings["Airport"]
+        configure_city_building(self, sprite, width, health, power)
+        self.construction_size = (4, 4)
+        self.construction_graphic = "city.airport_full"
+
+
+class CityAirplane(AirUnit):
+    def __init__(self):
+        super().__init__()
+        self.graphic = "city.city_plane"
+        self.health = self.maxHealth = 150
+        self.viewRange = 3
+        self.speed = 1.8
+        self.turnSpeed = .099
+
+
 city_objects = {}
 for name, (sprite, width, cost, health, power) in buildings.items():
-    construction_size = (4, 4) if name == "Airport" else None
-    city_objects[name] = partial(CityBuilding, sprite, width, health, power, construction_size)
+    city_objects[name] = CityAirport if name == "Airport" else partial(CityBuilding, sprite, width, health, power)
     city_objects[f"city.{sprite}"] = partial(CitySprite, sprite)
 
+city_objects["City Airplane"] = CityAirplane
+city_objects["city.city_plane"] = partial(CitySprite, "city_plane", transparent_index=6)
 city_objects["city.airport_full"] = partial(CitySprite, "airport_full")
 
 construction = [(name, data[2]) for name, data in buildings.items()]
@@ -52,6 +79,7 @@ nominal_power = {name: power for name, (price, power) in infrastructure.items()}
 # and any building required when ordering.
 all_houses = "AOHSFM"
 unit_plans = {
+    "City Airplane": ("Airport", 1500, 57.6, 1, all_houses, ""),
     "Soldier": ("Barracks", 60, 4, 1, all_houses, ""),
     "Trooper": ("WOR", 100, 7, 1, all_houses, ""),
     "Tank": ("Heavy Fctry", 300, 8, 1, all_houses, ""),

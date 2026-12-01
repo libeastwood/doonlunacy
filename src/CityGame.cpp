@@ -39,6 +39,11 @@ void GameMan::changeCityTax(int delta)
     m_city.attr("set_tax")(house, python::extract<int>(budget.attr("rate"))() + delta);
 }
 
+bool GameMan::cityHasPower(int house) const
+{
+    return python::extract<bool>(m_city.attr("budgets")[house].attr("powered"));
+}
+
 int GameMan::policeFunding() const
 {
     return python::extract<int>(m_city.attr("budgets")[static_cast<int>(m_localHouse)].attr("police"));

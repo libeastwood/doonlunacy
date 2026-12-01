@@ -52,6 +52,7 @@ class GameMan : public Singleton<GameMan>
     const CityForces& cityForces(HOUSETYPE house) const { return m_cityForces.at(house); }
     void changePoliceFunding(int delta);
     int policeFunding() const;
+    bool cityHasPower(int house) const;
     SkirmishOutcome getSkirmishOutcome() const;
     SkirmishOutcome getCampaignOutcome() const;
     int cityTechLevel() const { return m_cityTech; }

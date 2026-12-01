@@ -13,6 +13,9 @@ City population tiers, tax weights, building parameters and the city calendar
 in python/city.py are adapted from DuneCity's include/dunecity/ and
 config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code license.
 New airports use the 4x4 footprint documented in that revision's Airport.cpp.
+City airplane purchases follow Airport.cpp and CityAircraftPolicy.h at that revision.
+city_plane.pcx uses the eight cruise headings from imported_sprites/micropolis/aircraft/city_airplane.png,
+reduced to 16 pixels per tile. See NOTICE.txt and COPYING for the original art credits and license.
 airport_full.pcx is repacked from composites_special/airport_6x6.png at that revision.
 
 The C++ formation planner is adapted from include/FormationPlanner.h and
