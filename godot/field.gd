@@ -435,12 +435,14 @@ func open_scenario(number: int, campaign_house := "") -> void:
 
 func show_regions(regions: Array) -> void:
     if regions.is_empty() or region_menu.get_child_count() > 0: return
-    for region in regions:
+    for index in regions.size():
+        var region: Array = regions[index]
         var button := Button.new()
-        button.text = "Advance to region %d" % int(region[0])
+        var shortcut := "%d   " % (index + 1) if index < 9 else ""
+        button.text = shortcut + "Advance to region %d" % int(region[0])
+        button.focus_mode = Control.FOCUS_NONE
         button.pressed.connect(open_scenario.bind(int(region[1])))
         region_menu.add_child(button)
-    region_menu.show()
 
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
@@ -486,6 +488,12 @@ func handle_campaign_key(event: InputEventKey) -> bool:
         campaign_button.button_pressed = false
     elif house_menu.visible and event.keycode >= KEY_1 and event.keycode < KEY_1 + CAMPAIGN_HOUSES.size():
         open_scenario(1, CAMPAIGN_HOUSES[event.keycode - KEY_1])
+        return true
+    elif region_menu.visible and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+        var index := int(event.keycode - KEY_1)
+        if index >= region_menu.get_child_count(): return false
+        var choice: Button = region_menu.get_child(index)
+        choice.pressed.emit()
         return true
     else:
         return false
@@ -922,6 +930,7 @@ func update_hud() -> void:
     campaign_button.visible = live and bridge.connected_to_battle and not options_panel.visible and (paused or mission_result != "Ongoing")
     if not campaign_button.visible:
         campaign_button.button_pressed = false
+    region_menu.visible = region_menu.get_child_count() > 0 and not house_menu.visible
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
     mode_button.disabled = paused or not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled

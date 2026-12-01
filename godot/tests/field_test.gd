@@ -645,7 +645,7 @@ func check_house_campaign(field) -> void:
     check(field.region_menu.get_child_count() > 0, "no regions offered to " + house_name)
     if field.region_menu.get_child_count() == 0: return
     var button: Button = field.region_menu.get_child(0)
-    check(button.text == "Advance to region %d" % region, "wrong region for " + house_name)
+    check(button.text == "1   Advance to region %d" % region, "wrong region for " + house_name)
     var previous: WeakRef = weakref(field)
     click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
     field = await await_new_field(previous)
@@ -797,9 +797,18 @@ func run() -> void:
                 check(field.region_menu.get_child_count() == 3, "missing first victory region choices")
                 if field.region_menu.get_child_count() == 3:
                     var region: Button = field.region_menu.get_child(1)
-                    check(region.text == "Advance to region 15", "wrong retail region label")
+                    check(region.text == "2   Advance to region 15", "wrong retail region label")
+                    press_key(KEY_N)
+                    check(field.house_menu.visible and not field.region_menu.visible,
+                        "house chooser left the region shortcuts active")
+                    press_key(KEY_ESCAPE)
+                    check(field.region_menu.visible and not field.house_menu.visible,
+                        "closing the house chooser did not restore region choices")
+                    press_key(KEY_2, true)
+                    press_key(KEY_9)
+                    check(current_scene == field, "modified or unlisted shortcut advanced the campaign")
                     previous_field = weakref(field)
-                    click_map(MOUSE_BUTTON_LEFT, region.get_global_rect().get_center())
+                    press_key(KEY_2)
                     field = await await_new_field(previous_field)
                     if field == null:
                         quit(1)
