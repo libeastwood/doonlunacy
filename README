@@ -377,7 +377,9 @@ map or in the cockpit. On the map, Space also pauses and resumes. While paused,
 use WASD, the middle mouse button, the wheel or saved views to inspect the battlefield.
 Click a friendly unit or building to read its condition.
 Click Options or press O to pause and open the display and cockpit controls. Use Cockpit mouse
-sensitivity to adjust steering and free look. The client remembers this setting.
+sensitivity to adjust steering and free look. Invert vertical free look reverses
+the up and down motion while you hold the right mouse button. The client
+remembers both settings.
 Fullscreen is available in graphical sessions. Close Options or press Escape to
 return to the pause controls, then press F6 or click Resume to continue.
 The cockpit shows the compass bearing and

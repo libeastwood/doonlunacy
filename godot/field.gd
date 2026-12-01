@@ -54,6 +54,7 @@ var pause_button := Button.new()
 var options_button := Button.new()
 var options_panel := VBoxContainer.new()
 var sensitivity_slider := HSlider.new()
+var invert_look_button := CheckButton.new()
 var settings_path := "user://controls.cfg"
 var settings := ConfigFile.new()
 var mouse_turn := DEFAULT_MOUSE_TURN
@@ -293,9 +294,15 @@ func build_options(buttons: HBoxContainer, column: VBoxContainer) -> void:
     sensitivity_slider.value_changed.connect(func(value: float):
         mouse_turn = DEFAULT_MOUSE_TURN * value
         sensitivity.text = "Cockpit mouse sensitivity  %d%%" % roundi(value * 100.0)
-        settings.set_value("cockpit", "sensitivity", value)
-        if settings.save(settings_path) != OK:
-            push_warning("Could not save cockpit mouse sensitivity"))
+        save_cockpit_option("sensitivity", value))
+
+    options_panel.add_child(invert_look_button)
+    invert_look_button.text = "Invert vertical free look"
+    invert_look_button.focus_mode = Control.FOCUS_NONE
+    invert_look_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    invert_look_button.button_pressed = bool(settings.get_value("cockpit", "invert_vertical", false))
+    invert_look_button.toggled.connect(func(enabled: bool):
+        save_cockpit_option("invert_vertical", enabled))
 
     if DisplayServer.get_name() != "headless":
         var fullscreen := CheckButton.new()
@@ -306,6 +313,11 @@ func build_options(buttons: HBoxContainer, column: VBoxContainer) -> void:
         fullscreen.button_pressed = get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
         fullscreen.toggled.connect(func(enabled: bool):
             get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED)
+
+func save_cockpit_option(key: String, value: Variant) -> void:
+    settings.set_value("cockpit", key, value)
+    if settings.save(settings_path) != OK:
+        push_warning("Could not save cockpit option " + key)
 
 func toggle_options() -> void:
     if options_panel.visible:
@@ -558,7 +570,10 @@ func _unhandled_input(event: InputEvent) -> void:
         if event is InputEventMouseMotion:
             if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
                 look_offset.x = wrapf(look_offset.x + event.relative.x * mouse_turn, -PI, PI)
-                look_offset.y = clampf(look_offset.y - event.relative.y * mouse_turn, -PI / 3, PI / 3)
+                var pitch: float = event.relative.y * mouse_turn
+                if not invert_look_button.button_pressed:
+                    pitch = -pitch
+                look_offset.y = clampf(look_offset.y + pitch, -PI / 3, PI / 3)
             else:
                 look_offset = Vector2.ZERO
                 heading = wrapf(heading+event.relative.x * mouse_turn,-PI,PI)
