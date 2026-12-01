@@ -402,6 +402,22 @@ struct Commander {
     std::string headingText, actionText, cityText;
     std::optional<SDL_MouseID> mouse;
     float x = 0, y = 0;
+    Uint64 lastPress = 0;
+    SPoint lastPressPoint;
+    uint8_t pressCount = 1;
+    uint8_t clicks(const SDL_MouseButtonEvent& event, bool down) {
+        if (event.clicks || event.button != SDL_BUTTON_LEFT)
+            return event.clicks;
+        if (down) {
+            const auto p = point();
+            const bool twice = lastPress && event.timestamp - lastPress < SDL_MS_TO_NS(500) &&
+                std::abs(p.x - lastPressPoint.x) <= 4 && std::abs(p.y - lastPressPoint.y) <= 4;
+            pressCount = twice ? 2 : 1;
+            lastPress = twice ? 0 : event.timestamp;
+            lastPressPoint = p;
+        }
+        return pressCount;
+    }
     size_t design = 0;
     std::unique_ptr<Image> surface;
     static void label(Label &l, std::string &old, std::string text) {
@@ -681,6 +697,7 @@ struct MultiplayerGame::Match final : Widget {
                 return true;
             it = std::find_if(seats.begin(), seats.end(), [](const Commander &s) { return !s.mouse; });
             if (it != seats.end()) {
+                it->lastPress = 0;
                 it->mouse = id;
                 focusKeyboard(*it);
             }
@@ -699,7 +716,8 @@ struct MultiplayerGame::Match final : Widget {
         } else {
             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                 focusKeyboard(*it);
-            it->click(e.button.button, it->point(), e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, e.button.clicks);
+            const bool down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+            it->click(e.button.button, it->point(), down, it->clicks(e.button, down));
         }
         return true;
     }

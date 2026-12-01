@@ -580,7 +580,7 @@ void splitScreen() {
           GameMan::Instance()->GetPlayer(HOUSE_HARKONNEN).getCredits() == 5000,
           "split lobby difficulty or second human funds incorrect");
     auto event = [&](SDL_MouseID id, uint32_t type, float dx = 0, float dy = 0,
-                     uint8_t button = SDL_BUTTON_LEFT) {
+                     uint8_t button = SDL_BUTTON_LEFT, Uint64 rawTime = 0) {
         SDL_Event e{};
         e.type = type;
         if (type == SDL_EVENT_MOUSE_MOTION) {
@@ -592,7 +592,8 @@ void splitScreen() {
         else {
             e.button.which = id;
             e.button.button = button;
-            e.button.clicks = 1;
+            e.button.clicks = rawTime ? 0 : 1;
+            e.button.timestamp = rawTime;
         }
         check(SDL_PushEvent(&e), "SDL rejected a mouse event");
         Application::Instance()->HandleEvents();
@@ -603,6 +604,40 @@ void splitScreen() {
     KeyInput road{SDLK_R, SDL_KMOD_SHIFT}, cancel{SDLK_ESCAPE, SDL_KMOD_NONE};
     auto *panel = Application::Instance()->RootWidget();
     const SPoint center{size.x / 4, size.y / 2};
+    // Interleave two raw-device double clicks on different houses' units.
+    auto& world = *GameMan::Instance();
+    std::array<std::vector<ObjectPtr>, 2> matching;
+    std::array<SPoint, 2> points;
+    for (unsigned seat = 0; seat < 2; ++seat) {
+        const auto view = match->viewport(seat);
+        std::map<std::string, std::vector<ObjectPtr>> visible;
+        for (auto group = world.getObjectsBegin(); group != world.getObjectsEnd(); ++group)
+            for (const auto& [id, unit] : group->second) {
+                const auto tile = unit->getPosition();
+                if (unit->getOwner().getHouse() == (seat ? HOUSE_HARKONNEN : HOUSE_ATREIDES) &&
+                    unit->hasAttribute(OBJECT_UNIT) && view.contains(tile) &&
+                    world.GetMap()->getCell(tile)->getObject() == unit)
+                    visible[unit->getObjectName()].push_back(unit);
+            }
+        for (const auto& [type, units] : visible)
+            if (units.size() >= 2) { matching[seat] = units; break; }
+        check(!matching[seat].empty(), "expected matching units on both split maps");
+        points[seat] = (matching[seat].front()->getPosition() - view.getPosition()) * BLOCKSIZE +
+                       SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+        event(seat ? 61 : 31, SDL_EVENT_MOUSE_MOTION, points[seat].x - center.x, points[seat].y - center.y);
+    }
+    for (unsigned press = 0; press < 2; ++press)
+        for (unsigned seat = 0; seat < 2; ++seat) {
+            const auto id = seat ? 61 : 31;
+            const auto time = SDL_MS_TO_NS(1000 + 100 * press + 10 * seat);
+            event(id, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_LEFT, time);
+            event(id, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_LEFT, time + 1);
+            check(matching[seat].front()->getStatus(STATUS_SELECTED), "raw click missed the unit");
+            check(bool(matching[seat][1]->getStatus(STATUS_SELECTED)) == bool(press),
+                  "double click did not select matching units for the correct seat");
+        }
+    for (unsigned seat = 0; seat < 2; ++seat)
+        event(seat ? 61 : 31, SDL_EVENT_MOUSE_MOTION, center.x - points[seat].x, center.y - points[seat].y);
     for (unsigned seat = 0; seat < 2; ++seat) {
         const auto yard = yardOnScreen(*match, seat, seat ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
         const auto mouse = seat ? 61 : 31;
