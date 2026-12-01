@@ -9,7 +9,7 @@ class HScale;
 class OptionsMenuState  : public MainMenuBaseState 
 {
     public:
-      OptionsMenuState();
+      explicit OptionsMenuState(bool cityRules = false);
 
       void doMusic();
       void doOptions();

@@ -120,6 +120,7 @@ void GameMan::Clear()
     m_cityForces = {};
     m_cityPrices.clear();
     m_cityClock = 0;
+    m_cityPlaneBuildTime = true;
     m_cityRoads.clear();
     m_districts.clear();
     m_breach.reset();

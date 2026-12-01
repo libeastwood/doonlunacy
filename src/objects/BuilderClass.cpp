@@ -96,7 +96,11 @@ const char* BuilderClass::airportOrderBlock() const
                 ++planes;
         }
     }
-    return planes >= 10 ? "Plane limit: 10" : nullptr;
+    if (planes >= 10)
+        return "Plane limit: 10";
+    if (!game.cityPlaneBuildTime() && !getOwner().getMap()->getCell(airportRunway())->allowsUnit(true))
+        return "Runway blocked";
+    return nullptr;
 }
 
 bool BuilderClass::canProduceUnit(std::size_t option) const
@@ -114,6 +118,12 @@ bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
     const int spiceBefore = player.getStoredSpice();
     if (!player.spendCredits(recipe.cost))
         return false;
+    if (getObjectName() == "Airport" && recipe.unit == "City Airplane" && !GameMan::Instance()->cityPlaneBuildTime()) {
+        if (launchCityAirplane())
+            return true;
+        player.refundCredits(recipe.cost, spiceBefore - player.getStoredSpice());
+        return false;
+    }
     m_reservedSpice = spiceBefore - player.getStoredSpice();
     m_queuedOption = option;
     m_trainingTime = recipe.seconds;
@@ -214,6 +224,28 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
     return true;
 }
 
+SPoint BuilderClass::airportRunway() const
+{
+    const auto centre = getPosition() + getSize() / (2 * BLOCKSIZE);
+    const auto runway = centre + SPoint(3, 0);
+    return getOwner().getMap()->cellExists(runway) ? runway : centre;
+}
+
+bool BuilderClass::launchCityAirplane()
+{
+    const auto runway = airportRunway();
+    auto* map = getOwner().getMap();
+    if (!map->getCell(runway)->allowsUnit(true))
+        return false;
+    auto plane = std::dynamic_pointer_cast<UnitClass>(getOwner().placeUnit("City Airplane", runway));
+    if (!plane)
+        return false;
+    const bool westbound = runway.x > map->w - 20;
+    plane->setAngle(westbound ? LEFT : RIGHT);
+    plane->setDestination(SPoint(westbound ? 0 : map->w - 1, runway.y) * BLOCKSIZE + BLOCKSIZE / 2);
+    return true;
+}
+
 void BuilderClass::update(float dt)
 {
     StructureClass::update(dt);
@@ -225,23 +257,10 @@ void BuilderClass::update(float dt)
         return;
 
     const auto& unit = m_units[m_queuedOption].unit;
-    if (unit == "City Airplane" && getObjectName() == "Airport") {
-        const auto centre = getPosition() + getSize() / (2 * BLOCKSIZE);
-        auto* map = getOwner().getMap();
-        auto runway = centre + SPoint(3, 0);
-        if (!map->cellExists(runway))
-            runway = centre;
-        if (!map->getCell(runway)->allowsUnit(true))
-            return;
-        auto plane = std::dynamic_pointer_cast<UnitClass>(getOwner().placeUnit(unit, runway));
-        if (!plane)
-            return;
-        const bool westbound = runway.x > map->w - 20;
-        plane->setAngle(westbound ? LEFT : RIGHT);
-        plane->setDestination(SPoint(westbound ? 0 : map->w - 1, runway.y) * BLOCKSIZE + BLOCKSIZE / 2);
-    } else if (!deployUnitNearby(unit.c_str()))
-        return;
-    m_producing = false;
+    const bool deployed = unit == "City Airplane" && getObjectName() == "Airport"
+        ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
+    if (deployed)
+        m_producing = false;
 }
 
 // vim:ts=8:sw=4:et

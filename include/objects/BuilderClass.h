@@ -45,6 +45,8 @@ class BuilderClass : public StructureClass
         bool placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const;
 
     private:
+        SPoint airportRunway() const;
+        bool launchCityAirplane();
         std::vector<ConstructionOption> m_options;
         std::vector<UnitProduction> m_units;
         std::size_t m_queuedOption = 0;
