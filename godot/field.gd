@@ -1186,26 +1186,29 @@ func update_build_menu(orders_enabled: bool) -> void:
                 button.pressed.connect(begin_placement.bind(i))
             build_menu.add_child(button)
     menu_plans = plans
-    var pending := not plans.is_empty() and production_order_pending()
+    var pending := pending_production_status() if not plans.is_empty() else ""
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
-        build_menu.get_child(i).disabled = paused or pending or not bool(plan.get("available", credits >= plan.cost))
+        build_menu.get_child(i).disabled = paused or not pending.is_empty() or not bool(plan.get("available", credits >= plan.cost))
     build_panel.visible = not menu_plans.is_empty() and not options_panel.visible and not house_menu.visible
     build_scroll.visible = placing < 0
     build_menu.visible = build_panel.visible and placing < 0
     cancel_build_button.visible = placing >= 0
     cancel_build_button.disabled = paused or placement_pending
     var builder: Dictionary = actors.get(selected, {})
-    production_status.visible = build_panel.visible and placing < 0 and not builder.queued.is_empty()
-    cancel_training_button.visible = production_status.visible and builder.get("can_cancel_training", false)
-    cancel_training_button.disabled = paused or pending
+    var training: bool = build_panel.visible and placing < 0 and not builder.queued.is_empty()
+    production_status.visible = training or (build_panel.visible and not pending.is_empty())
+    cancel_training_button.visible = training and builder.get("can_cancel_training", false)
+    cancel_training_button.disabled = paused or not pending.is_empty()
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name
         else:
             build_title.text = "%s · %s" % [builder.kind,
                 "Production" if menu_plans[0].has("available") else "Construction"]
-            if production_status.visible:
+            if not pending.is_empty():
+                production_status.text = pending
+            elif training:
                 production_status.text = ("Clear the exit for %s" if builder.exit_blocked else "Producing %s") % builder.queued
                 if not builder.exit_blocked and builder.production_percent >= 0:
                     production_status.text += " · %d%%" % builder.production_percent
@@ -1217,17 +1220,19 @@ func update_build_menu(orders_enabled: bool) -> void:
         build_panel.reset_size()
     mode_button.visible = menu_plans.is_empty()
 
-func production_order_pending() -> bool:
-    return bridge != null and (bridge.has_pending_order("produce %d" % selected) or
-        bridge.has_pending_order("cancel_training %d" % selected))
+func pending_production_status() -> String:
+    if bridge == null: return ""
+    if bridge.has_pending_order("produce %d" % selected): return "Waiting to start training…"
+    if bridge.has_pending_order("cancel_training %d" % selected): return "Waiting to cancel training…"
+    return ""
 
 func cancel_training() -> void:
-    if paused or not cancel_training_button.is_visible_in_tree() or production_order_pending(): return
+    if paused or not cancel_training_button.is_visible_in_tree() or not pending_production_status().is_empty(): return
     bridge.order("cancel_training %d" % selected)
     update_hud()
 
 func request_production(index: int) -> void:
-    if paused or not build_menu.is_visible_in_tree() or production_order_pending(): return
+    if paused or not build_menu.is_visible_in_tree() or not pending_production_status().is_empty(): return
     bridge.order("produce %d %d" % [selected, index])
     update_hud()
 
