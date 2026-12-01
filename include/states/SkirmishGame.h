@@ -28,6 +28,7 @@ class SkirmishGameState : public GameMenuState {
         bool cityGame() const { return m_mode == Mode::City || m_mode == Mode::CityCampaign; }
         void updateHud();
         void updateProductionButton();
+        void cycleBuildChoice(bool backwards);
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
@@ -45,6 +46,7 @@ class SkirmishGameState : public GameMenuState {
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
         BoringButton* m_pauseButton = nullptr;
         std::size_t m_buildChoice = 0;
+        BoringButton* m_previousBuildButton = nullptr;
         BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
         BoringButton* m_restartButton = nullptr;

@@ -324,6 +324,19 @@ void SkirmishGameState::updateHud()
     m_mapWidget->setOrdersEnabled(!finished && !m_paused);
 }
 
+void SkirmishGameState::cycleBuildChoice(bool backwards)
+{
+    const auto builder = m_mapWidget->getSelectedBuilder();
+    if (!builder || m_paused || m_mapWidget->isPlacingBuilding() || m_outcome != SkirmishOutcome::Ongoing)
+        return;
+    const auto count = builder->constructionOptions().empty() ? builder->unitOptions().size() :
+                                                               builder->constructionOptions().size();
+    if (count > 1) {
+        m_buildChoice = (m_buildChoice + (backwards ? count - 1 : 1)) % count;
+        updateProductionButton();
+    }
+}
+
 void SkirmishGameState::updateProductionButton()
 {
     if (m_overlayButton && m_overlayButton->getCaption() != m_mapWidget->cityOverlayName())
@@ -331,6 +344,7 @@ void SkirmishGameState::updateProductionButton()
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
     if (m_mapWidget->canToggleCockpit()) {
+        m_previousBuildButton->setVisible(false);
         m_nextBuildButton->setVisible(false);
         const char* caption = m_mapWidget->inCockpit() ? "Return (P)" : "Pilot (P)";
         if (m_productionButton->getCaption() != caption)
@@ -340,16 +354,15 @@ void SkirmishGameState::updateProductionButton()
         return;
     }
     const auto builder = m_mapWidget->getSelectedBuilder();
-    if (builder && !builder->unitOptions().empty())
-        m_buildChoice %= builder->unitOptions().size();
-    const auto* recipe = builder ? builder->getUnitProduction(m_buildChoice) : nullptr;
     const bool construction = builder && !builder->constructionOptions().empty();
-    const char* nextCaption = construction ? "Next building" : "Next unit";
-    if (m_nextBuildButton->getCaption() != nextCaption)
-        m_nextBuildButton->setCaption(nextCaption);
-    m_nextBuildButton->setVisible(builder && (builder->constructionOptions().size() > 1 || builder->unitOptions().size() > 1) &&
-                                  m_outcome == SkirmishOutcome::Ongoing);
-    m_nextBuildButton->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
+    const auto count = !builder ? 0 : construction ? builder->constructionOptions().size() : builder->unitOptions().size();
+    if (count > 0)
+        m_buildChoice %= count;
+    const auto* recipe = builder && !construction ? builder->getUnitProduction(m_buildChoice) : nullptr;
+    for (auto* button : {m_previousBuildButton, m_nextBuildButton}) {
+        button->setVisible(count > 1 && m_outcome == SkirmishOutcome::Ongoing);
+        button->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
+    }
     if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
     {
         m_productionButton->cancelInput();
@@ -360,7 +373,6 @@ void SkirmishGameState::updateProductionButton()
     std::string caption;
     bool available = false;
     if (construction) {
-        m_buildChoice %= builder->constructionOptions().size();
         const auto& plan = builder->constructionOptions()[m_buildChoice];
         available = builder->canBuild(m_buildChoice) && !m_mapWidget->isPlacingBuilding();
         if (m_mapWidget->isLayingRoad())
@@ -437,15 +449,17 @@ void SkirmishGameState::draw()
     });
     m_sideBarFrame->addChild(m_productionButton);
 
-    m_nextBuildButton = new SkirmishButton("Next building");
-    m_nextBuildButton->setSize(SPoint(124, 20));
-    m_nextBuildButton->setPosition(SPoint(8, 22));
-    m_nextBuildButton->setVisible(false);
-    m_nextBuildButton->onClick.connect([this] {
-        ++m_buildChoice;
-        updateProductionButton();
-    });
-    m_sideBarFrame->addChild(m_nextBuildButton);
+    auto addCycleButton = [this](const char* caption, int x, bool backwards) {
+        auto* button = new SkirmishButton(caption);
+        button->setSize(SPoint(60, 20));
+        button->setPosition(SPoint(x, 22));
+        button->setVisible(false);
+        button->onClick.connect([this, backwards] { cycleBuildChoice(backwards); });
+        m_sideBarFrame->addChild(button);
+        return button;
+    };
+    m_previousBuildButton = addCycleButton("Previous", 8, true);
+    m_nextBuildButton = addCycleButton("Next", 72, false);
 
     if (cityGame()) {
         const auto taxButton = [this](const char* label, int x, int delta) {
