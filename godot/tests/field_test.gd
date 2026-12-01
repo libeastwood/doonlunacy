@@ -453,6 +453,11 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     if not field.build_menu.visible: return
     check(field.selection_label.visible and field.selection_label.text.begins_with(yard.kind) and
         field.selection_label.text.contains("Health "), "yard displayed the wrong selection details")
+    var panel_bounds: Rect2 = field.build_panel.get_global_rect()
+    check(field.build_panel.visible and panel_bounds.position.x > root.get_visible_rect().size.x * .5
+        and panel_bounds.end.x <= root.get_visible_rect().size.x, "construction panel is not docked on screen")
+    click_map(MOUSE_BUTTON_LEFT, field.build_title.get_global_rect().get_center())
+    check(field.selected == yard.id, "clicking the construction panel changed the map selection")
     var build: Button = field.build_menu.get_child(0)
     check(build.text.contains("Refinery") and not build.disabled, "refinery plan unavailable")
     var funds: int = field.credits
@@ -469,8 +474,12 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     check(field.paused and field.placing == 0 and field.bridge.orders == pending_before_pause, "pause submitted the building")
     press_key(KEY_F6)
     check(field.placing == 0 and field.footprint.visible, "resume lost the building footprint")
-    click_map(MOUSE_BUTTON_RIGHT, occupied)
-    check(field.placing < 0 and field.credits == funds, "cancelled plan charged the player")
+    await process_frame
+    check(field.cancel_build_button.is_visible_in_tree(), "placement did not offer a cancel button")
+    click_map(MOUSE_BUTTON_LEFT, field.cancel_build_button.get_global_rect().get_center())
+    check(field.placing < 0 and field.credits == funds and field.bridge.orders == pending_before_pause,
+        "cancel button submitted a building order")
+    await process_frame
     click_map(MOUSE_BUTTON_LEFT, button_point)
     click_map(MOUSE_BUTTON_LEFT, occupied)
     await await_feedback(field, "Cannot build there. Check rock, space and credits.")

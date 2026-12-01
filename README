@@ -402,9 +402,11 @@ Press V to center the next vehicle you can drive, or Shift+V for the previous on
 Press G to select and center an owned Construction Yard. Press it again to cycle
 through yards, or Shift+G to cycle backwards. In the field trial, G selects the refinery.
 To meet the first mission's spice quota, select the Construction Yard and
-click Build Refinery. While placing, use middle drag and the wheel to inspect
+click Build Refinery in the right-hand construction panel. Scroll inside the
+panel to browse a long list. While placing, use middle drag and the wheel to inspect
 the site. Move the footprint onto open rock near the base and
-left-click to place it. Right-click or Escape cancels placement. The refinery
+left-click to place it. Use Cancel placement in the panel, right-click or press
+Escape to cancel. The refinery
 deploys its harvester and credits its deliveries. The HUD shows construction
 funds, stored spice and the mission quota. The simulation stops at victory
 or defeat. Press R or click Replay mission or Retry mission to start again with the
