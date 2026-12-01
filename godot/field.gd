@@ -9,6 +9,7 @@ const DOCK := Vector3(-5.8, 0, 2.4)
 const FIELD_HALF := 24.0
 const TILE := 2.0
 const DEFAULT_MOUSE_TURN := .0025
+const DEFAULT_COCKPIT_FOV := 76.0
 
 var camera := Camera3D.new()
 var actors: Dictionary = {}
@@ -56,6 +57,7 @@ var options_button := Button.new()
 var options_panel := VBoxContainer.new()
 var sensitivity_slider := HSlider.new()
 var invert_look_button := CheckButton.new()
+var cockpit_fov_slider := HSlider.new()
 var settings_path := "user://controls.cfg"
 var settings := ConfigFile.new()
 var mouse_turn := DEFAULT_MOUSE_TURN
@@ -304,6 +306,22 @@ func build_options(buttons: HBoxContainer, column: VBoxContainer) -> void:
     invert_look_button.button_pressed = bool(settings.get_value("cockpit", "invert_vertical", false))
     invert_look_button.toggled.connect(func(enabled: bool):
         save_cockpit_option("invert_vertical", enabled))
+
+    var fov_label := Label.new()
+    options_panel.add_child(fov_label)
+    options_panel.add_child(cockpit_fov_slider)
+    cockpit_fov_slider.focus_mode = Control.FOCUS_NONE
+    cockpit_fov_slider.custom_minimum_size.x = 196
+    cockpit_fov_slider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    cockpit_fov_slider.min_value = 55
+    cockpit_fov_slider.max_value = 100
+    cockpit_fov_slider.step = 1
+    cockpit_fov_slider.value = float(settings.get_value("cockpit", "fov", DEFAULT_COCKPIT_FOV))
+    fov_label.text = "Cockpit field of view  %d°" % roundi(cockpit_fov_slider.value)
+    cockpit_fov_slider.value_changed.connect(func(value: float):
+        fov_label.text = "Cockpit field of view  %d°" % roundi(value)
+        if pilot >= 0: update_camera()
+        save_cockpit_option("fov", value))
 
     if DisplayServer.get_name() != "headless":
         var fullscreen := CheckButton.new()
@@ -898,7 +916,7 @@ func update_camera() -> void:
         if a.max_health > 0:
             instruments.text += "     Hull %d%%" % health_percent(a)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-        camera.fov = 76
+        camera.fov = cockpit_fov_slider.value
         var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
         camera.position = eye
         var view_offset := look_offset
