@@ -1188,15 +1188,16 @@ func update_build_menu(orders_enabled: bool) -> void:
     menu_plans = plans
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
-        build_menu.get_child(i).disabled = not bool(plan.get("available", credits >= plan.cost))
-    build_panel.visible = not paused and not menu_plans.is_empty()
+        build_menu.get_child(i).disabled = paused or not bool(plan.get("available", credits >= plan.cost))
+    build_panel.visible = not menu_plans.is_empty() and not options_panel.visible and not house_menu.visible
     build_scroll.visible = placing < 0
     build_menu.visible = build_panel.visible and placing < 0
     cancel_build_button.visible = placing >= 0
-    cancel_build_button.disabled = placement_pending
+    cancel_build_button.disabled = paused or placement_pending
     var builder: Dictionary = actors.get(selected, {})
     production_status.visible = build_panel.visible and placing < 0 and not builder.queued.is_empty()
     cancel_training_button.visible = production_status.visible and builder.get("can_cancel_training", false)
+    cancel_training_button.disabled = paused
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name

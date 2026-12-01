@@ -391,6 +391,8 @@ Space fires, P/Escape releases. F6 or the Pause button freezes play on the
 map or in the cockpit. On the map, Space also pauses and resumes. While paused,
 use WASD, the middle mouse button, the wheel or saved views to inspect the battlefield.
 Click a friendly unit or building to read its condition.
+While paused in a campaign, the right panel shows the selected building's plans and
+production status. Resume to place buildings, train units or cancel a plan or order.
 Click Options or press O to pause and open the display and cockpit controls. Use Cockpit mouse
 sensitivity to adjust steering and free look. Invert vertical free look reverses
 the up and down motion while you hold the right mouse button. Cockpit field
