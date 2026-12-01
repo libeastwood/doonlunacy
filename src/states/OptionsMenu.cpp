@@ -1,4 +1,5 @@
 #include <boost/bind.hpp>
+#include <algorithm>
 
 #include "states/OptionsMenu.h"
 
@@ -7,13 +8,15 @@
 #include "SoundPlayer.h"
 
 #include "gui2/Button.h"
+#include "gui2/Frame.h"
+#include "gui2/Label.h"
 #include "gui2/HScale.h"
 #include "gui2/VBox.h"
 
 OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
 {
     std::string m_caption;
-    UPoint resolution = set->GetResolution();    
+    UPoint resolution = set->GetResolution();
 
     set->GetFullScreen() ? m_caption = "Fullscreen" : m_caption = "Window mode";
         
@@ -88,22 +91,25 @@ OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
    
     m_vbox->addChild(m_butEmuOpl);
 */
+    auto* speedLabel = new Label("Game speed");
+    speedLabel->setSize(SPoint(bw, bh));
+    m_vbox->addChild(speedLabel);
+    m_hscaleGameSpeed = new HScale(1, 10, std::clamp(set->GetGameSpeed(), 1, 10));
+    m_vbox->addChild(m_hscaleGameSpeed);
+
     m_butOk = new BoringButton("Ok");
     m_butOk->setSize(UPoint(bw, bh));
     m_butOk->onClick.connect(
             boost::bind(&OptionsMenuState::doOk, this) );
    
     m_vbox->addChild(m_butOk);
+}
 
-    m_hscaleGameSpeed = new HScale(1, 10, set->GetGameSpeed());
-    m_hscaleGameSpeed->setSize(SPoint(bw, bh));
-    m_vbox->addChild(m_hscaleGameSpeed);
-
-    m_vbox->fit(2);
-    uint16_t x = (resolution.x / 2) - 
-                (m_vbox->w / 2);
-    m_vbox->setPosition(UPoint(x - 5, 312));
-    m_vbox->reshape();
+void OptionsMenuState::resize()
+{
+    MainMenuBaseState::resize();
+    const int bottom = set->GetResolution().y - m_menuFrame->h;
+    m_menuFrame->y = std::clamp(m_menuFrame->y, 0, std::max(0, bottom));
 }
 
 //FIXME: doSound, doMusic,doScreenMode and future functions with bool value could be
@@ -152,6 +158,8 @@ void OptionsMenuState::doOptions()
 void OptionsMenuState::doOk()
 {
     assert(mp_parent != NULL);
+    set->SetGameSpeed(m_hscaleGameSpeed->value());
+    set->save();
     PopState();
 }
 

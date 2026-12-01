@@ -68,7 +68,6 @@ class Settings: public Singleton<Settings>
 {
 	friend class Singleton<Settings>;
 	friend class SoundPlayer;
-	friend class HScale;
 	protected:
 	Settings();
 
@@ -127,6 +126,7 @@ class Settings: public Singleton<Settings>
 	void ParseOptions(int argc, char* argv[]);
 
 	inline int GetGameSpeed() { return m_networkGameSpeed.value_or(m_gameSpeed); }
+	void SetGameSpeed(int speed);
 	void setNetworkGameSpeed(std::optional<int> speed) { m_networkGameSpeed = speed; }
 
 	inline int GetMaxSearchPath() { return m_maxPathSearch; }

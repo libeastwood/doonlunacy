@@ -155,8 +155,8 @@ python/city_ai.py configures the strategy mode, tempo, weights and house ratios.
 The default is Fixed:Tuned,Swarm. Random mode draws once per house and scenario.
 
 
-During a battle, click Options to open the game settings. Choose Ok to return
-to the same battle.
+During a battle, click Options to open the game settings. Adjust Game speed
+with + or - and choose Ok to save the setting and return to the same battle.
 
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click

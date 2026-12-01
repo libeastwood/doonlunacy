@@ -236,11 +236,20 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const SPoint soundToggle(screen.x / 2, screen.y / 2 + 91 + 2 * 22);
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (8 * 22 + 55)) + 55;
+    const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
     click(soundToggle);
-    click(SPoint(screen.x / 2, screen.y / 2 + 91 + 5 * 22)); // Ok.
+    const int oldSpeed = settings->GetGameSpeed();
+    const bool increaseSpeed = oldSpeed < 10;
+    const int updatedSpeed = oldSpeed + (increaseSpeed ? 1 : -1);
+    const int scaleLeft = screen.x / 2 - 90 - 15 + 9;
+    click(SPoint(scaleLeft + (increaseSpeed ? 10 : 30), optionsRow + 6 * 22));
+    click(SPoint(screen.x / 2, optionsRow + 7 * 22)); // Ok.
+    require(settings->GetGameSpeed() == updatedSpeed, "game speed did not apply on return from Options");
+    require(ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
+            std::to_string(updatedSpeed) + ",") != std::string::npos, "game speed did not save");
     frame();
     require(active("SkirmishGameState") && game.GetMap() == map &&
             player.getCredits() == creditsBeforeOptions && yard->getStatus(STATUS_SELECTED),

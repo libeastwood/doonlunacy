@@ -2,6 +2,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 #include "Application.h"
@@ -235,6 +236,15 @@ EMUOPL Settings::ToggleEmuOpl(){
     m_updated = true;
     return (EMUOPL)m_emuOpl;
 
+}
+
+void Settings::SetGameSpeed(int speed)
+{
+    speed = std::clamp(speed, 1, 10);
+    if (speed == m_gameSpeed)
+        return;
+    local["config"]["game_speed"] = m_gameSpeed = speed;
+    m_updated = true;
 }
 
 UPoint Settings::ToggleResolution() {

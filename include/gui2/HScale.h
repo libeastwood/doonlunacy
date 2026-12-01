@@ -10,6 +10,7 @@ class HScale : public Container
   public:
     HScale(int min, int max, int value);
     ~HScale();
+    int value() const { return m_value; }
 
     void draw(Image& dest, SPoint off);
 
