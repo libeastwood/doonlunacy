@@ -8,6 +8,7 @@
 
 #include "Application.h"
 #include "CampaignCheckpoint.h"
+#include "Colours.h"
 #include "DataCache.h"
 #include "GameData.h"
 #include "GameMan.h"
@@ -298,16 +299,32 @@ void checkCity()
         click(previousPlan);
     click(SPoint(screen.x - 72, sidebarY + 10));
     const int beforeRoad = player.getCredits();
+    const auto pixelForTile = [&](SPoint tile) {
+        return (tile - view.getPosition()) * BLOCKSIZE + SPoint(0, 56);
+    };
+    const SPoint tileCenter(BLOCKSIZE / 2, BLOCKSIZE / 2);
+    const auto expectOutline = [&](SPoint tile, uint32_t colour) {
+        const auto corner = pixelForTile(tile);
+        widget->handleMotion(corner + tileCenter);
+        auto* app = Application::Instance();
+        widget->draw(app->Screen(), {});
+        const auto observed = app->Screen().getPixel(corner + SPoint(BLOCKSIZE / 2, 0));
+        require(observed == colour, "wrong construction footprint colour: expected " + std::to_string(colour) +
+                ", got " + std::to_string(observed));
+    };
+    expectOutline(yard->getPosition(), COLOUR_RED);
+    click(pixelForTile(yard->getPosition()) + tileCenter);
+    require(player.getCredits() == beforeRoad, "invalid road changed credits");
     bool sidebarRoadPlaced = false;
     for (int y = view.y; y < view.y + view.h && !sidebarRoadPlaced; ++y)
         for (int x = view.x; x < view.x + view.w && !sidebarRoadPlaced; ++x) {
             const SPoint tile(x, y);
-            if (map->getCell(tile)->roadOwner() >= 0)
+            const auto pixel = pixelForTile(tile) + tileCenter;
+            if (pixel.x >= screen.x - 144 || pixel.y >= screen.y ||
+                !map->getCell(tile)->isExplored(player.getPlayerNumber()) ||
+                !yard->canPlaceBuilding(tile, road - options.begin()))
                 continue;
-            const auto pixel = (tile - view.getPosition()) * BLOCKSIZE +
-                               SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
-            if (pixel.x >= screen.x - 144 || pixel.y >= screen.y)
-                continue;
+            expectOutline(tile, COLOUR_LIGHTGREEN);
             click(pixel);
             sidebarRoadPlaced = map->getCell(tile)->roadOwner() == player.getHouse();
         }

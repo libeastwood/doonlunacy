@@ -101,9 +101,10 @@ bool BuilderClass::canBuild(std::size_t option) const
            getOwner().getCredits() >= m_options[option].cost;
 }
 
-bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const
+bool BuilderClass::canPlaceBuilding(SPoint tile, std::size_t option) const
 {
-    if (player != getOwner() || !canBuild(option))
+    const auto& player = getOwner();
+    if (!canBuild(option) || !player.getMap())
         return false;
 
     auto* map = player.getMap();
@@ -138,9 +139,16 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
                               map->getCell(adjacent)->roadOwner() == player.getHouse();
             }
         }
-    if (!touchesBase)
+    return touchesBase;
+}
+
+bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const
+{
+    if (player != getOwner() || !canPlaceBuilding(tile, option))
         return false;
 
+    const auto& plan = m_options[option];
+    auto* map = player.getMap();
     if (plan.structure == "Road") {
         GameMan::Instance()->addCityRoad(tile, player.getHouse());
         player.spendCredits(plan.cost);

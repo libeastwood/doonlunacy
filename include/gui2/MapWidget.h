@@ -78,6 +78,7 @@ class MapWidget : public Widget {
     bool submit(const PlayerOrder& order);
     void clearSelection();
     void drawCityOverlay(Image& dest, SPoint origin, const Rect& view);
+    void drawPlacementFootprint(Image& dest, SPoint origin);
     enum class Overlay { None, Power, Traffic, Pollution, Land, Crime, Population, Windtraps, Count };
     int m_cityHudPage = 0;
     Overlay m_overlay = Overlay::None;
@@ -103,6 +104,7 @@ class MapWidget : public Widget {
     };
     void paintRoadTo(SPoint tile);
     std::optional<Placement> m_buildingPlacement;
+    std::optional<SPoint> m_pointer;
     KeyModifiers m_modPressed;
     SPoint m_selectStart;
     SPoint m_selectEnd;

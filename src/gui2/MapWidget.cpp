@@ -5,6 +5,7 @@
 #include "Network/MatchOrders.h"
 
 #include "Application.h"
+#include "Colours.h"
 #include "FontManager.h"
 #include "GameMan.h"
 #include "Gfx.h"
@@ -113,6 +114,7 @@ MapWidget::~MapWidget()
 
 bool MapWidget::handleMotion(SPoint p)
 {
+    m_pointer = contains(p) ? std::optional(p) : std::nullopt;
     m_edgeScroll = SPoint(0, 0);
     if (!m_pilot.expired()) {
         if (m_dragX) {
@@ -161,6 +163,7 @@ bool MapWidget::handleMotion(SPoint p)
 
 void MapWidget::cancelInput()
 {
+    m_pointer.reset();
     leaveCockpit();
     m_panAnchor.reset();
     m_buildingPlacement.reset();
@@ -902,6 +905,25 @@ void MapWidget::drawCityOverlay(Image& dest, SPoint origin, const Rect& view)
         }
 }
 
+void MapWidget::drawPlacementFootprint(Image& dest, SPoint origin)
+{
+    if (!m_buildingPlacement || !m_pointer || sendOrder)
+        return;
+    const auto& placement = *m_buildingPlacement;
+    auto* game = GameMan::Instance();
+    const auto builder = std::dynamic_pointer_cast<BuilderClass>(game->getObject(placement.builder));
+    if (!builder || placement.option >= builder->constructionOptions().size())
+        return;
+    const auto tile = m_view + (*m_pointer - getPosition()) / BLOCKSIZE;
+    if (!isExplored(*game->GetMap(), tile, game->LocalPlayer()))
+        return;
+    const auto& plan = builder->constructionOptions()[placement.option];
+    const Rect footprint(origin + (tile - m_view) * BLOCKSIZE, plan.footprint * BLOCKSIZE);
+    auto outline = footprint.intersectRect(Rect(origin, getSize()));
+    if (outline.w > 1 && outline.h > 1)
+        dest.drawRect(outline, builder->canPlaceBuilding(tile, placement.option) ? COLOUR_LIGHTGREEN : COLOUR_RED);
+}
+
 void MapWidget::draw(Image& dest, SPoint off)
 {
     GameMan* gman = GameMan::Instance();
@@ -963,6 +985,7 @@ void MapWidget::draw(Image& dest, SPoint off)
         if ((*iter).second->isOnScreen(Rect(m_view.x*BLOCKSIZE, m_view.y*BLOCKSIZE, w, h)))
 	    (*iter).second->drawSelectionBox(dest);
 
+    drawPlacementFootprint(dest, off + getPosition());
 
     if (m_mouseButtonDown && m_selectEnd != m_selectStart)
     {
