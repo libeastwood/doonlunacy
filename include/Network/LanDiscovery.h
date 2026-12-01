@@ -1,6 +1,7 @@
 #pragma once
 
 #include <enet/enet.h>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -22,6 +23,7 @@ public:
     struct Details {
         int mission;
         bool duel;
+        std::string mapName{};
         bool operator==(const Details&) const = default;
     };
     struct Announcement {
@@ -87,28 +89,36 @@ public:
     }
     std::optional<Announcement> receive() {
         if (!available()) return {};
-        std::array<unsigned char, 11> bytes{};
+        std::array<unsigned char, 11 + maxName> bytes{};
         ENetBuffer buffer{};
         buffer.data = bytes.data();
         buffer.dataLength = bytes.size();
         ENetAddress source{};
         const int length = enet_socket_receive(socket, &source, &buffer, 1);
-        if ((length != 8 && length != 10) ||
+        const bool named = length > 10 && length <= 10 + maxName && bytes[5] == 3;
+        if ((!named && length != 8 && length != 10) ||
             std::memcmp(bytes.data(), signature.data(), signature.size()) != 0 ||
-            bytes[5] > 1 || (bytes[5] == 1 && length != 8)) return {};
+            (!named && bytes[5] > 1) || (bytes[5] == 1 && length != 8)) return {};
         const uint16_t port = (bytes[6] << 8) | bytes[7];
         char ip[16];
         if (!port || enet_address_get_host_ip(&source, ip, sizeof(ip)) < 0) return {};
         Announcement announcement{{ip, port}, {}, bytes[5] == 1};
-        if (length == 10) {
+        if (length >= 10) {
             if (bytes[8] < 1 || bytes[8] > 10 || bytes[9] > 1) return {};
             announcement.details = Details{bytes[8], bytes[9] == 1};
+            if (named) {
+                if (!std::all_of(bytes.begin() + 10, bytes.begin() + length, printable)) return {};
+                announcement.details->mapName.assign(bytes.begin() + 10, bytes.begin() + length);
+            }
         }
         return announcement;
     }
 private:
+    static constexpr int maxName = 32;
+    static bool printable(unsigned char ch) { return ch >= 32 && ch <= 126; }
+
     void send(uint16_t gamePort, bool withdrawn, std::optional<Details> details) {
-        std::array<unsigned char, 10> bytes{};
+        std::array<unsigned char, 10 + maxName> bytes{};
         std::memcpy(bytes.data(), signature.data(), signature.size());
         bytes[5] = withdrawn ? 1 : 0;
         bytes[6] = static_cast<unsigned char>(gamePort >> 8);
@@ -117,7 +127,13 @@ private:
         if (details && details->mission >= 1 && details->mission <= 10) {
             bytes[8] = static_cast<unsigned char>(details->mission);
             bytes[9] = static_cast<unsigned char>(details->duel);
-            broadcast(bytes.data(), bytes.size());
+            broadcast(bytes.data(), 10);
+            const auto name = details->mapName.substr(0, maxName);
+            if (!name.empty() && std::all_of(name.begin(), name.end(), printable)) {
+                bytes[5] = 3;
+                std::copy(name.begin(), name.end(), bytes.begin() + 10);
+                broadcast(bytes.data(), 10 + name.size());
+            }
         }
     }
     void broadcast(void* data, size_t length) {
