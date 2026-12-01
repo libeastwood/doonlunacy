@@ -63,6 +63,7 @@ class MapWidget : public Widget {
     std::shared_ptr<BuilderClass> getSelectedBuilder();
     bool isLayingRoad() const { return m_buildingPlacement && m_buildingPlacement->road; }
     void beginBuildingPlacement(uint32_t builderId, std::size_t option);
+    void cancelBuildingPlacement() { m_buildingPlacement.reset(); }
     bool isPlacingBuilding() const { return m_buildingPlacement.has_value(); }
     void resetScenario(SPoint pos);
     const char* cycleCityOverlay();

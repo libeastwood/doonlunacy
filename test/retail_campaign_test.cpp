@@ -325,6 +325,16 @@ void checkCity()
                 !yard->canPlaceBuilding(tile, road - options.begin()))
                 continue;
             expectOutline(tile, COLOUR_LIGHTGREEN);
+            click(SPoint(screen.x - 72, sidebarY + 32)); // Cancel placement.
+            require(yard->getStatus(STATUS_SELECTED) && player.getCredits() == beforeRoad,
+                    "sidebar cancellation changed selection or credits");
+            click(pixel);
+            require(map->getCell(tile)->roadOwner() < 0 && player.getCredits() == beforeRoad,
+                    "sidebar cancellation left the road tool active");
+            keyPress(SDLK_G);
+            frame();
+            click(SPoint(screen.x - 72, sidebarY + 10));
+            expectOutline(tile, COLOUR_LIGHTGREEN);
             click(pixel);
             sidebarRoadPlaced = map->getCell(tile)->roadOwner() == player.getHouse();
         }
