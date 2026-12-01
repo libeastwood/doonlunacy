@@ -384,8 +384,8 @@ void SkirmishGameState::updateProductionButton()
     }
     else if (builder->isExitBlocked())
         caption = "Exit blocked";
-    else if (builder->isProducingUnit())
-        caption = "Training...";
+    else if (const auto* queued = builder->queuedUnit())
+        caption = queued->unit + " " + std::to_string(builder->productionPercent()) + "%";
     else if (!builder->hasPrerequisite(*recipe))
         caption = "Need " + recipe->prerequisite;
     else if (!builder->canProduceUnit(m_buildChoice))

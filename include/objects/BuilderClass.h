@@ -34,6 +34,7 @@ class BuilderClass : public StructureClass
         bool canProduceUnit(std::size_t option = 0) const;
         bool queueUnit(PlayerClass& player, std::size_t option = 0);
         bool isProducingUnit() const { return m_producing; }
+        int productionPercent() const;
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
         const std::vector<ConstructionOption>& constructionOptions() const { return m_options; }
         bool canBuild(std::size_t option) const;

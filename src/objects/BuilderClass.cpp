@@ -95,6 +95,16 @@ bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
     return true;
 }
 
+int BuilderClass::productionPercent() const
+{
+    const auto* recipe = queuedUnit();
+    if (!recipe)
+        return 0;
+    if (recipe->seconds <= 0)
+        return 100;
+    return static_cast<int>(100.f * std::clamp(1.f - m_trainingTime / recipe->seconds, 0.f, 1.f));
+}
+
 bool BuilderClass::canBuild(std::size_t option) const
 {
     return option < m_options.size() && !getStatus(STATUS_DESTROYED) &&

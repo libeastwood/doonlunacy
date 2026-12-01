@@ -177,7 +177,8 @@ Press F6 or click Pause in the top bar to stop the battle while you inspect
 the map and select units. Press F6 or click Resume to continue issuing orders.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
 to build a Quad for 200 credits. The production control is in the right sidebar,
-and the top bar shows your balance. If the exit is blocked, clear a tile next to the building
+and the top bar shows your balance. While the factory works, the sidebar shows
+the queued unit and its progress. If the exit is blocked, clear a tile next to the building
 so that the finished unit can deploy.
 Armed opponents engage nearby hostile units. A skirmish
 ends when one team loses its units
