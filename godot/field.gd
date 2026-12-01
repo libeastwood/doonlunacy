@@ -35,7 +35,11 @@ var crosshair := Label.new()
 var instruments := Label.new()
 var selection_label := Label.new()
 var mode_button := Button.new()
+var build_panel := PanelContainer.new()
+var build_title := Label.new()
+var build_scroll := ScrollContainer.new()
 var build_menu := VBoxContainer.new()
+var cancel_build_button := Button.new()
 var menu_plans: Array = []
 var placing := -1
 var footprint := MeshInstance3D.new()
@@ -245,12 +249,7 @@ func build_hud() -> void:
     mode_button.offset_bottom = 54
     mode_button.focus_mode = Control.FOCUS_NONE
     mode_button.pressed.connect(on_mode_pressed)
-    layer.add_child(build_menu)
-    build_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-    build_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-    build_menu.offset_right = -20
-    build_menu.offset_top = 16
-    build_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    build_construction_panel(layer)
     layer.add_child(crosshair)
     crosshair.text = "+"
     crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -260,6 +259,35 @@ func build_hud() -> void:
     crosshair.offset_right = 10
     crosshair.offset_top = -14
     crosshair.offset_bottom = 14
+
+func build_construction_panel(layer: CanvasLayer) -> void:
+    layer.add_child(build_panel)
+    build_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    build_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    build_panel.offset_right = -20
+    build_panel.offset_top = 16
+    build_panel.custom_minimum_size.x = 220
+    build_panel.mouse_force_pass_scroll_events = false
+
+    var margin := MarginContainer.new()
+    for side in ["left", "right", "top", "bottom"]:
+        margin.add_theme_constant_override("margin_" + side, 10)
+    build_panel.add_child(margin)
+    var content := VBoxContainer.new()
+    margin.add_child(content)
+    content.add_child(build_title)
+    content.add_child(build_scroll)
+    build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    build_scroll.mouse_force_pass_scroll_events = false
+    build_scroll.add_child(build_menu)
+    build_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content.add_child(cancel_build_button)
+    cancel_build_button.text = "Cancel placement   Esc"
+    cancel_build_button.focus_mode = Control.FOCUS_NONE
+    cancel_build_button.pressed.connect(end_placement)
+    build_panel.hide()
+    get_viewport().size_changed.connect(update_hud)
+
 
 func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := true) -> Dictionary:
     var body := Node3D.new()
@@ -401,14 +429,16 @@ func handle_campaign_key(event: InputEventKey) -> bool:
         campaign_button.button_pressed = false
     elif house_menu.visible and event.keycode >= KEY_1 and event.keycode < KEY_1 + CAMPAIGN_HOUSES.size():
         open_scenario(1, CAMPAIGN_HOUSES[event.keycode - KEY_1])
+        return true
     else:
         return false
     update_hud()
     return true
 
 func _unhandled_input(event: InputEvent) -> void:
+    var viewport := get_viewport()
     if event is InputEventKey and handle_campaign_key(event):
-        get_viewport().set_input_as_handled()
+        viewport.set_input_as_handled()
         return
     if live and mission_result != "Ongoing" and not house_menu.visible and event is InputEventKey:
         if event.keycode == KEY_R and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
@@ -888,7 +918,19 @@ func update_build_menu(orders_enabled: bool) -> void:
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
         build_menu.get_child(i).disabled = not bool(plan.get("available", credits >= plan.cost))
-    build_menu.visible = not paused and not menu_plans.is_empty() and placing < 0
+    build_panel.visible = not paused and not menu_plans.is_empty()
+    build_scroll.visible = placing < 0
+    build_menu.visible = build_panel.visible and placing < 0
+    cancel_build_button.visible = placing >= 0
+    if build_panel.visible:
+        if placing >= 0:
+            build_title.text = "Place %s" % menu_plans[placing].name
+        else:
+            build_title.text = "%s · %s" % [actors[selected].kind,
+                "Production" if menu_plans[0].has("available") else "Construction"]
+            build_scroll.custom_minimum_size.y = minf(build_menu.get_combined_minimum_size().y,
+                maxf(32, get_viewport().get_visible_rect().size.y - 112))
+        build_panel.reset_size()
     mode_button.visible = menu_plans.is_empty()
 
 func request_production(index: int) -> void:
