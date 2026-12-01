@@ -388,7 +388,7 @@ of view adjusts how much you can see from the driver’s seat. The client
 remembers these settings.
 Fullscreen is available in graphical sessions. Close Options or press Escape to
 return to the pause controls, then press F6 or click Resume to continue.
-Use Return to map to leave the cockpit while the battle stays paused.
+Click Return to map or press P or Escape to leave the cockpit while the battle stays paused.
 The cockpit shows the compass bearing and
 remaining hull strength. The Trike gun reloads with the trigger released.
 When the cockpit reads Gun ready, a tap on Space or the left mouse button fires. The other units continue their routes.
