@@ -571,6 +571,15 @@ func _unhandled_input(event: InputEvent) -> void:
     if pilot < 0 and navigate_map(event):
         get_viewport().set_input_as_handled()
         return
+    if placing < 0 and event is InputEventKey and event.pressed and not event.echo:
+        if pilot >= 0 and event.keycode in [KEY_P, KEY_ESCAPE] and not options_panel.visible and not house_menu.visible:
+            toggle_pilot()
+            viewport.set_input_as_handled()
+            return
+        if not paused and pilot < 0 and event.keycode == KEY_P:
+            toggle_pilot()
+            viewport.set_input_as_handled()
+            return
     if paused: return
     if placing >= 0:
         if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -590,10 +599,7 @@ func _unhandled_input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
         return
     if event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode == KEY_P or (event.keycode == KEY_ESCAPE and pilot >= 0):
-            toggle_pilot()
-            get_viewport().set_input_as_handled()
-        elif event.keycode == KEY_X and pilot < 0 and actors.has(selected) and actors[selected].commandable:
+        if event.keycode == KEY_X and pilot < 0 and actors.has(selected) and actors[selected].commandable:
             if not live:
                 actors[selected].order = null
                 actors[selected].stopped = true
@@ -1004,7 +1010,7 @@ func update_hud() -> void:
         (paused or not actors.has(selected) or not pilotable(actors[selected])))
     mode_button.text = "Possess   P"
     if pilot >= 0:
-        mode_button.text = "Return to map" if paused else "Return to map   P"
+        mode_button.text = "Return to map   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
@@ -1033,7 +1039,7 @@ func update_hud() -> void:
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
     if paused:
-        hint.text = "Paused     F6  Resume" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel / PgUp / PgDn  Zoom     Space / F6  Resume"
+        hint.text = "Paused     F6  Resume     P / Esc  Return to map" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel / PgUp / PgDn  Zoom     Space / F6  Resume"
 
     if house_menu.visible:
         hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"

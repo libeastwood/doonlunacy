@@ -52,9 +52,8 @@ func check_pause(field) -> void:
     if field.live: field.bridge.snapshot.connect(count_reply)
     var clock_before: float = field.sim_time
     var position_before: Vector3 = field.actors[id].body.position
-    press_key(KEY_P)
     press_key(KEY_SPACE)
-    check(field.paused and not field.fire_pressed, "paused cockpit accepted the map shortcut or queued a shot")
+    check(field.paused and not field.fire_pressed, "paused cockpit queued a shot")
     var drive := InputEventKey.new()
     drive.physical_keycode = KEY_W
     drive.pressed = true
@@ -186,6 +185,32 @@ func check_instruments(field) -> void:
     press_key(KEY_F6)
     press_key(KEY_P)
     check(not field.paused and field.pilot == driver, "could not re-enter the same vehicle")
+    for key in [KEY_P, KEY_ESCAPE]:
+        press_key(KEY_F6)
+        if key == KEY_ESCAPE:
+            press_key(KEY_O)
+            press_key(KEY_P)
+            press_key(KEY_ESCAPE)
+            check(field.paused and field.pilot == driver and not field.options_panel.visible,
+                "Options did not keep the driver and take the first Escape")
+            if field.live:
+                press_key(KEY_N)
+                check(field.house_menu.visible, "New campaign did not open from the paused cockpit")
+                press_key(KEY_P)
+                press_key(KEY_ESCAPE)
+                check(field.paused and field.pilot == driver and not field.house_menu.visible,
+                    "house chooser did not keep the driver and take the first Escape")
+        var queued_leaves: int = field.bridge.orders.count("leave") if field.live else 0
+        press_key(key)
+        check(field.paused and field.pilot < 0 and field.selected == driver,
+            "cockpit shortcut did not return to the map while paused")
+        check(not field.live or field.bridge.orders.count("leave") == queued_leaves + 1,
+            "cockpit shortcut did not queue one native leave order")
+        press_key(KEY_P)
+        check(field.paused and field.pilot < 0, "paused map accepted possession")
+        press_key(KEY_F6)
+        press_key(KEY_P)
+        check(not field.paused and field.pilot == driver, "resume did not permit possession")
     await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
