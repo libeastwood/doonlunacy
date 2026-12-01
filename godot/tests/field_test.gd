@@ -788,7 +788,21 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
         "accepted build left the footprint active")
     check(field.credits == funds - int(yard.plans[0].cost), "incorrect construction charge")
     check_refinery_selection(field)
-    var harvester := false
+    var harvester_actors: Array = []
+    var spawn_deadline := Time.get_ticks_msec() + 4500
+    while harvester_actors.is_empty() and Time.get_ticks_msec() < spawn_deadline:
+        await process_frame
+        harvester_actors = field.actors.values().filter(func(a): return a.owned and a.kind == "Harvester")
+    if not harvester_actors.is_empty():
+        var hauler: Dictionary = harvester_actors[0]
+        field.focus_point = hauler.body.position
+        field.update_camera()
+        click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(hauler.body.position))
+        check(field.selected == hauler.id and
+            field.selection_label.text.contains("Cargo %d / %d" % [hauler.cargo, hauler.cargo_capacity]) and
+            field.hint.text.contains("your refinery to unload"),
+            "selected native Harvester did not show its cargo and order controls")
+    var harvester := not harvester_actors.is_empty()
     # Advance the native simulation in ordinary ticks without waiting for real-time pacing.
     field.set_physics_process(false)
     var advanced := 0
@@ -1230,6 +1244,8 @@ func run() -> void:
         field.focus_point = field.actors[12].body.position
         field.update_camera()
         click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(field.actors[12].body.position))
+        check(field.selection_label.text.contains("Cargo %d%%" % roundi(field.cargo)),
+            "map did not show the selected field Harvester's cargo")
         press_key(KEY_P)
         check(field.pilot==12,"Harvester possession failed")
         if field.pilot == 12:
