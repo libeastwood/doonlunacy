@@ -519,6 +519,10 @@ func navigate_map(event: InputEvent) -> bool:
             view_size = view.zoom
         else:
             return false
+    elif event is InputEventKey and event.pressed and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+        if event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed:
+            return false
+        zoom_map(-3 if event.keycode == KEY_PAGEUP else 3)
     elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
         var previous = ground_at(event.position - event.relative)
         var current = ground_at(event.position)
@@ -527,8 +531,7 @@ func navigate_map(event: InputEvent) -> bool:
             focus_point += previous - current
     elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
         var anchor = ground_at(event.position)
-        view_size = clampf(view_size + (3 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -3), 12, 75)
-        update_camera()
+        zoom_map(3 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -3)
         var after = ground_at(event.position)
         if following < 0 and anchor != null and after != null:
             focus_point += anchor - after
@@ -536,6 +539,10 @@ func navigate_map(event: InputEvent) -> bool:
         return false
     update_camera()
     return true
+
+func zoom_map(step: float) -> void:
+    view_size = clampf(view_size + step, 12, 75)
+    update_camera()
 
 func order_at(screen: Vector2, attack_ground: bool) -> void:
     if live and (not bridge.connected_to_battle or mission_result != "Ongoing"): return
@@ -803,16 +810,16 @@ func update_hud() -> void:
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
-    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Q/E  Sides     C  Rear     RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Q/E  Sides     C  Rear     RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
         if selected < 0:
-            hint.text = "Click / Tab  Select     V  Find vehicle     WASD  Pan     Wheel  Zoom"
+            hint.text = "Click / Tab  Select     V  Find vehicle     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
         elif following >= 0:
-            hint.text = "Following %s     F / WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
+            hint.text = "Following %s     F / WASD  Release camera     Wheel / PgUp / PgDn  Zoom     Right click  Order" % actors[following].kind
         elif actors.has(selected) and not actors[selected].commandable:
-            hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel  Zoom"
+            hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
         else:
             hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
@@ -824,12 +831,12 @@ func update_hud() -> void:
     if mission_result != "Ongoing":
         mode_button.text = "Replay mission" if mission_result == "Victory" else "Retry mission"
         mode_button.disabled = false
-        hint.text = "WASD  Pan     Wheel  Zoom"
+        hint.text = "WASD  Pan     Wheel / PgUp / PgDn  Zoom"
     if pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
     if paused:
-        hint.text = "Paused     F6  Resume" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel  Zoom     Space / F6  Resume"
+        hint.text = "Paused     F6  Resume" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel / PgUp / PgDn  Zoom     Space / F6  Resume"
 
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
