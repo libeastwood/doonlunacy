@@ -414,8 +414,8 @@ Escape to cancel. The refinery
 deploys its harvester and credits its deliveries. The HUD shows construction
 funds, stored spice and the mission quota. The simulation stops at victory
 or defeat. Press R or click Replay mission or Retry mission to start again with the
-original base, troops and funds. After victory, choose an available region to
-advance to its battlefield. Region choices come from the local campaign files.
+original base, troops and funds. After victory, press the number beside an
+available region or click its button to advance to its battlefield. Region choices come from the local campaign files.
 Press B to select and center a building that produces units. B and Shift+B cycle
 through those buildings in either direction. Click Produce to order an available unit.
 The building reports when its exit needs to be cleared.
