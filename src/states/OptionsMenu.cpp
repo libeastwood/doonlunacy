@@ -13,6 +13,23 @@
 #include "gui2/HScale.h"
 #include "gui2/VBox.h"
 
+namespace {
+class OptionsOkButton : public BoringButton
+{
+public:
+    using BoringButton::BoringButton;
+
+    bool handleKeyDown(KeyInput* key) override
+    {
+        constexpr auto modifiers = SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT;
+        if (key->sym != SDLK_ESCAPE || (key->mod & modifiers) || !visible() || !enabled())
+            return false;
+        onClick();
+        return true;
+    }
+};
+}
+
 OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
 {
     std::string m_caption;
@@ -97,7 +114,7 @@ OptionsMenuState::OptionsMenuState() : MainMenuBaseState()
     m_hscaleGameSpeed = new HScale(1, 10, std::clamp(set->GetGameSpeed(), 1, 10));
     m_vbox->addChild(m_hscaleGameSpeed);
 
-    m_butOk = new BoringButton("Ok");
+    m_butOk = new OptionsOkButton("Ok (Esc)");
     m_butOk->setSize(UPoint(bw, bh));
     m_butOk->onClick.connect(
             boost::bind(&OptionsMenuState::doOk, this) );
