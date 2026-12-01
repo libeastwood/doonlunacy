@@ -37,6 +37,7 @@ class BuilderClass : public StructureClass
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
         const std::vector<ConstructionOption>& constructionOptions() const { return m_options; }
         bool canBuild(std::size_t option) const;
+        bool canPlaceBuilding(SPoint tile, std::size_t option) const;
         bool placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const;
 
     private:
