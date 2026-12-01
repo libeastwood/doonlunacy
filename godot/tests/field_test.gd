@@ -491,6 +491,16 @@ func check_refinery_selection(field) -> void:
             return
     check(false, "missing refinery for map selection")
 
+func expect_build_preview(field, point: Vector2, color: Color) -> void:
+    var motion := InputEventMouseMotion.new()
+    motion.position = point
+    root.push_input(motion, true)
+    var deadline := Time.get_ticks_msec() + 2500
+    while not field.footprint.material_override.albedo_color.is_equal_approx(color) and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(field.footprint.material_override.albedo_color.is_equal_approx(color),
+        "engine did not color the footprint for the hovered site")
+
 func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     var yard: Dictionary = {}
     for actor in field.actors.values():
@@ -544,6 +554,7 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
         "cancel button submitted a building order")
     await process_frame
     click_map(MOUSE_BUTTON_LEFT, button_point)
+    await expect_build_preview(field, occupied, field.PREVIEW_BLOCKED)
     var orders_before_build: int = field.bridge.orders.size()
     click_map(MOUSE_BUTTON_LEFT, occupied)
     click_map(MOUSE_BUTTON_LEFT, occupied)
@@ -569,7 +580,10 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     press_key(KEY_F1)
     check_mouse_navigation(field)
     check(field.placing == 0 and field.credits == funds and field.footprint.visible, "navigation lost the refinery plan")
-    click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
+    var site_point: Vector2 = field.camera.unproject_position(site)
+    await expect_build_preview(field, site_point, field.PREVIEW_VALID)
+    check(field.credits == funds and field.bridge.orders.is_empty(), "hover preview placed a building")
+    click_map(MOUSE_BUTTON_LEFT, site_point)
     await await_feedback(field, "Build Accepted")
     check(field.placing < 0 and not field.placement_pending and not field.footprint.visible,
         "accepted build left the footprint active")

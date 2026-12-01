@@ -137,7 +137,27 @@ void writeCheckpoint(std::ostream& out)
     out << ']';
 }
 
-void snapshot(GameMan& game, BattleView& view)
+void writeBuildPreview(std::ostream& out, GameMan& game, const PlayerOrder& request)
+{
+    const auto yard = std::dynamic_pointer_cast<BuilderClass>(game.getObject(request.object));
+    const auto& player = game.LocalPlayer();
+    auto* map = game.GetMap();
+    if (!yard || yard->getOwner() != player || request.argument >= yard->constructionOptions().size() ||
+        request.x < 0 || request.y < 0 || request.x >= map->w || request.y >= map->h)
+        return;
+    const auto size = yard->constructionOptions()[request.argument].footprint;
+    if (request.x + size.x <= map->w && request.y + size.y <= map->h) {
+        for (int y = request.y; y < request.y + size.y; ++y)
+            for (int x = request.x; x < request.x + size.x; ++x)
+                if (!map->getCell(SPoint(x, y))->isExplored(player.getPlayerNumber()))
+                    return;
+    }
+    out << "\"build_preview\":[" << request.object << ',' << request.argument << ','
+        << request.x << ',' << request.y << ','
+        << yard->canPlaceBuilding(SPoint(request.x, request.y), request.argument) << "],";
+}
+
+void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = nullptr)
 {
     auto* map = game.GetMap();
     auto& known = view.known;
@@ -167,6 +187,7 @@ void snapshot(GameMan& game, BattleView& view)
         out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
         view.orderFeedback.clear();
     }
+    if (preview && view.outcome == SkirmishOutcome::Ongoing) writeBuildPreview(out, game, *preview);
     if (!initial) out << "\"tiles\":[";
     bool comma = false;
     for (int y=0; y<map->h; ++y) {
@@ -376,7 +397,9 @@ int main(int argc,char** argv) try
                     pilot.reset();
                 }
             }
-            snapshot(game,view);
+            PlayerOrder preview{OrderKind::Build, 0};
+            const bool requested = !pilot && bool(in >> preview.object >> preview.argument >> preview.x >> preview.y);
+            snapshot(game, view, requested ? &preview : nullptr);
         }
     }
     pilot.reset();

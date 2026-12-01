@@ -26,9 +26,12 @@ func save_checkpoint() -> void:
 func order(command: String) -> void:
     orders.append(command)
 
-func step(dt: float, heading: float, throttle: int, trigger: bool) -> void:
+func step(dt: float, heading: float, throttle: int, trigger: bool, preview: Array = []) -> void:
     if waiting or process.is_empty(): return
-    orders.append("tick %.5f %.5f %d %d" % [dt,heading,throttle,int(trigger)])
+    var tick := "tick %.5f %.5f %d %d" % [dt,heading,throttle,int(trigger)]
+    if not preview.is_empty():
+        tick += " %d %d %d %d" % preview
+    orders.append(tick)
     process.stdio.store_string("\n".join(orders)+"\n")
     orders.clear()
     waiting = true
