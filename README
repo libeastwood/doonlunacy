@@ -362,8 +362,9 @@ zooms around the followed unit. Pan or select another unit to release the camera
 Ctrl+F1 through Ctrl+F4 save the current map position and zoom for this mission.
 Press the matching function key to return there with the same unit selected.
 Use the mouse or A/D to steer and W/S to drive.
-Hold the right mouse button and move the mouse to look around. Release to
-face forward again. The compass and gun stay aligned with the vehicle.
+Hold Q or E to glance left or right, or C to look behind while driving.
+Release the key to return to the previous view. Hold the right mouse button
+and move the mouse for free look. Release the mouse button to face forward. The compass and gun stay aligned with the vehicle.
 Space fires, P/Escape releases. F6 or the Pause button freezes play on the
 map or in the cockpit. On the map, Space also pauses and resumes. While paused,
 use WASD, the middle mouse button, the wheel or saved views to inspect the battlefield.
