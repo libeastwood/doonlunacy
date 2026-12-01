@@ -46,6 +46,11 @@ var menu_plans: Array = []
 var placing := -1
 var placement_pending := false
 var footprint := MeshInstance3D.new()
+var map_pointer := Vector2.ZERO
+var build_preview: Array = []
+const PREVIEW_UNKNOWN := Color(.45, .86, 1, .48)
+const PREVIEW_VALID := Color(.30, .92, .43, .48)
+const PREVIEW_BLOCKED := Color(.97, .31, .24, .48)
 var credits := 0
 var house := ""
 var scenario := 1
@@ -194,9 +199,9 @@ func build_environment() -> void:
     add_child(ring)
     var slab := BoxMesh.new()
     slab.size = Vector3(1, .04, 1)
-    var preview_material := material(Color(.45, .86, 1, .48))
+    var preview_material := material(PREVIEW_UNKNOWN)
     preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    slab.material = preview_material
+    footprint.material_override = preview_material
     footprint.mesh = slab
     footprint.visible = false
     add_child(footprint)
@@ -531,6 +536,10 @@ func handle_campaign_key(event: InputEventKey) -> bool:
     update_hud()
     return true
 
+func _input(event: InputEvent) -> void:
+    if event is InputEventMouse:
+        map_pointer = event.position
+
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
@@ -763,11 +772,13 @@ func tile_at(screen: Vector2):
     return Vector2i(floori(map_pos.x), floori(map_pos.z))
 
 func begin_placement(index: int) -> void:
+    build_preview.clear()
     placing = index
     update_hud()
     update_camera()
 
 func end_placement() -> void:
+    build_preview.clear()
     placement_pending = false
     placing = -1
     footprint.hide()
@@ -798,7 +809,11 @@ func _physics_process(dt: float) -> void:
     if live:
         live_clock += dt
         if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
-            bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0)
+            var preview: Array = []
+            if placing >= 0 and not placement_pending:
+                var tile = tile_at(map_pointer)
+                if tile != null: preview = [selected, placing, tile.x, tile.y]
+            bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0,preview)
             fire_pressed = false
             live_clock = 0
     else:
@@ -948,9 +963,14 @@ func update_camera() -> void:
         ring.scale.x = actors[selected].size*.58
         ring.scale.z = ring.scale.x
     if placing >= 0:
-        var tile = tile_at(get_viewport().get_mouse_position())
+        var tile = tile_at(map_pointer)
         footprint.visible = not paused and tile != null
         if tile != null:
+            var color := PREVIEW_UNKNOWN
+            if build_preview.size() == 5 and build_preview[0] == selected and build_preview[1] == placing and \
+                    build_preview[2] == tile.x and build_preview[3] == tile.y:
+                color = PREVIEW_VALID if bool(build_preview[4]) else PREVIEW_BLOCKED
+            footprint.material_override.albedo_color = color
             var plan: Dictionary = menu_plans[placing]
             footprint.scale = Vector3(plan.width * TILE, 1, plan.height * TILE)
             footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
@@ -1112,6 +1132,7 @@ func apply_snapshot(data: Dictionary) -> void:
     for tile in data.get("tiles",[]):
         refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
     if not data.has("objects"): return
+    build_preview = data.get("build_preview", [])
     var present := {}
     for row in data.objects:
         var id := int(row[0])

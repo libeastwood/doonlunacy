@@ -411,7 +411,8 @@ Press G to select and center an owned Construction Yard. Press it again to cycle
 through yards, or Shift+G to cycle backwards. In the field trial, G selects the refinery.
 To meet the first mission's spice quota, select the Construction Yard and
 click Build Refinery in the right-hand construction panel. Scroll inside the
-panel to browse a long list. While placing, use middle drag and the wheel to inspect
+panel to browse a long list. The footprint turns green or red when the engine
+checks a known site. While placing, use middle drag and the wheel to inspect
 the site. Move the footprint onto open rock near the base and
 left-click to place it. If the site is rejected, pick another tile with the same
 plan. Use Cancel placement in the panel, right-click or press
