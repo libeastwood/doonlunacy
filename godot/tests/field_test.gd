@@ -31,6 +31,13 @@ func press_key(code: Key, ctrl := false, shift := false) -> void:
     key.pressed = false
     root.push_input(key, true)
 
+func hold_key(code: Key, down: bool) -> void:
+    var key := InputEventKey.new()
+    key.physical_keycode = code
+    key.pressed = down
+    Input.parse_input_event(key)
+    Input.flush_buffered_events()
+
 func check_pause(field) -> void:
     var id: int = field.pilot
     press_key(KEY_F6)
@@ -124,6 +131,18 @@ func check_instruments(field) -> void:
     check(absf(forward.dot(looking)) < .05 and looking.y > .2 and is_equal_approx(field.heading, initial),
         "looking right and up steered the vehicle or missed the view direction")
     check(not field.crosshair.visible, "off-axis view showed a forward gun sight")
+    var side_axis: Vector3 = forward.cross(Vector3.UP).normalized()
+    var bearing: String = field.instruments.text.get_slice("     ", 0)
+    for sample in [[KEY_Q, -side_axis], [KEY_E, side_axis], [KEY_C, -forward]]:
+        hold_key(sample[0], true)
+        for frame in 2: await physics_frame
+        check((-field.camera.global_basis.z).dot(sample[1]) > .995 and not field.crosshair.visible
+            and is_equal_approx(field.heading, initial) and field.instruments.text.begins_with(bearing),
+            "keyboard glance turned the vehicle or showed the wrong view")
+        hold_key(sample[0], false)
+        for frame in 2: await physics_frame
+        check(looking.dot(-field.camera.global_basis.z) > .999,
+            "releasing the glance did not restore mouse free look")
     right.pressed = false
     root.push_input(right, true)
     for frame in 2: await physics_frame
@@ -685,17 +704,16 @@ func run() -> void:
             press_key(KEY_P)
             await check_instruments(field)
             var initial: Vector3 = a.body.position
-            var gas := InputEventKey.new()
-            gas.physical_keycode = KEY_W
-            gas.pressed = true
-            Input.parse_input_event(gas)
+            hold_key(KEY_C, true)
+            hold_key(KEY_W, true)
             deadline = Time.get_ticks_msec()+5000
             while a.body.position.distance_to(initial)<.1 and Time.get_ticks_msec()<deadline:
                 # Steer around any occupied adjacent tile.
                 field.heading += .014
                 await physics_frame
-            gas.pressed = false
-            Input.parse_input_event(gas)
+            check(not field.crosshair.visible, "driving lost the rear view")
+            hold_key(KEY_C, false)
+            hold_key(KEY_W, false)
             await physics_frame
             check(a.body.position.distance_to(initial)>.09,"Godot input did not drive the C++ unit")
             press_key(KEY_P)
@@ -781,8 +799,14 @@ func run() -> void:
         check(field.pilot==trike.id and not trike.visual.visible,"Trike cockpit entry failed")
         await check_instruments(field)
         var p: Vector3 = trike.body.position
-        field.move_actor(trike,Vector3(.2,0,0))
-        check(trike.body.position.x>p.x,"vehicle failed to move")
+        hold_key(KEY_C, true)
+        hold_key(KEY_W, true)
+        for frame in 5: await physics_frame
+        var facing := Vector3(cos(field.heading), 0, sin(field.heading))
+        check(facing.dot(trike.body.position - p) > .1 and facing.dot(field.camera.global_basis.z) > .99,
+            "rear view changed the field Trike's direction of travel")
+        hold_key(KEY_W, false)
+        hold_key(KEY_C, false)
         press_key(KEY_P)
         check(field.pilot<0 and trike.visual.visible and not field.instruments.visible,"map return failed")
         field.selected = 12

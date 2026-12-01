@@ -732,7 +732,6 @@ func update_selection_label() -> void:
     selection_label.text = "     ".join(parts)
 
 func update_camera() -> void:
-    crosshair.visible = pilot >= 0 and not paused and look_offset.is_zero_approx()
     instruments.visible = pilot >= 0 and actors.has(pilot)
     if instruments.visible:
         var a: Dictionary = actors[pilot]
@@ -750,9 +749,18 @@ func update_camera() -> void:
         camera.fov = 76
         var eye: Vector3 = a.body.position+Vector3.UP*a.size*.41
         camera.position = eye
-        var yaw := heading + look_offset.x
-        camera.look_at(eye + Vector3(cos(yaw), tan(look_offset.y - .028), sin(yaw)))
+        var view_offset := look_offset
+        if not paused:
+            var side := int(Input.is_physical_key_pressed(KEY_E)) - int(Input.is_physical_key_pressed(KEY_Q))
+            if Input.is_physical_key_pressed(KEY_C):
+                view_offset = Vector2(PI, 0)
+            elif side != 0:
+                view_offset = Vector2(side * PI / 2, 0)
+        crosshair.visible = not paused and view_offset.is_zero_approx()
+        var yaw := heading + view_offset.x
+        camera.look_at(eye + Vector3(cos(yaw), tan(view_offset.y - .028), sin(yaw)))
     else:
+        crosshair.hide()
         if following >= 0:
             focus_point = actors[following].body.position
         focus_point.x = clampf(focus_point.x, map_bounds.position.x, map_bounds.end.x)
@@ -795,7 +803,7 @@ func update_hud() -> void:
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
-    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Hold RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
+    hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Q/E  Sides     C  Rear     RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel  Zoom"
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
