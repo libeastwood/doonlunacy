@@ -216,7 +216,7 @@ bool SkirmishGameState::loadScenario()
 
     // Maps with only one side can still serve as practice or editor maps.
     m_briefingPending = m_mode == Mode::Campaign || m_mode == Mode::CityCampaign;
-    m_buildChoice = 0;
+    m_buildChoices.clear();
     m_shownSpice = -1;
     m_trackOutcome = m_briefingPending || (m_mode == Mode::Skirmish && game->getSkirmishOutcome() == SkirmishOutcome::Ongoing);
     m_outcome = SkirmishOutcome::Ongoing;
@@ -342,6 +342,12 @@ void SkirmishGameState::updateHud()
     m_mapWidget->setOrdersEnabled(!finished && !m_paused, !finished && m_paused);
 }
 
+std::size_t SkirmishGameState::buildChoice(const BuilderClass& builder) const
+{
+    const auto choice = m_buildChoices.find(builder.getObjectID());
+    return choice == m_buildChoices.end() ? 0 : choice->second;
+}
+
 bool SkirmishGameState::cycleBuildChoice(int64_t steps)
 {
     const auto builder = m_mapWidget->getSelectedBuilder();
@@ -354,8 +360,8 @@ bool SkirmishGameState::cycleBuildChoice(int64_t steps)
         return false;
 
     const auto size = static_cast<int64_t>(count);
-    const auto current = static_cast<int64_t>(m_buildChoice % count);
-    m_buildChoice = (current + steps % size + size) % size;
+    const auto current = static_cast<int64_t>(buildChoice(*builder));
+    m_buildChoices[builder->getObjectID()] = (current + steps % size + size) % size;
     updateProductionButton();
     return true;
 }
@@ -417,9 +423,8 @@ void SkirmishGameState::updateProductionButton()
     const auto builder = m_mapWidget->getSelectedBuilder();
     const bool construction = builder && !builder->constructionOptions().empty();
     const auto count = !builder ? 0 : construction ? builder->constructionOptions().size() : builder->unitOptions().size();
-    if (count > 0)
-        m_buildChoice %= count;
-    const auto* recipe = builder && !construction ? builder->getUnitProduction(m_buildChoice) : nullptr;
+    const auto choice = builder ? buildChoice(*builder) : 0;
+    const auto* recipe = builder && !construction ? builder->getUnitProduction(choice) : nullptr;
     const bool ongoing = m_outcome == SkirmishOutcome::Ongoing;
     const bool producing = builder && !construction && builder->isProducingUnit();
     const bool placing = m_mapWidget->isPlacingBuilding();
@@ -442,8 +447,8 @@ void SkirmishGameState::updateProductionButton()
     std::string caption;
     bool available = false;
     if (construction) {
-        const auto& plan = builder->constructionOptions()[m_buildChoice];
-        available = builder->canBuild(m_buildChoice) && !placing;
+        const auto& plan = builder->constructionOptions()[choice];
+        available = builder->canBuild(choice) && !placing;
         if (m_mapWidget->isLayingRoad())
             caption = "Lay road";
         else if (placing)
@@ -457,7 +462,7 @@ void SkirmishGameState::updateProductionButton()
         caption = queued->unit + " " + std::to_string(builder->productionPercent()) + "%";
     else if (!builder->hasPrerequisite(*recipe))
         caption = "Need " + recipe->prerequisite;
-    else if (!builder->canProduceUnit(m_buildChoice))
+    else if (!builder->canProduceUnit(choice))
         caption = "Need " + std::to_string(recipe->cost) + " cr";
     else {
         caption = std::string(recipe->unit) + " " + std::to_string(recipe->cost);
@@ -509,10 +514,11 @@ void SkirmishGameState::draw()
         }
         const auto builder = m_mapWidget->getSelectedBuilder();
         if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
-            if (builder->canBuild(m_buildChoice))
-                m_mapWidget->beginBuildingPlacement(builder->getObjectID(), m_buildChoice);
+            const auto choice = buildChoice(*builder);
+            if (builder->canBuild(choice))
+                m_mapWidget->beginBuildingPlacement(builder->getObjectID(), choice);
             else if (builder->constructionOptions().empty())
-                builder->queueUnit(GameMan::Instance()->LocalPlayer(), m_buildChoice);
+                builder->queueUnit(GameMan::Instance()->LocalPlayer(), choice);
         }
         updateProductionButton();
     });

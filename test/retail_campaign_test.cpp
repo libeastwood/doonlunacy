@@ -529,6 +529,26 @@ void checkCity()
             require(!producer->getStatus(STATUS_SELECTED) && producer->isProducingUnit(),
                     "factory shortcut selected a busy factory instead of an idle one");
             require(producer->cancelUnitProduction(commander), "could not clear the test production order");
+
+            std::shared_ptr<BuilderClass> otherFactory;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getOwner() == commander && object->getStatus(STATUS_SELECTED))
+                        otherFactory = std::dynamic_pointer_cast<BuilderClass>(object);
+            require(otherFactory && otherFactory != producer && otherFactory->canProduceUnit(),
+                    "no second factory available to check independent plan selection");
+            click(planButton);
+            require(otherFactory->queuedUnit() == otherFactory->getUnitProduction(),
+                    "another factory inherited the first factory's plan");
+            click(SPoint(screen.x - 72, sidebarY + 32));
+
+            for (int attempt = 0; attempt < 10 && !producer->getStatus(STATUS_SELECTED); ++attempt)
+                keyPress(SDLK_F);
+            frame(0);
+            require(producer->getStatus(STATUS_SELECTED), "could not return to the original factory");
+            click(planButton);
+            require(producer->queuedUnit() == &recipe, "original factory forgot its selected plan");
+            click(SPoint(screen.x - 72, sidebarY + 32));
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)

@@ -1,6 +1,8 @@
 #ifndef DUNE_STATES_SKIRMISHGAME_H
 #define DUNE_STATES_SKIRMISHGAME_H
 
+#include <map>
+
 #include "states/GameMenu.h"
 
 #include "gui2/MapWidget.h"
@@ -30,6 +32,7 @@ class SkirmishGameState : public GameMenuState {
         void updateProductionButton();
         void updateBuildingShortcuts();
         bool cycleBuildChoice(int64_t steps);
+        std::size_t buildChoice(const BuilderClass& builder) const;
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
@@ -46,7 +49,7 @@ class SkirmishGameState : public GameMenuState {
         bool m_restartRequested = false;
         SkirmishOutcome m_outcome = SkirmishOutcome::Ongoing;
         BoringButton* m_pauseButton = nullptr;
-        std::size_t m_buildChoice = 0;
+        std::map<uint32_t, std::size_t> m_buildChoices;
         BoringButton* m_previousBuildButton = nullptr;
         BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
