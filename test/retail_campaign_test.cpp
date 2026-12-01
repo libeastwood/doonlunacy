@@ -254,6 +254,30 @@ void checkCity()
     require(active("SkirmishGameState") && game.GetMap() == map &&
             player.getCredits() == creditsBeforeOptions && yard->getStatus(STATUS_SELECTED),
             "leaving options lost the battle, credits or selection");
+    const auto keyPress = [&](SDL_Keycode key, SDL_Keymod modifiers = SDL_KMOD_NONE) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = key;
+        event.key.mod = modifiers;
+        require(SDL_PushEvent(&event), "could not send battle shortcut");
+        Application::Instance()->HandleEvents();
+    };
+    keyPress(SDLK_F6);
+    const auto pausedBattle = matchStateDigest(game);
+    frame(2.0f);
+    require(matchStateDigest(game) == pausedBattle, "F6 left the battle running");
+    keyPress(SDLK_O, SDL_KMOD_CTRL);
+    require(active("SkirmishGameState"), "modified O opened Options");
+    keyPress(SDLK_O);
+    require(active("OptionsMenuState"), "O did not open the battle Options menu");
+    frame();
+    click(SPoint(screen.x / 2, optionsRow + 7 * 22));
+    frame(2.0f);
+    require(active("SkirmishGameState") && matchStateDigest(game) == pausedBattle,
+            "Options changed the paused battle");
+    keyPress(SDLK_F6);
+    for (int step = 0; step < 25; ++step) frame();
+    require(matchStateDigest(game) != pausedBattle, "F6 did not resume the battle");
     bool roadDrawn = false;
     const auto road = std::find_if(options.begin(), options.end(), [](const auto& option) {
         return option.structure == "Road";
