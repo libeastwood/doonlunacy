@@ -294,6 +294,7 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 out << ']';
                 if (const auto* queued = builder->queuedUnit()) {
                     out << ",\"queued\":" << std::quoted(queued->unit)
+                        << ",\"can_cancel_training\":true"
                         << ",\"production_percent\":" << builder->productionPercent()
                         << ",\"exit_blocked\":" << builder->isExitBlocked();
                 }
@@ -365,6 +366,10 @@ int main(int argc,char** argv) try
         } else if (op=="leave" && pilot) {
             pilot->endPilot();
             pilot.reset();
+        } else if (!pilot && op == "cancel_training" && in >> id) {
+            const auto builder = std::dynamic_pointer_cast<BuilderClass>(game.getObject(id));
+            view.orderFeedback = builder && builder->cancelUnitProduction(game.LocalPlayer()) ?
+                                 "training cancelled" : "training already ended";
         } else if (!pilot && (op=="move" || op=="attack_ground" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
             PlayerOrder order{OrderKind::Stop, id};
             if (op=="move" || op=="attack_ground") {

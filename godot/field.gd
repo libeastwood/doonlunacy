@@ -42,6 +42,7 @@ var build_title := Label.new()
 var build_scroll := ScrollContainer.new()
 var build_menu := VBoxContainer.new()
 var production_status := Label.new()
+var cancel_training_button := Button.new()
 var cancel_build_button := Button.new()
 var menu_plans: Array = []
 var placing := -1
@@ -376,6 +377,10 @@ func build_construction_panel(layer: CanvasLayer) -> void:
     build_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_child(production_status)
     production_status.hide()
+    content.add_child(cancel_training_button)
+    cancel_training_button.text = "Cancel training"
+    cancel_training_button.focus_mode = Control.FOCUS_NONE
+    cancel_training_button.pressed.connect(cancel_training)
     content.add_child(cancel_build_button)
     cancel_build_button.text = "Cancel placement   Esc"
     cancel_build_button.focus_mode = Control.FOCUS_NONE
@@ -1073,6 +1078,7 @@ func update_build_menu(orders_enabled: bool) -> void:
     cancel_build_button.disabled = placement_pending
     var builder: Dictionary = actors.get(selected, {})
     production_status.visible = build_panel.visible and placing < 0 and not builder.queued.is_empty()
+    cancel_training_button.visible = production_status.visible and builder.get("can_cancel_training", false)
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name
@@ -1084,10 +1090,17 @@ func update_build_menu(orders_enabled: bool) -> void:
                 if not builder.exit_blocked and builder.production_percent >= 0:
                     production_status.text += " · %d%%" % builder.production_percent
             var status_height := production_status.get_combined_minimum_size().y + 4 if production_status.visible else 0.0
+            if cancel_training_button.visible:
+                status_height += cancel_training_button.get_combined_minimum_size().y + 4
             build_scroll.custom_minimum_size.y = minf(build_menu.get_combined_minimum_size().y,
                 maxf(32, get_viewport().get_visible_rect().size.y - 112 - status_height))
         build_panel.reset_size()
     mode_button.visible = menu_plans.is_empty()
+
+func cancel_training() -> void:
+    var command := "cancel_training %d" % selected
+    if not bridge.orders.has(command):
+        bridge.order(command)
 
 func request_production(index: int) -> void:
     bridge.order("produce %d %d" % [selected, index])
@@ -1172,6 +1185,7 @@ func apply_snapshot(data: Dictionary) -> void:
             a.produces_units = not row[10].get("products", []).is_empty()
             a.queued = row[10].get("queued", "")
             a.production_percent = int(row[10].get("production_percent", -1))
+            a.can_cancel_training = bool(row[10].get("can_cancel_training", false))
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
         if id == following and not a.commandable: following = -1
         a["frame"] = int(row[9])

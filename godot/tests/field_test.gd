@@ -666,6 +666,20 @@ func check_production(field) -> void:
     for frame in 8: await physics_frame
     check(field.paused and barracks.production_percent == paused_percent, "production advanced during pause")
     press_key(KEY_F6)
+    await process_frame
+    check(field.cancel_training_button.is_visible_in_tree(), "queued infantry did not offer cancellation")
+    var cancel_point: Vector2 = field.cancel_training_button.get_global_rect().get_center()
+    click_map(MOUSE_BUTTON_LEFT, cancel_point)
+    click_map(MOUSE_BUTTON_LEFT, cancel_point)
+    check(field.bridge.orders.count("cancel_training %d" % barracks.id) == 1,
+        "double-click submitted more than one cancellation")
+    await await_feedback(field, "Training Cancelled")
+    check(field.credits == funds and barracks.queued.is_empty() and
+        not field.cancel_training_button.visible and not button.disabled,
+        "cancel did not refund credits or reopen the original production button")
+    click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
+    await await_feedback(field, "Produce Accepted")
+    check(field.credits == funds - 100, "reordered infantry did not reserve the same price")
     deadline = Time.get_ticks_msec() + 10000
     while Time.get_ticks_msec() < deadline:
         for actor in field.actors.values():
