@@ -984,15 +984,26 @@ func update_hud() -> void:
     if house_menu.visible:
         hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"
 
+func plan_catalog_changed(plans: Array) -> bool:
+    if plans.size() != menu_plans.size():
+        return true
+    for i in plans.size():
+        var previous: Dictionary = menu_plans[i]
+        var plan: Dictionary = plans[i]
+        if previous.name != plan.name or previous.cost != plan.cost or \
+                previous.get("width") != plan.get("width") or previous.get("height") != plan.get("height") or \
+                previous.has("available") != plan.has("available"):
+            return true
+    return false
+
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
-    if plans != menu_plans:
+    if plans != menu_plans and plan_catalog_changed(plans):
         placing = -1
         footprint.hide()
         for button in build_menu.get_children():
             build_menu.remove_child(button)
             button.queue_free()
-        menu_plans = plans
         for i in plans.size():
             var button := Button.new()
             button.focus_mode = Control.FOCUS_NONE
@@ -1004,6 +1015,7 @@ func update_build_menu(orders_enabled: bool) -> void:
                 button.text = "Build %s (%d cr)" % [plan.name, plan.cost]
                 button.pressed.connect(begin_placement.bind(i))
             build_menu.add_child(button)
+    menu_plans = plans
     for i in menu_plans.size():
         var plan: Dictionary = menu_plans[i]
         build_menu.get_child(i).disabled = not bool(plan.get("available", credits >= plan.cost))
