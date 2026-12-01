@@ -140,9 +140,30 @@ func check_instruments(field) -> void:
     press_key(KEY_O)
     check(field.paused and field.options_panel.visible and field.pilot == driver,
         "Options shortcut did not pause and keep the driver")
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.invert_look_button.get_global_rect().get_center())
+    var saved := ConfigFile.new()
+    check(field.invert_look_button.button_pressed and saved.load(field.settings_path) == OK and
+        saved.get_value("cockpit", "invert_vertical", false) == true, "invert free look did not save")
     press_key(KEY_ESCAPE)
     press_key(KEY_F6)
     check(not field.paused and field.pilot == driver, "Options interrupted cockpit control")
+    var initial_heading: float = field.heading
+    var inverted_look := InputEventMouseMotion.new()
+    inverted_look.button_mask = MOUSE_BUTTON_MASK_RIGHT
+    inverted_look.relative = Vector2(30, -120)
+    root.push_input(inverted_look, true)
+    await physics_frame
+    await process_frame
+    check((-field.camera.global_basis.z).y < -.2 and field.look_offset.x > 0.0 and
+        is_equal_approx(field.heading, initial_heading), "inverting pitch changed yaw or steered the Trike")
+    press_key(KEY_O)
+    await process_frame
+    click_map(MOUSE_BUTTON_LEFT, field.invert_look_button.get_global_rect().get_center())
+    check(not field.invert_look_button.button_pressed, "invert free look could not be switched back")
+    DirAccess.remove_absolute(field.settings_path)
+    press_key(KEY_ESCAPE)
+    press_key(KEY_F6)
     await check_pause(field)
     await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
