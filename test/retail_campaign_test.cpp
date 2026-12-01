@@ -478,6 +478,60 @@ void checkCity()
                         airport = object;
             require(airport && airport->getStatus(STATUS_SELECTED), "sidebar did not select the local Airport");
             require(airport->getSize() == SPoint(2, 2) * BLOCKSIZE, "authored Airport footprint changed");
+            const auto terminal = std::dynamic_pointer_cast<BuilderClass>(airport);
+            require(terminal && terminal->getUnitProduction() && terminal->getUnitProduction()->unit == "City Airplane",
+                    "selected Airport did not expose a city airplane");
+            frame(3.f); // Publish the city's first power balance.
+            require(game.cityHasPower(HOUSE_ATREIDES), "Ash Quarter Airport lacked power");
+            const int beforePlane = game.LocalPlayer().getCredits();
+            click(planButton);
+            require(terminal->queuedUnit() && game.LocalPlayer().getCredits() == beforePlane - 1500,
+                    "Airport button did not start one paid airplane");
+            frame(28.8f);
+            require(terminal->productionPercent() == 50, "airplane did not reach half production");
+            frame(28.8f);
+            const auto runway = airport->getPosition() + airport->getSize() / (2 * BLOCKSIZE) + SPoint(3, 0);
+            require(!terminal->isProducingUnit() && game.GetMap()->getCell(runway)->hasAirUnit(),
+                    "paid airplane did not launch on the runway");
+            ObjectPtr plane;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getObjectName() == "City Airplane" && object->getOwner() == game.LocalPlayer())
+                        plane = object;
+            require(plane && plane->getPosition() == runway, "purchased airplane has wrong owner or launch tile");
+            for (int i = 0; i < 60 && plane->getPosition() == runway; ++i)
+                frame();
+            const int heading = runway.x > game.GetMap()->w - 20 ? -1 : 1;
+            require(plane->getPosition() == runway + SPoint(heading, 0), "airplane did not fly along the runway");
+            const auto sprite = DataCache::Instance()->getGameData("city.city_plane")->getImage(HOUSE_ATREIDES);
+            Uint32 key = 0;
+            require(sprite->getSize() == UPoint(128, 16) && SDL_GetSurfaceColorKey(sprite->getSurface(), &key) &&
+                    sprite->getPixel({0, 0}) == key, "airplane background is opaque");
+            for (unsigned heading = 0; heading < 8; ++heading) {
+                bool visible = false;
+                for (unsigned y = 0; y < 16; ++y)
+                    for (unsigned x = 0; x < 16; ++x)
+                        visible |= sprite->getPixel(UPoint(heading * 16 + x, y)) != key;
+                require(visible, "airplane has an empty heading");
+            }
+
+            // Fill the remaining nine slots, then try buying an eleventh plane through the panel.
+            std::vector<uint32_t> fleet;
+            for (unsigned x = 0; x < 9; ++x) {
+                const auto extra = game.LocalPlayer().placeUnit("City Airplane", UPoint(x, 0));
+                require(bool(extra), "could not populate the test fleet");
+                fleet.push_back(extra->getObjectID());
+            }
+            frame(0);
+            const int cappedBalance = game.LocalPlayer().getCredits();
+            auto* widgets = Application::Instance()->RootWidget();
+            widgets->handleButtonDown(SDL_BUTTON_LEFT, planButton);
+            widgets->handleButtonUp(SDL_BUTTON_LEFT, planButton);
+            require(!terminal->queuedUnit() && game.LocalPlayer().getCredits() == cappedBalance &&
+                    !terminal->canProduceUnit(), "Airport accepted an eleventh airplane");
+            for (const auto id : fleet)
+                game.removeObject(id);
+            require(terminal->canProduceUnit(), "Airport did not reopen after the fleet shrank");
             const auto origin = game.getTacticalPos();
             SPoint emptyTile(-1, -1);
             for (int y = 1; y < 6 && emptyTile.x < 0; ++y)

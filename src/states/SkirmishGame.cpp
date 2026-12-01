@@ -376,14 +376,22 @@ void SkirmishGameState::updateBuildingShortcuts()
         !m_mapWidget->inCockpit() && !m_mapWidget->isPlacingBuilding()) {
         auto& game = *GameMan::Instance();
         bool factoryBusy = false;
+        bool airportAvailable = false;
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group) {
             if (!(group->first & OBJECT_STRUCTURE))
                 continue;
             for (const auto& [id, object] : group->second) {
                 if (object->getOwner() != game.LocalPlayer() || object->getStatus(STATUS_DESTROYED))
                     continue;
-                if (object->getObjectName() == "Airport" && !m_buildingTargets[Airport])
-                    m_buildingTargets[Airport] = id;
+                if (object->getObjectName() == "Airport") {
+                    const auto* airport = dynamic_cast<const BuilderClass*>(object.get());
+                    const bool available = airport && !airport->isProducingUnit() && airport->canProduceUnit();
+                    if (!m_buildingTargets[Airport] || (!airportAvailable && available)) {
+                        m_buildingTargets[Airport] = id;
+                        airportAvailable = available;
+                    }
+                    continue;
+                }
                 if (!object->hasAttribute(OBJECT_BUILDER))
                     continue;
                 const auto& builder = static_cast<const BuilderClass&>(*object);
@@ -460,6 +468,8 @@ void SkirmishGameState::updateProductionButton()
         caption = "Exit blocked";
     else if (const auto* queued = builder->queuedUnit())
         caption = queued->unit + " " + std::to_string(builder->productionPercent()) + "%";
+    else if (const auto* reason = builder->airportOrderBlock())
+        caption = reason;
     else if (!builder->hasPrerequisite(*recipe))
         caption = "Need " + recipe->prerequisite;
     else if (!builder->canProduceUnit(choice))

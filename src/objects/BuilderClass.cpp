@@ -77,11 +77,33 @@ bool BuilderClass::hasPrerequisite(const UnitProduction& recipe) const
     return false;
 }
 
+const char* BuilderClass::airportOrderBlock() const
+{
+    auto& game = *GameMan::Instance();
+    if (getObjectName() != "Airport" || !game.isCityGame())
+        return nullptr;
+    if (!game.cityHasPower(getOwner().getHouse()))
+        return "Need power";
+    int planes = 0;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group) {
+        for (const auto& [id, object] : group->second) {
+            if (object->getOwner() != getOwner() || object->getStatus(STATUS_DESTROYED))
+                continue;
+            if (object->getObjectName() == "City Airplane")
+                ++planes;
+            else if (const auto* builder = dynamic_cast<const BuilderClass*>(object.get());
+                     builder && builder->queuedUnit() && builder->queuedUnit()->unit == "City Airplane")
+                ++planes;
+        }
+    }
+    return planes >= 10 ? "Plane limit: 10" : nullptr;
+}
+
 bool BuilderClass::canProduceUnit(std::size_t option) const
 {
     const auto* recipe = getUnitProduction(option);
     return recipe && !getStatus(STATUS_DESTROYED) &&
-           (m_producing || (getOwner().getCredits() >= recipe->cost && hasPrerequisite(*recipe)));
+           (m_producing || (getOwner().getCredits() >= recipe->cost && hasPrerequisite(*recipe) && !airportOrderBlock()));
 }
 
 bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
@@ -202,8 +224,24 @@ void BuilderClass::update(float dt)
     if (m_trainingTime > 0)
         return;
 
-    if (deployUnitNearby(m_units[m_queuedOption].unit.c_str()))
-        m_producing = false;
+    const auto& unit = m_units[m_queuedOption].unit;
+    if (unit == "City Airplane" && getObjectName() == "Airport") {
+        const auto centre = getPosition() + getSize() / (2 * BLOCKSIZE);
+        auto* map = getOwner().getMap();
+        auto runway = centre + SPoint(3, 0);
+        if (!map->cellExists(runway))
+            runway = centre;
+        if (!map->getCell(runway)->allowsUnit(true))
+            return;
+        auto plane = std::dynamic_pointer_cast<UnitClass>(getOwner().placeUnit(unit, runway));
+        if (!plane)
+            return;
+        const bool westbound = runway.x > map->w - 20;
+        plane->setAngle(westbound ? LEFT : RIGHT);
+        plane->setDestination(SPoint(westbound ? 0 : map->w - 1, runway.y) * BLOCKSIZE + BLOCKSIZE / 2);
+    } else if (!deployUnitNearby(unit.c_str()))
+        return;
+    m_producing = false;
 }
 
 // vim:ts=8:sw=4:et

@@ -337,7 +337,7 @@ void MapWidget::selectNextBuilder(bool yard)
             if (object->getOwner() != game.LocalPlayer() || object->getStatus(STATUS_DESTROYED))
                 continue;
             const auto& builder = static_cast<const BuilderClass&>(*object);
-            if (yard ? builder.getObjectName() == "Const Yard" : !builder.unitOptions().empty())
+            if (yard ? builder.getObjectName() == "Const Yard" : !builder.unitOptions().empty() && builder.getObjectName() != "Airport")
                 candidates.emplace(id, object);
         }
     }
