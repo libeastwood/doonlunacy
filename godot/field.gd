@@ -43,6 +43,7 @@ var build_menu := VBoxContainer.new()
 var cancel_build_button := Button.new()
 var menu_plans: Array = []
 var placing := -1
+var placement_pending := false
 var footprint := MeshInstance3D.new()
 var credits := 0
 var house := ""
@@ -538,13 +539,17 @@ func _unhandled_input(event: InputEvent) -> void:
     if paused: return
     if placing >= 0:
         if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-            end_placement()
+            if not placement_pending: end_placement()
         elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-            if event.button_index == MOUSE_BUTTON_LEFT:
-                var tile = tile_at(event.position)
-                if tile != null:
-                    bridge.order("build %d %d %d %d" % [selected,tile.x,tile.y,placing])
-            end_placement()
+            if not placement_pending:
+                if event.button_index == MOUSE_BUTTON_RIGHT:
+                    end_placement()
+                else:
+                    var tile = tile_at(event.position)
+                    if tile != null:
+                        placement_pending = true
+                        bridge.order("build %d %d %d %d" % [selected,tile.x,tile.y,placing])
+                        update_hud()
         else:
             return
         get_viewport().set_input_as_handled()
@@ -745,6 +750,7 @@ func begin_placement(index: int) -> void:
     update_camera()
 
 func end_placement() -> void:
+    placement_pending = false
     placing = -1
     footprint.hide()
     update_hud()
@@ -969,7 +975,9 @@ func update_hud() -> void:
     if actors.has(selected) and not actors[selected].queued.is_empty():
         var actor: Dictionary = actors[selected]
         hint.text = ("Clear the exit for %s" if actor.exit_blocked else "Producing %s") % actor.queued
-    if placing >= 0:
+    if placement_pending:
+        hint.text = "Checking placement… " + str(menu_plans[placing].name)
+    elif placing >= 0:
         hint.text = "Place %s on open rock near your base     Left click  Build     Esc / right click  Cancel" % menu_plans[placing].name
     if mission_result != "Ongoing":
         mode_button.text = "Replay mission" if mission_result == "Victory" else "Retry mission"
@@ -1000,6 +1008,7 @@ func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
     if plans != menu_plans and plan_catalog_changed(plans):
         placing = -1
+        placement_pending = false
         footprint.hide()
         for button in build_menu.get_children():
             build_menu.remove_child(button)
@@ -1023,6 +1032,7 @@ func update_build_menu(orders_enabled: bool) -> void:
     build_scroll.visible = placing < 0
     build_menu.visible = build_panel.visible and placing < 0
     cancel_build_button.visible = placing >= 0
+    cancel_build_button.disabled = placement_pending
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name
@@ -1063,7 +1073,13 @@ func apply_snapshot(data: Dictionary) -> void:
         build_battle_terrain(data)
         status.text = "Live battle   •   Doon Lunacy"
     if data.has("order_feedback"):
-        status.text = "Cannot build there. Check rock, space and credits." if data.order_feedback == "build declined" else str(data.order_feedback).capitalize()
+        var feedback: String = data.order_feedback
+        if placement_pending and feedback in ["build accepted", "build declined"]:
+            placement_pending = false
+            if feedback == "build accepted":
+                placing = -1
+                footprint.hide()
+        status.text = "Cannot build there. Check rock, space and credits." if feedback == "build declined" else feedback.capitalize()
     if data.has("result"):
         credits = int(data.credits)
         economy.text = "Credits  %d     Spice  %d / %d" % [credits, int(data.spice), int(data.quota)]

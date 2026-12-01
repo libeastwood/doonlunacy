@@ -534,11 +534,15 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
         "cancel button submitted a building order")
     await process_frame
     click_map(MOUSE_BUTTON_LEFT, button_point)
+    var orders_before_build: int = field.bridge.orders.size()
     click_map(MOUSE_BUTTON_LEFT, occupied)
+    click_map(MOUSE_BUTTON_LEFT, occupied)
+    check(field.placement_pending and field.bridge.orders.size() == orders_before_build + 1,
+        "two clicks submitted more than one build")
     await await_feedback(field, "Cannot build there. Check rock, space and credits.")
-    check(field.credits == funds, "rejected plan charged the player")
+    check(field.credits == funds and field.placing == 0 and field.footprint.visible,
+        "rejected site charged the player or cleared the selected plan")
     var site: Vector3 = Vector3(build_tile.x + .5, 0, build_tile.y + .5) * field.TILE - field.live_origin
-    click_map(MOUSE_BUTTON_LEFT, button_point)
     var unit: int = field.selected
     var center: Vector3 = field.focus_point
     var zoom: float = field.view_size
@@ -557,6 +561,8 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     check(field.placing == 0 and field.credits == funds and field.footprint.visible, "navigation lost the refinery plan")
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(site))
     await await_feedback(field, "Build Accepted")
+    check(field.placing < 0 and not field.placement_pending and not field.footprint.visible,
+        "accepted build left the footprint active")
     check(field.credits == funds - int(yard.plans[0].cost), "incorrect construction charge")
     check_refinery_selection(field)
     var harvester := false
