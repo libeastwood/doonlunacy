@@ -206,6 +206,12 @@ func check_navigation(field) -> void:
         (field.bridge.orders == orders_before if field.live else field.actors[unit].order == null),
         "paused map changed the simulation or accepted an order")
     press_key(KEY_1, true)
+    press_key(KEY_F)
+    press_key(KEY_ESCAPE)
+    check(field.selected < 0 and field.following < 0 and not field.ring.visible and
+        not field.selection_label.visible, "Escape did not clear the paused map selection")
+    press_key(KEY_1)
+    check(field.selected == unit, "clearing the selection lost the assigned shortcut")
     press_key(KEY_G)
     check(field.selected != unit and field.paused and not field.build_menu.visible,
         "paused base shortcut did not inspect the base with construction disabled")
@@ -227,6 +233,17 @@ func check_navigation(field) -> void:
     press_key(KEY_1)
     press_key(KEY_SPACE)
     check(not field.paused, "Space did not resume the map")
+    var empty_point := root.get_visible_rect().size * Vector2(.8, .76)
+    check(field.actor_at(empty_point) < 0, "expected empty terrain for deselection")
+    click_map(MOUSE_BUTTON_LEFT, empty_point)
+    press_key(KEY_P)
+    click_map(MOUSE_BUTTON_RIGHT, empty_point)
+    check(field.pilot < 0 and field.selected < 0 and field.mode_button.disabled and
+        (field.bridge.orders == orders_before if field.live else field.actors[unit].order == null),
+        "empty selection allowed a cockpit or movement order")
+    for frame in 10: await physics_frame
+    check(field.selected < 0, "simulation update restored a cleared selection")
+    press_key(KEY_1)
     field.focus_point = Vector3(10000, 0, -10000)
     field.update_camera()
     check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x) and

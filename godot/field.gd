@@ -12,6 +12,7 @@ const TILE := 2.0
 var camera := Camera3D.new()
 var actors: Dictionary = {}
 var selected := -1
+var auto_select_pending := true
 var shortcuts: Dictionary[int, int] = {}
 var pilot := -1
 var heading := 0.0
@@ -443,7 +444,13 @@ func _unhandled_input(event: InputEvent) -> void:
         update_camera()
 
 func select_from_keyboard(event: InputEventKey) -> bool:
-    if event.keycode == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and actors.has(selected) and actors[selected].commandable:
+    if event.keycode == KEY_ESCAPE:
+        selected = -1
+        following = -1
+        auto_select_pending = false
+        update_hud()
+        update_camera()
+    elif event.keycode == KEY_F and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and actors.has(selected) and actors[selected].commandable:
         following = -1 if following == selected else selected
         update_camera()
         update_hud()
@@ -493,10 +500,10 @@ func select_from_keyboard(event: InputEventKey) -> bool:
 func navigate_map(event: InputEvent) -> bool:
     if placing < 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
         var hit := actor_at(event.position)
-        if hit < 0: return false
+        auto_select_pending = false
         if selected != hit: following = -1
         selected = hit
-        if event.double_click and actors[hit].commandable: following = hit
+        if hit >= 0 and event.double_click and actors[hit].commandable: following = hit
         update_hud()
     elif placing < 0 and event is InputEventKey and event.pressed and not event.echo and select_from_keyboard(event):
         return true
@@ -792,7 +799,9 @@ func update_hud() -> void:
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
     if pilot < 0 and placing < 0:
-        if following >= 0:
+        if selected < 0:
+            hint.text = "Click / Tab  Select     V  Find vehicle     WASD  Pan     Wheel  Zoom"
+        elif following >= 0:
             hint.text = "Following %s     F / WASD  Release camera     Wheel  Zoom     Right click  Order" % actors[following].kind
         elif actors.has(selected) and not actors[selected].commandable:
             hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel  Zoom"
@@ -929,14 +938,17 @@ func apply_snapshot(data: Dictionary) -> void:
             pilot = -1
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
         if id==following: following = -1
-        if id==selected: selected = -1
+        if id == selected:
+            selected = -1
+            auto_select_pending = true
     for digit in shortcuts.keys():
         if not selectable(shortcuts[digit]):
             shortcuts.erase(digit)
-    if selected<0:
+    if selected < 0 and auto_select_pending:
         for id in actors:
             if actors[id].commandable:
                 selected = id
+                auto_select_pending = false
                 focus_point = actors[id].body.position
                 break
     update_hud()
