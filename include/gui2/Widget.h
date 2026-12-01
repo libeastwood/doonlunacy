@@ -31,6 +31,7 @@ class Widget : public Rect
 			@return true if the event was handled
 		*/
         virtual bool handleMotion(SPoint p);
+        virtual bool handleWheel(int64_t steps, SPoint p) { return false; }
         virtual void cancelInput() {}
 		/*!
 			called when a mouse button is pressed 

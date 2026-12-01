@@ -29,7 +29,7 @@ class SkirmishGameState : public GameMenuState {
         void updateHud();
         void updateProductionButton();
         void updateBuildingShortcuts();
-        void cycleBuildChoice(bool backwards);
+        bool cycleBuildChoice(int64_t steps);
 
         std::string m_scenario;
         Mode m_mode = Mode::Skirmish;
