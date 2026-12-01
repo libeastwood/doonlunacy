@@ -1,6 +1,7 @@
 extends Control
 
 signal center_requested(fraction: Vector2)
+signal order_requested(fraction: Vector2, attack_ground: bool, target: int)
 
 const TERRAIN_COLORS := [Color("#a57c52"), Color("#655a54"), Color("#464148"),
     Color("#ab5e42"), Color("#7e382e"), Color("#232128")]
@@ -32,6 +33,10 @@ func chart() -> Rect2:
     var fitted := dimensions * minf(available.x / dimensions.x, available.y / dimensions.y)
     return Rect2((size - fitted) * .5, fitted)
 
+func marker_fraction(actor: Dictionary) -> Vector2:
+    var position_3d: Vector3 = actor.body.position
+    return (Vector2(position_3d.x, position_3d.z) - world_bounds.position) / world_bounds.size
+
 func _draw() -> void:
     draw_rect(Rect2(Vector2.ZERO, size), Color("#1c1615"))
     var area := chart()
@@ -42,10 +47,8 @@ func _draw() -> void:
         draw_rect(area, TERRAIN_COLORS[0])
     for actor in actors.values():
         if actor.kind == "Projectile": continue
-        var position_3d: Vector3 = actor.body.position
-        var ground := Vector2(position_3d.x, position_3d.z)
-        if not world_bounds.has_point(ground): continue
-        var point := area.position + (ground - world_bounds.position) / world_bounds.size * area.size
+        var point := area.position + marker_fraction(actor) * area.size
+        if not area.has_point(point): continue
         draw_circle(point, 2.5 if actor.id == selected else 1.5,
             Color("#ffffff") if actor.id == selected else Color("#95dfd0") if actor.owned else Color("#f99b82"))
     var cursor := area.position + (center - world_bounds.position) / world_bounds.size * area.size
@@ -53,7 +56,24 @@ func _draw() -> void:
     draw_rect(area, Color("#dec2a0"), false)
 
 func _gui_input(event: InputEvent) -> void:
-    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-        var area := chart()
-        if area.has_point(event.position):
-            center_requested.emit((event.position - area.position) / area.size)
+    if not (event is InputEventMouseButton and event.pressed): return
+    var area := chart()
+    if not area.has_point(event.position): return
+    var fraction: Vector2 = (event.position - area.position) / area.size
+    if event.button_index == MOUSE_BUTTON_LEFT:
+        center_requested.emit(fraction)
+    elif event.button_index == MOUSE_BUTTON_RIGHT:
+        var target := -1 if event.ctrl_pressed else hostile_at(event.position, area)
+        order_requested.emit(fraction, event.ctrl_pressed, target)
+
+func hostile_at(point: Vector2, area: Rect2) -> int:
+    var target := -1
+    var nearest := 4.0
+    for actor in actors.values():
+        if not actor.hostile or actor.kind == "Projectile": continue
+        var marker := area.position + marker_fraction(actor) * area.size
+        var distance := marker.distance_to(point)
+        if area.has_point(marker) and distance < nearest:
+            target = actor.id
+            nearest = distance
+    return target
