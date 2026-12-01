@@ -1017,6 +1017,10 @@ func update_selection_label() -> void:
     var parts := PackedStringArray([str(actor.kind)])
     if actor.max_health > 0:
         parts.append("Health %d%%" % health_percent(actor))
+    if actor.has("cargo_capacity"):
+        parts.append("Cargo %d / %d" % [actor.cargo, actor.cargo_capacity])
+    elif not live and actor.id == 12:
+        parts.append("Cargo %d%%" % roundi(cargo))
     var digits := PackedStringArray()
     for digit in range(10):
         if shortcuts.get(digit, -1) == selected:
@@ -1140,6 +1144,8 @@ func update_hud() -> void:
             hint.text = "Following %s     F / WASD  Release camera     Wheel / PgUp / PgDn  Zoom     Right click  Order" % actors[following].kind
         elif actors.has(selected) and not actors[selected].commandable:
             hint.text = "Click / Tab  Select     Ctrl+digit  Assign shortcut     Home  Center     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
+        elif live and actors[selected].has("cargo_capacity"):
+            hint.text = "Right click spice to collect or your refinery to unload     X  Stop     P  Drive     F  Follow"
         else:
             hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
