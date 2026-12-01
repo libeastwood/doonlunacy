@@ -12,6 +12,7 @@ var world_bounds := Rect2()
 var actors: Dictionary
 var center := Vector2.ZERO
 var selected := -1
+var view_ground := PackedVector2Array()
 
 func reset_terrain(dimensions: Vector2i) -> void:
     terrain = Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
@@ -37,6 +38,15 @@ func marker_fraction(actor: Dictionary) -> Vector2:
     var position_3d: Vector3 = actor.body.position
     return (Vector2(position_3d.x, position_3d.z) - world_bounds.position) / world_bounds.size
 
+func view_outline(area: Rect2) -> Array[PackedVector2Array]:
+    if view_ground.size() < 3: return []
+    var outline := PackedVector2Array()
+    for point in view_ground:
+        outline.append(area.position + (point - world_bounds.position) / world_bounds.size * area.size)
+    var border := PackedVector2Array([area.position, Vector2(area.end.x, area.position.y),
+        area.end, Vector2(area.position.x, area.end.y)])
+    return Geometry2D.intersect_polygons(outline, border)
+
 func _draw() -> void:
     draw_rect(Rect2(Vector2.ZERO, size), Color("#1c1615"))
     var area := chart()
@@ -51,9 +61,12 @@ func _draw() -> void:
         if not area.has_point(point): continue
         draw_circle(point, 2.5 if actor.id == selected else 1.5,
             Color("#ffffff") if actor.id == selected else Color("#95dfd0") if actor.owned else Color("#f99b82"))
-    var cursor := area.position + (center - world_bounds.position) / world_bounds.size * area.size
-    draw_arc(cursor, 5.0, 0.0, TAU, 16, Color("#ffe1a3"), 1.5, true)
     draw_rect(area, Color("#dec2a0"), false)
+    for polygon in view_outline(area):
+        polygon.append(polygon[0])
+        draw_polyline(polygon, Color("#ffe1a3"), 1.5, true)
+    var cursor := area.position + (center - world_bounds.position) / world_bounds.size * area.size
+    draw_circle(cursor, 2.0, Color("#ffe1a3"))
 
 func _gui_input(event: InputEvent) -> void:
     if not (event is InputEventMouseButton and event.pressed): return

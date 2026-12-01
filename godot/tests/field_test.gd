@@ -330,9 +330,20 @@ func check_navigation(field) -> void:
     var zoom: float = field.view_size
     press_key(KEY_SPACE)
     check(field.paused, "Space did not pause the map")
+    var wide_view: PackedVector2Array = field.radar.view_ground
     press_key(KEY_PAGEUP)
     check(field.view_size < zoom and field.focus_point.is_equal_approx(center),
         "Page Up did not zoom toward the map center")
+    var view: PackedVector2Array = field.radar.view_ground
+    check(view.size() == 4 and wide_view.size() == 4 and
+        view[0].distance_to(view[2]) < wide_view[0].distance_to(wide_view[2]),
+        "radar outline did not shrink when the camera zoomed in")
+    var viewport_rect := root.get_visible_rect()
+    var top_left: Vector2 = field.camera.unproject_position(Vector3(view[0].x, 0, view[0].y))
+    var bottom_right: Vector2 = field.camera.unproject_position(Vector3(view[2].x, 0, view[2].y))
+    check(top_left.distance_to(viewport_rect.position) < .1 and bottom_right.distance_to(viewport_rect.end) < .1,
+        "radar outline did not match the camera projection (%s to %s, expected %s)" %
+            [top_left, bottom_right, viewport_rect])
     press_key(KEY_PAGEDOWN)
     check(is_equal_approx(field.view_size, zoom) and field.selected == unit and field.paused,
         "Page Down did not restore the zoom while paused")
@@ -364,6 +375,11 @@ func check_navigation(field) -> void:
         "radar click did not move only the paused camera and release follow")
     check(before_order == (field.bridge.orders if field.live else field.actors[unit].order),
         "radar issued an order during pause")
+    var clipped: Array = field.radar.view_outline(area)
+    check(not clipped.is_empty(), "radar missed the current view at the map edge")
+    for polygon in clipped:
+        for point in polygon:
+            check(area.grow(.01).has_point(point), "radar outline extended past the chart")
     press_key(KEY_F1)
     var pan := InputEventKey.new()
     pan.physical_keycode = KEY_D

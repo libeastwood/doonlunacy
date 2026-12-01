@@ -116,6 +116,7 @@ func _ready() -> void:
             show_error("Choose --house=atreides, ordos or harkonnen")
             return
         bridge.start(program, scenario, house)
+    get_viewport().size_changed.connect(update_camera)
     update_camera()
     update_hud()
 
@@ -977,6 +978,18 @@ func update_selection_label() -> void:
         parts.append("Shortcut " + ", ".join(digits))
     selection_label.text = "     ".join(parts)
 
+func radar_view_ground() -> PackedVector2Array:
+    var view := camera.get_camera_projection().get_viewport_half_extents()
+    var transform3 := camera.get_camera_transform()
+    var ground_plane := Plane(Vector3.UP, 0)
+    var polygon := PackedVector2Array()
+    for corner in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+        var origin := transform3 * Vector3(corner.x * view.x, corner.y * view.y, 0)
+        var ground = ground_plane.intersects_ray(origin, -transform3.basis.z)
+        if ground == null: return PackedVector2Array()
+        polygon.append(Vector2(ground.x, ground.z))
+    return polygon
+
 func update_camera() -> void:
     instruments.visible = pilot >= 0 and actors.has(pilot)
     if instruments.visible:
@@ -1023,6 +1036,7 @@ func update_camera() -> void:
     if radar.visible:
         radar.world_bounds = map_bounds
         radar.center = Vector2(focus_point.x, focus_point.z)
+        radar.view_ground = radar_view_ground()
         radar.selected = selected
         radar.queue_redraw()
     if ring.visible:
