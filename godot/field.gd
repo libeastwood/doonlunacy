@@ -10,6 +10,7 @@ const FIELD_HALF := 24.0
 const TILE := 2.0
 const DEFAULT_MOUSE_TURN := .0025
 const DEFAULT_COCKPIT_FOV := 76.0
+const COCKPIT_KEYS := [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_D, KEY_RIGHT, KEY_A, KEY_LEFT, KEY_SPACE]
 
 var camera := Camera3D.new()
 var actors: Dictionary = {}
@@ -22,6 +23,8 @@ var look_offset := Vector2.ZERO
 var delivered := 0
 var cargo := 0.0
 var fire_pressed := false
+var keys_held_at_resume: Array[Key] = []
+var trigger_held_at_resume := false
 var sim_time := 0.0
 var following := -1
 var map_views: Dictionary[int, Dictionary] = {}
@@ -491,6 +494,8 @@ func show_regions(regions: Array) -> void:
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
     look_offset = Vector2.ZERO
+    keys_held_at_resume.clear()
+    trigger_held_at_resume = false
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
         focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
@@ -518,8 +523,15 @@ func toggle_pause() -> void:
     paused = not paused
     if not paused: options_panel.hide()
     live_clock = 0
-    if pilot >= 0 and DisplayServer.get_name() != "headless":
-        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+    if pilot >= 0:
+        if not paused:
+            # Wait for a fresh press of each control held when play resumes.
+            keys_held_at_resume.clear()
+            for key in COCKPIT_KEYS:
+                if Input.is_physical_key_pressed(key): keys_held_at_resume.append(key)
+            trigger_held_at_resume = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+        if DisplayServer.get_name() != "headless":
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
     update_hud()
     update_camera()
 
@@ -547,6 +559,10 @@ func handle_campaign_key(event: InputEventKey) -> bool:
 func _input(event: InputEvent) -> void:
     if event is InputEventMouse:
         map_pointer = event.position
+    if event is InputEventKey and not event.pressed:
+        keys_held_at_resume.erase(event.physical_keycode)
+    if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+        trigger_held_at_resume = false
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
@@ -608,9 +624,9 @@ func _unhandled_input(event: InputEvent) -> void:
             get_viewport().set_input_as_handled()
     if pilot >= 0:
         if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-            fire_pressed = true
+            fire_pressed = fire_pressed or not trigger_held_at_resume
         elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-            fire_pressed = true
+            fire_pressed = fire_pressed or not keys_held_at_resume.has(KEY_SPACE)
         if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
             look_offset = Vector2.ZERO
         if event is InputEventMouseMotion:
@@ -803,9 +819,12 @@ func release_follow() -> void:
         following = -1
         update_hud()
 
+func control_held(key: Key) -> bool:
+    return Input.is_physical_key_pressed(key) and (pilot < 0 or not keys_held_at_resume.has(key))
+
 func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
-    return int(Input.is_physical_key_pressed(positive) or Input.is_physical_key_pressed(alternate)) - int(
-        Input.is_physical_key_pressed(negative) or Input.is_physical_key_pressed(alternate_negative))
+    return int(control_held(positive) or control_held(alternate)) - int(
+        control_held(negative) or control_held(alternate_negative))
 
 func _physics_process(dt: float) -> void:
     var thrust := held(KEY_W,KEY_UP,KEY_S,KEY_DOWN)
@@ -818,7 +837,8 @@ func _physics_process(dt: float) -> void:
         if paused: update_camera()
     if paused: return
     sim_time += dt
-    var trigger := fire_pressed or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    var trigger := fire_pressed or control_held(KEY_SPACE) or (
+        not trigger_held_at_resume and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
     if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
     if live:
         live_clock += dt
