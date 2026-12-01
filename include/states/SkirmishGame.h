@@ -28,6 +28,7 @@ class SkirmishGameState : public GameMenuState {
         bool cityGame() const { return m_mode == Mode::City || m_mode == Mode::CityCampaign; }
         void updateHud();
         void updateProductionButton();
+        void updateBuildingShortcuts();
         void cycleBuildChoice(bool backwards);
 
         std::string m_scenario;
@@ -50,6 +51,9 @@ class SkirmishGameState : public GameMenuState {
         BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
         BoringButton* m_cancelBuildButton = nullptr;
+        enum BuildingShortcut { Yard, Factory, Airport, BuildingShortcutCount };
+        std::array<BoringButton*, BuildingShortcutCount> m_buildingShortcuts{};
+        std::array<std::optional<uint32_t>, BuildingShortcutCount> m_buildingTargets{};
         BoringButton* m_restartButton = nullptr;
         Widget* m_radar = nullptr;
 };

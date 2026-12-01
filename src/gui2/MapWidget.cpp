@@ -467,6 +467,21 @@ std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
     return {};
 }
 
+bool MapWidget::hasSelection()
+{
+    pruneSelection();
+    return !m_selectedList.empty();
+}
+
+void MapWidget::selectLocalStructure(uint32_t id)
+{
+    auto& game = *GameMan::Instance();
+    const auto object = game.getObject(id);
+    if (object && object->hasAttribute(OBJECT_STRUCTURE) && object->getOwner() == game.LocalPlayer() &&
+        !object->getStatus(STATUS_DESTROYED))
+        replaceSelection({{id, object}});
+}
+
 void MapWidget::setOrdersEnabled(bool enabled, bool keepPilot)
 {
     m_ordersEnabled = enabled;

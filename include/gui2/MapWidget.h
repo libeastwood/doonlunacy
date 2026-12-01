@@ -58,6 +58,8 @@ class MapWidget : public Widget {
     bool toggleCockpit();
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
+    bool hasSelection();
+    void selectLocalStructure(uint32_t id);
     bool issueUnitOrder(SPoint worldPosition);
     void setOrdersEnabled(bool enabled, bool keepPilot = false);
     std::shared_ptr<BuilderClass> getSelectedBuilder();

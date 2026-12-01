@@ -38,7 +38,8 @@ void click(SPoint point)
 {
     auto* widget = Application::Instance()->RootWidget();
     require(widget->handleButtonDown(SDL_BUTTON_LEFT, point) &&
-            widget->handleButtonUp(SDL_BUTTON_LEFT, point), "unhandled campaign menu click");
+            widget->handleButtonUp(SDL_BUTTON_LEFT, point),
+            "unhandled campaign click at " + std::to_string(point.x) + "," + std::to_string(point.y));
 }
 
 bool active(std::string_view name)
@@ -222,13 +223,15 @@ void checkCity()
     const auto& options = yard->constructionOptions();
     auto* map = game.GetMap();
     auto* widget = Application::Instance()->RootWidget();
+    const auto screen = Settings::Instance()->GetResolution();
+    const int sidebarY = 56 + 118 +
+        DataCache::Instance()->getGameData("UI_RoundBall")->getImage(HOUSE_ATREIDES)->getSize().y;
+    click(SPoint(screen.x - 72, sidebarY + 10));
+    require(yard->getStatus(STATUS_SELECTED), "sidebar did not select the local construction yard");
     KeyInput yardShortcut{SDLK_G, SDL_KMOD_NONE};
     require(widget->handleKeyDown(&yardShortcut), "could not select the construction yard");
     widget->handleKeyUp(&yardShortcut);
     frame();
-    const auto screen = Settings::Instance()->GetResolution();
-    const int sidebarY = 56 + 118 +
-        DataCache::Instance()->getGameData("UI_RoundBall")->getImage(HOUSE_ATREIDES)->getSize().y;
     const SPoint previousPlan(screen.x - 106, sidebarY + 32);
     const SPoint nextPlan(screen.x - 42, sidebarY + 32);
     click(nextPlan);
@@ -440,14 +443,33 @@ void checkCity()
             require(game.LocalPlayer().getCredits() == 14000 && game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 23100 &&
                     game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200,
                     "Ash Quarter starting funds did not respect each house and difficulty");
-            keyPress(SDLK_F);
+            click(SPoint(screen.x - 42, sidebarY + 32));
+            ObjectPtr airport;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getOwner() == game.LocalPlayer() && object->getObjectName() == "Airport")
+                        airport = object;
+            require(airport && airport->getStatus(STATUS_SELECTED), "sidebar did not select the local Airport");
+            const auto origin = game.getTacticalPos();
+            SPoint emptyTile(-1, -1);
+            for (int y = 1; y < 6 && emptyTile.x < 0; ++y)
+                for (int x = 1; x < 12 && emptyTile.x < 0; ++x)
+                    if (const auto tile = origin + SPoint(x, y); game.GetMap()->cellExists(tile) &&
+                        !game.GetMap()->getCell(tile)->getObject())
+                        emptyTile = SPoint(x, y);
+            require(emptyTile.x >= 0, "no empty terrain in the opening view");
+            const auto emptyPoint = emptyTile * BLOCKSIZE + SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+            click(emptyPoint);
+            frame(0);
+            require(!airport->getStatus(STATUS_SELECTED), "could not clear the Airport selection");
+            click(SPoint(screen.x - 106, sidebarY + 32));
             frame(0);
             std::shared_ptr<BuilderClass> producer;
             for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
                 for (const auto& [id, object] : group->second)
                     if (object->getOwner() == game.LocalPlayer() && object->getStatus(STATUS_SELECTED))
                         producer = std::dynamic_pointer_cast<BuilderClass>(object);
-            require(producer && producer->canProduceUnit(), "F did not select an available producer");
+            require(producer && producer->canProduceUnit(), "sidebar did not select an available producer");
             auto& commander = game.LocalPlayer();
             commander.addCredits(7);
             const int credits = commander.getCredits();
@@ -477,6 +499,14 @@ void checkCity()
                     "producer did not reopen after cancellation");
             frame(recipe.seconds);
             require(!producer->isProducingUnit(), "factory did not deploy the reordered unit");
+            click(SPoint(screen.x - 72, sidebarY + 10));
+            require(producer->isProducingUnit(), "could not queue a unit for the factory shortcut test");
+            click(emptyPoint);
+            frame(0);
+            click(SPoint(screen.x - 106, sidebarY + 32));
+            require(!producer->getStatus(STATUS_SELECTED) && producer->isProducingUnit(),
+                    "factory shortcut selected a busy factory instead of an idle one");
+            require(producer->cancelUnitProduction(commander), "could not clear the test production order");
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)
