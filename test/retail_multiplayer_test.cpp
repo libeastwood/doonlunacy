@@ -139,6 +139,15 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
           game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
     auto* match = dynamic_cast<MultiplayerGame*>(Application::Instance()->RootState()->GetCurrentState());
     check(match, "missing network match");
+    const auto initialView = match->viewport(0);
+    const SPoint grab{size.x / 2, size.y / 2};
+    const int direction = initialView.x ? 1 : -1;
+    const auto dragged = grab + SPoint(direction * BLOCKSIZE, 0);
+    auto* input = Application::Instance()->RootWidget();
+    input->handleButtonDown(SDL_BUTTON_MIDDLE, grab);
+    input->handleMotion(dragged);
+    input->handleButtonUp(SDL_BUTTON_MIDDLE, dragged);
+    check(match->viewport(0).x == initialView.x - direction, "network commander could not drag the map");
     const auto house = host ? first : second;
     const auto firstFactory = selectFactory(*match, 0, house);
     check(selectFactory(*match, 0, house) != firstFactory, "F did not advance to another factory");
@@ -755,6 +764,19 @@ void splitScreen(bool swapped) {
         check(match->viewport(seat).x != own.x && match->viewport(1 - seat) == other,
               "edge scrolling moved the wrong viewport");
         event(id, SDL_EVENT_MOUSE_MOTION, -direction * size.x / 4, 0);
+    }
+    for (unsigned seat = 0; seat < 2; ++seat) {
+        const auto own = match->viewport(seat), other = match->viewport(1 - seat);
+        const auto id = seat ? 62 : 31;
+        const int direction = own.x ? 1 : -1;
+        event(id, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_MIDDLE);
+        event(id, SDL_EVENT_MOUSE_MOTION, direction * BLOCKSIZE / 2, 0);
+        event(id, SDL_EVENT_MOUSE_MOTION, direction * BLOCKSIZE / 2, 0);
+        check(match->viewport(seat).x == own.x - direction && match->viewport(1 - seat) == other,
+              "middle drag failed to pan just the assigned viewport");
+        event(id, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_MIDDLE);
+        event(id, SDL_EVENT_MOUSE_MOTION, -direction * BLOCKSIZE, 0);
+        check(match->viewport(seat).x == own.x - direction, "camera kept dragging after release");
     }
     // Transfer keyboard focus while an arrow is held. The old camera must stop.
     const auto held = match->viewport(1).x ? SDLK_LEFT : SDLK_RIGHT;

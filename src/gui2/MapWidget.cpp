@@ -121,6 +121,16 @@ bool MapWidget::handleMotion(SPoint p)
         }
         return contains(p);
     }
+    if (m_panAnchor) {
+        const auto delta = (*m_panAnchor - p) / BLOCKSIZE;
+        const auto before = m_view;
+        m_view += delta;
+        updateCamera(0);
+        const auto moved = m_view - before;
+        m_panAnchor->x = moved.x == delta.x ? m_panAnchor->x - moved.x * BLOCKSIZE : p.x;
+        m_panAnchor->y = moved.y == delta.y ? m_panAnchor->y - moved.y * BLOCKSIZE : p.y;
+        return true;
+    }
     if (isLayingRoad() && m_buildingPlacement->stroke) {
         if (contains(p))
             paintRoadTo((p - getPosition()) / BLOCKSIZE + m_view);
@@ -152,6 +162,7 @@ bool MapWidget::handleMotion(SPoint p)
 void MapWidget::cancelInput()
 {
     leaveCockpit();
+    m_panAnchor.reset();
     m_buildingPlacement.reset();
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
@@ -504,6 +515,12 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
             m_dragX = p.x;
         return true;
     }
+    if (button == SDL_BUTTON_MIDDLE && !m_mouseButtonDown && !(isLayingRoad() && m_buildingPlacement->stroke)) {
+        m_panAnchor = p;
+        m_edgeScroll = {};
+        return true;
+    }
+    if (m_panAnchor) return true;
     const SPoint worldPosition = p - getPosition() + m_view * BLOCKSIZE;
     if (button == SDL_BUTTON_RIGHT)
         return issueUnitOrder(worldPosition);
@@ -660,6 +677,10 @@ bool MapWidget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
         if (button == SDL_BUTTON_LEFT) m_dragX.reset();
         return true;
     }
+    if (button == SDL_BUTTON_MIDDLE && m_panAnchor) {
+        m_panAnchor.reset();
+        return true;
+    }
     if (button == SDL_BUTTON_LEFT && isLayingRoad() && m_buildingPlacement->stroke) {
         m_buildingPlacement->stroke.reset();
         return true;
@@ -774,7 +795,7 @@ void MapWidget::updateCamera(float dt)
         return;
     }
     SPoint direction;
-    if (!m_mouseButtonDown) {
+    if (!m_mouseButtonDown && !m_panAnchor) {
         direction.x = std::clamp(m_edgeScroll.x + bool(m_scrollKeys & ScrollRight) -
                                  bool(m_scrollKeys & ScrollLeft), -1, 1);
         direction.y = std::clamp(m_edgeScroll.y + bool(m_scrollKeys & ScrollDown) -
