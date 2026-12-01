@@ -216,16 +216,18 @@ func build_hud() -> void:
     save_button.pressed.connect(func(): bridge.save_checkpoint())
     load_button.pressed.connect(func(): open_scenario(int(checkpoint[1]), str(checkpoint[0])))
     column.add_child(campaign_button)
-    campaign_button.text = "New campaign…"
+    campaign_button.text = "New campaign…   N"
     campaign_button.toggle_mode = true
     campaign_button.focus_mode = Control.FOCUS_NONE
     campaign_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
     campaign_button.toggled.connect(house_menu.set_visible)
+    campaign_button.pressed.connect(update_hud)
     column.add_child(house_menu)
     house_menu.hide()
-    for faction: String in CAMPAIGN_HOUSES:
+    for index in CAMPAIGN_HOUSES.size():
+        var faction: String = CAMPAIGN_HOUSES[index]
         var start := Button.new()
-        start.text = "Start as " + faction.capitalize()
+        start.text = "%d   Start as %s" % [index + 1, faction.capitalize()]
         start.focus_mode = Control.FOCUS_NONE
         start.pressed.connect(open_scenario.bind(1, faction))
         house_menu.add_child(start)
@@ -390,7 +392,24 @@ func toggle_pause() -> void:
     update_hud()
     update_camera()
 
+func handle_campaign_key(event: InputEventKey) -> bool:
+    if not event.pressed or event.echo or event.get_modifiers_mask() != 0:
+        return false
+    if event.keycode == KEY_N and campaign_button.visible:
+        campaign_button.button_pressed = not campaign_button.button_pressed
+    elif house_menu.visible and event.keycode == KEY_ESCAPE:
+        campaign_button.button_pressed = false
+    elif house_menu.visible and event.keycode >= KEY_1 and event.keycode < KEY_1 + CAMPAIGN_HOUSES.size():
+        open_scenario(1, CAMPAIGN_HOUSES[event.keycode - KEY_1])
+    else:
+        return false
+    update_hud()
+    return true
+
 func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and handle_campaign_key(event):
+        get_viewport().set_input_as_handled()
+        return
     if live and mission_result != "Ongoing" and not house_menu.visible and event is InputEventKey:
         if event.keycode == KEY_R and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
             get_viewport().set_input_as_handled()
@@ -842,6 +861,9 @@ func update_hud() -> void:
 
     if paused:
         hint.text = "Paused     F6  Resume" if pilot >= 0 else "Paused     WASD / middle drag  Pan     Wheel / PgUp / PgDn  Zoom     Space / F6  Resume"
+
+    if house_menu.visible:
+        hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"
 
 func update_build_menu(orders_enabled: bool) -> void:
     var plans: Array = actors[selected].plans if actors.has(selected) and orders_enabled else []
