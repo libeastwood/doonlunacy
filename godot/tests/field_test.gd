@@ -357,10 +357,13 @@ func check_navigation(field) -> void:
     press_key(KEY_F1, true)
     press_key(KEY_F)
     click_map(MOUSE_BUTTON_LEFT, radar_point)
+    var before_order: Variant = field.bridge.orders.duplicate() if field.live else field.actors[unit].order
     click_map(MOUSE_BUTTON_RIGHT, radar_point)
     check(field.focus_point.is_equal_approx(Vector3(ground.x, 0, ground.y)) and field.following < 0 and
         field.selected == unit and field.paused and field.sim_time == clock_before,
         "radar click did not move only the paused camera and release follow")
+    check(before_order == (field.bridge.orders if field.live else field.actors[unit].order),
+        "radar issued an order during pause")
     press_key(KEY_F1)
     var pan := InputEventKey.new()
     pan.physical_keycode = KEY_D
@@ -533,6 +536,11 @@ func await_feedback(field, expected: String) -> void:
         await process_frame
     check(field.status.text == expected, "Expected '%s', got '%s'" % [expected, field.status.text])
 
+func radar_point_at(field, ground: Vector3) -> Vector2:
+    var area: Rect2 = field.radar.chart()
+    var fraction: Vector2 = (Vector2(ground.x, ground.z) - field.map_bounds.position) / field.map_bounds.size
+    return field.radar.global_position + area.position + fraction * area.size
+
 func check_map_orders(field) -> void:
     var soldier: Dictionary = {}
     var enemy: Dictionary = {}
@@ -549,12 +557,12 @@ func check_map_orders(field) -> void:
     if field.selected != soldier.id: return
     start_follow(field, soldier)
     var start: Vector3 = soldier.body.position
-    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(4,0,0)))
+    click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, start + Vector3(4, 0, 0)))
     await await_feedback(field, "Move Accepted")
     var deadline := Time.get_ticks_msec() + 5000
     while soldier.body.position.distance_to(start) < .1 and Time.get_ticks_msec() < deadline:
         await physics_frame
-    check(soldier.body.position.distance_to(start) >= .1, "native infantry did not move after a map order")
+    check(soldier.body.position.distance_to(start) >= .1, "native infantry did not move after a radar order")
     await check_follow_and_pan(field, soldier)
     click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(start + Vector3(3,0,0)), true)
     await await_feedback(field, "Attack Ground Accepted")
@@ -562,8 +570,12 @@ func check_map_orders(field) -> void:
     field.update_camera()
     click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(enemy.body.position))
     await await_feedback(field, "Attack Accepted")
-    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(enemy.body.position), true)
+    click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, enemy.body.position), true)
     await await_feedback(field, "Attack Ground Accepted")
+    click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, enemy.body.position))
+    check(field.bridge.orders.has("attack %d %d" % [soldier.id, enemy.id]),
+        "radar ignored the visible enemy marker")
+    await await_feedback(field, "Attack Accepted")
     var stop := InputEventKey.new()
     stop.keycode = KEY_X
     stop.pressed = true
@@ -1033,10 +1045,10 @@ func run() -> void:
         for frame in 10: await physics_frame
         check(scout.body.position == stopped_at and scout.order == null, "Stop did not cancel the field move")
         check(escort.body.position.distance_to(escort_start) > .1, "Stop interrupted the other patrol")
-        click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(destination))
+        click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, destination))
         for frame in 10: await physics_frame
         check(scout.body.position.distance_to(destination) < stopped_at.distance_to(destination) - .1,
-            "stopped vehicle ignored a new move order")
+            "stopped vehicle ignored a radar move order")
         field.view_size = 48
         field.update_camera()
         check(field.actors[field.selected].sprite.visible,"distant representation is missing")

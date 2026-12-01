@@ -362,6 +362,8 @@ Harvester or drive it between the field and the delivery apron to fill three loa
 Pan in screen directions with WASD or the arrow keys, or drag the terrain
 with the middle mouse button. Click the radar to center the camera on another part of the map.
 In the campaign the radar shows the terrain and objects revealed by the battle engine.
+Right-click the radar to move the selected unit or attack a visible enemy marker in the campaign.
+Ctrl+right-click orders an attack on the ground.
 Zoom around the pointer with the wheel, or around the map center
 with Page Up and Page Down. Press Home
 to center the map on the selected unit or building. Click a vehicle or press

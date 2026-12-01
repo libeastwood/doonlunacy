@@ -284,9 +284,10 @@ func build_hud() -> void:
     radar.offset_bottom = -50
     radar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     radar.mouse_force_pass_scroll_events = false
-    radar.tooltip_text = "Click to center the map"
+    radar.tooltip_text = "Left-click to center the map\nRight-click to give an order"
     radar.actors = actors
     radar.center_requested.connect(center_from_radar)
+    radar.order_requested.connect(order_from_radar)
     layer.add_child(crosshair)
     crosshair.text = "+"
     crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -652,7 +653,7 @@ func _unhandled_input(event: InputEvent) -> void:
                 look_offset = Vector2.ZERO
                 heading = wrapf(heading+event.relative.x * mouse_turn,-PI,PI)
         return
-    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and actors.has(selected) and actors[selected].commandable:
+    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
         order_at(event.position, event.ctrl_pressed)
         update_camera()
 
@@ -757,26 +758,34 @@ func zoom_map(step: float) -> void:
     view_size = clampf(view_size + step, 12, 75)
     update_camera()
 
+func radar_ground(fraction: Vector2) -> Vector3:
+    var ground := map_bounds.position + fraction * map_bounds.size
+    return Vector3(ground.x, 0, ground.y)
+
 func center_from_radar(fraction: Vector2) -> void:
     release_follow()
-    var ground := map_bounds.position + fraction * map_bounds.size
-    focus_point = Vector3(ground.x, 0, ground.y)
+    focus_point = radar_ground(fraction)
     update_camera()
 
+func order_from_radar(fraction: Vector2, attack_ground: bool, target: int) -> void:
+    issue_map_order(radar_ground(fraction), attack_ground, target)
+
 func order_at(screen: Vector2, attack_ground: bool) -> void:
-    if live and (not bridge.connected_to_battle or mission_result != "Ongoing"): return
-    if live and not attack_ground:
-        var target := actor_at(screen, true)
+    var target := actor_at(screen, true) if live and not attack_ground else -1
+    issue_map_order(ground_at(screen), attack_ground, target)
+
+func issue_map_order(point: Variant, attack_ground: bool, target: int) -> void:
+    if paused or pilot >= 0 or placing >= 0 or not actors.has(selected) or not actors[selected].commandable: return
+    if live:
+        if not bridge.connected_to_battle or mission_result != "Ongoing": return
         if target >= 0:
             bridge.order("attack %d %d" % [selected,target])
             return
-    var point = ground_at(screen)
-    if point == null: return
-    if live:
+        if point == null: return
         var world: Vector3 = (point + live_origin) * (16.0 / TILE)
         var command := "attack_ground" if attack_ground else "move"
         bridge.order("%s %d %d %d" % [command,selected,roundi(world.x),roundi(world.z)])
-    else:
+    elif point != null:
         actors[selected].stopped = false
         actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
 
