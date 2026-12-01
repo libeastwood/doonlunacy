@@ -61,7 +61,7 @@ class MapWidget : public Widget {
     bool hasSelection();
     void selectLocalStructure(uint32_t id);
     bool issueUnitOrder(SPoint worldPosition);
-    void setOrdersEnabled(bool enabled, bool keepPilot = false);
+    void setOrdersEnabled(bool enabled, bool preserveMode = false);
     std::shared_ptr<BuilderClass> getSelectedBuilder();
     bool isLayingRoad() const { return m_buildingPlacement && m_buildingPlacement->road; }
     void beginBuildingPlacement(uint32_t builderId, std::size_t option);

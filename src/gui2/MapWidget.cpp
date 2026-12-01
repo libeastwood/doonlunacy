@@ -279,9 +279,10 @@ bool MapWidget::handleKeyDown(KeyInput* key)
                 GameMan::Instance()->TakeMapScreenshot();
             return true;
         case SDLK_ESCAPE:
-            if (isPlacingBuilding())
-                cancelBuildingPlacement();
-            else
+            if (isPlacingBuilding()) {
+                if (m_ordersEnabled)
+                    cancelBuildingPlacement();
+            } else
                 Application::Instance()->RootState()->PopState();
             return true;
         default:
@@ -482,11 +483,11 @@ void MapWidget::selectLocalStructure(uint32_t id)
         replaceSelection({{id, object}});
 }
 
-void MapWidget::setOrdersEnabled(bool enabled, bool keepPilot)
+void MapWidget::setOrdersEnabled(bool enabled, bool preserveMode)
 {
     m_ordersEnabled = enabled;
     if (!enabled) {
-        if (auto unit = m_pilot.lock(); keepPilot && unit) {
+        if (auto unit = m_pilot.lock(); preserveMode && unit) {
             releaseKeyboard();
             m_trigger = false;
             m_dragX.reset();
@@ -494,7 +495,10 @@ void MapWidget::setOrdersEnabled(bool enabled, bool keepPilot)
         } else {
             leaveCockpit();
         }
-        m_buildingPlacement.reset();
+        if (!preserveMode)
+            cancelBuildingPlacement();
+        else if (m_buildingPlacement)
+            m_buildingPlacement->stroke.reset();
     }
 }
 
@@ -553,6 +557,8 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
         return issueUnitOrder(worldPosition);
     if (button != SDL_BUTTON_LEFT)
         return false;
+    if (!m_ordersEnabled && isPlacingBuilding())
+        return true;
 
     GameMan* game = GameMan::Instance();
     MapClass* map = game->GetMap();
@@ -652,7 +658,8 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     if (!m_pilot.expired())
         return true;
     if (isPlacingBuilding()) {
-        cancelBuildingPlacement();
+        if (m_ordersEnabled)
+            cancelBuildingPlacement();
         return true;
     }
 
@@ -934,7 +941,7 @@ void MapWidget::drawCityOverlay(Image& dest, SPoint origin, const Rect& view)
 
 void MapWidget::drawPlacementFootprint(Image& dest, SPoint origin)
 {
-    if (!m_buildingPlacement || !m_pointer || sendOrder)
+    if (!m_ordersEnabled || !m_buildingPlacement || !m_pointer || sendOrder)
         return;
     const auto& placement = *m_buildingPlacement;
     auto* game = GameMan::Instance();
