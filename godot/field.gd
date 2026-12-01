@@ -40,6 +40,9 @@ var crosshair := Label.new()
 var instruments := Label.new()
 var selection_label := Label.new()
 var mode_button := Button.new()
+var builder_shortcuts := VBoxContainer.new()
+var yard_shortcut := Button.new()
+var factory_shortcut := Button.new()
 var build_panel := PanelContainer.new()
 var radar := preload("res://radar.gd").new()
 var build_title := Label.new()
@@ -277,6 +280,17 @@ func build_hud() -> void:
     mode_button.focus_mode = Control.FOCUS_NONE
     mode_button.pressed.connect(on_mode_pressed)
     build_construction_panel(layer)
+    layer.add_child(builder_shortcuts)
+    builder_shortcuts.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    builder_shortcuts.offset_left = -218
+    builder_shortcuts.offset_right = -20
+    builder_shortcuts.offset_top = 16
+    for button in [yard_shortcut, factory_shortcut]:
+        button.focus_mode = Control.FOCUS_NONE
+        builder_shortcuts.add_child(button)
+    yard_shortcut.pressed.connect(select_builder_shortcut.bind(KEY_G))
+    factory_shortcut.text = "Select factory"
+    factory_shortcut.pressed.connect(select_builder_shortcut.bind(KEY_B))
     layer.add_child(radar)
     radar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
     radar.offset_left = 20
@@ -690,13 +704,10 @@ func select_from_keyboard(event: InputEventKey) -> bool:
     elif event.keycode in [KEY_TAB, KEY_G, KEY_B, KEY_V]:
         var options := actors.keys().filter(selectable)
         if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return false
-        if event.keycode == KEY_G:
-            var base_kind := "Const Yard" if live else "Refinery"
-            options = options.filter(func(id): return actors[id].kind == base_kind)
+        if event.keycode in [KEY_G, KEY_B]:
+            options = options.filter(func(id): return matches_builder_shortcut(actors[id], event.keycode))
         elif event.keycode == KEY_V:
             options = options.filter(func(id): return pilotable(actors[id]))
-        elif event.keycode == KEY_B:
-            options = options.filter(func(id): return actors[id].get("produces_units", false))
         if not options.is_empty():
             following = -1
             var step := -1 if event.shift_pressed else 1
@@ -711,6 +722,30 @@ func select_from_keyboard(event: InputEventKey) -> bool:
     else:
         return false
     return true
+
+func matches_builder_shortcut(actor: Dictionary, key: Key) -> bool:
+    if key == KEY_G:
+        return actor.kind == ("Const Yard" if live else "Refinery")
+    return actor.get("produces_units", false)
+
+func builder_shortcut_target(key: Key) -> int:
+    var busy_factory := -1
+    for id in actors:
+        var actor: Dictionary = actors[id]
+        if not selectable(id) or not matches_builder_shortcut(actor, key): continue
+        if key == KEY_G or actor.queued.is_empty(): return id
+        if busy_factory < 0: busy_factory = id
+    return busy_factory
+
+func select_builder_shortcut(key: Key) -> void:
+    if not builder_shortcuts.visible: return
+    var target := builder_shortcut_target(key)
+    if target < 0: return
+    selected = target
+    following = -1
+    auto_select_pending = false
+    update_hud()
+    update_camera()
 
 func navigate_map(event: InputEvent) -> bool:
     if placing < 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -1094,6 +1129,13 @@ func update_hud() -> void:
         else:
             hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
+    var show_shortcuts := orders_enabled and selected < 0 and pilot < 0 and placing < 0 and \
+        not options_panel.visible and not house_menu.visible
+    yard_shortcut.text = "Select construction yard" if live else "Select refinery"
+    yard_shortcut.visible = show_shortcuts and builder_shortcut_target(KEY_G) >= 0
+    factory_shortcut.visible = show_shortcuts and builder_shortcut_target(KEY_B) >= 0
+    builder_shortcuts.visible = yard_shortcut.visible or factory_shortcut.visible
+    if builder_shortcuts.visible: mode_button.hide()
     if placement_pending:
         hint.text = "Checking placement… " + str(menu_plans[placing].name)
     elif placing >= 0:
