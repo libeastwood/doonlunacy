@@ -390,7 +390,8 @@ void SkirmishGameState::draw()
     m_topFrame->addChild(m_pauseButton);
 
     m_productionButton = new SkirmishButton("");
-    m_productionButton->setSize(SPoint(98, 24));
+    m_productionButton->setSize(SPoint(124, 20));
+    m_productionButton->setPosition(SPoint(8, 0));
     m_productionButton->setVisible(false);
     m_productionButton->onClick.connect([this] {
         if (m_mapWidget->toggleCockpit()) {
@@ -401,16 +402,16 @@ void SkirmishGameState::draw()
         if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
             if (builder->canBuild(m_buildChoice))
                 m_mapWidget->beginBuildingPlacement(builder->getObjectID(), m_buildChoice);
-            else
+            else if (builder->constructionOptions().empty())
                 builder->queueUnit(GameMan::Instance()->LocalPlayer(), m_buildChoice);
         }
         updateProductionButton();
     });
-    m_topFrame->addChild(m_productionButton);
+    m_sideBarFrame->addChild(m_productionButton);
 
     m_nextBuildButton = new SkirmishButton("Next building");
     m_nextBuildButton->setSize(SPoint(124, 20));
-    m_nextBuildButton->setPosition(SPoint(8, 0));
+    m_nextBuildButton->setPosition(SPoint(8, 22));
     m_nextBuildButton->setVisible(false);
     m_nextBuildButton->onClick.connect([this] {
         ++m_buildChoice;
@@ -422,7 +423,7 @@ void SkirmishGameState::draw()
         const auto taxButton = [this](const char* label, int x, int delta) {
             auto* button = new SkirmishButton(label);
             button->setSize(SPoint(58, 20));
-            button->setPosition(SPoint(x, 26));
+            button->setPosition(SPoint(x, 44));
             button->onClick.connect([this, delta] {
                 GameMan::Instance()->changeCityTax(delta);
                 updateHud();
@@ -433,7 +434,7 @@ void SkirmishGameState::draw()
         taxButton("Tax +", 74, 1);
         m_fundingButton = new SkirmishButton("Police 100%");
         m_fundingButton->setSize(SPoint(124, 20));
-        m_fundingButton->setPosition(SPoint(8, 52));
+        m_fundingButton->setPosition(SPoint(8, 66));
         m_fundingButton->onClick.connect([this] {
             auto* game = GameMan::Instance();
             game->changePoliceFunding(game->policeFunding() == 0 ? 100 : -25);
@@ -442,12 +443,12 @@ void SkirmishGameState::draw()
         m_sideBarFrame->addChild(m_fundingButton);
         m_overlayButton = new SkirmishButton("Map");
         m_overlayButton->setSize(SPoint(124, 20));
-        m_overlayButton->setPosition(SPoint(8, 78));
+        m_overlayButton->setPosition(SPoint(8, 88));
         m_overlayButton->onClick.connect([this] { m_overlayButton->setCaption(m_mapWidget->cycleCityOverlay()); });
         m_sideBarFrame->addChild(m_overlayButton);
         m_formationButton = new SkirmishButton(m_mapWidget->formationName());
         m_formationButton->setSize(SPoint(124, 20));
-        m_formationButton->setPosition(SPoint(8, 104));
+        m_formationButton->setPosition(SPoint(8, 110));
         m_formationButton->onClick.connect([this] { m_mapWidget->cycleFormation(); });
         m_sideBarFrame->addChild(m_formationButton);
     }
@@ -496,7 +497,6 @@ void SkirmishGameState::resize()
     const UPoint resolution = set->GetResolution();
     const UPoint position(0, m_topFrame->getSize().y);
     m_pauseButton->setPosition(SPoint(resolution.x - 94, position.y - 26));
-    m_productionButton->setPosition(SPoint(12, position.y - 26));
     const MapClass* map = GameMan::Instance()->GetMap();
     const int width = std::max(0, static_cast<int>(resolution.x) - m_sideBarFrame->getSize().x);
     const int height = std::max(0, static_cast<int>(resolution.y) - position.y);

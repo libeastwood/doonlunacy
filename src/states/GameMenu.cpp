@@ -13,6 +13,7 @@
 #include "gui2/Label.h"
 
 #include "states/MentatInfoMenu.h"
+#include "states/OptionsMenu.h"
 
 namespace {
 class MessageLabel : public GraphicsLabel
@@ -58,6 +59,9 @@ void GameMenuState::draw()
         m_optionsButton = new GraphicButton(DataCache::Instance()->getGameData("UI_Options")->getImage(m_house),
             DataCache::Instance()->getGameData("UI_Options_Pressed")->getImage(m_house));
 
+        m_optionsButton->onClick.connect([this] {
+            mp_parent->PushState(new OptionsMenuState());
+        });
         m_topFrame->addChild(m_optionsButton);
     }
 
