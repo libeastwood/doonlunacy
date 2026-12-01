@@ -127,7 +127,8 @@ credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
 vehicles through. With a yard selected, Shift+R activates the road tool. Drag
 across explored terrain to lay a connected road, click again to continue, or
-press Escape to stop. A stationary MCV on an open patch of rock deploys a yard
+press Escape to stop. Pausing keeps the placement tool ready for when you resume.
+A stationary MCV on an open patch of rock deploys a yard
 with D. Build windtraps to supply power and roads between homes, shops and
 industry. Parks raise local land value. Police funding affects both coverage
 and expenses.

@@ -359,6 +359,16 @@ void checkCity()
             frame();
             click(SPoint(screen.x - 72, sidebarY + 10));
             expectOutline(tile, COLOUR_LIGHTGREEN);
+            keyPress(SDLK_F6);
+            widget->handleButtonDown(SDL_BUTTON_LEFT, pixel);
+            widget->handleButtonUp(SDL_BUTTON_LEFT, pixel);
+            widget->handleButtonDown(SDL_BUTTON_RIGHT, pixel);
+            widget->handleButtonUp(SDL_BUTTON_RIGHT, pixel);
+            keyPress(SDLK_ESCAPE);
+            require(active("SkirmishGameState") && map->getCell(tile)->roadOwner() < 0 &&
+                    player.getCredits() == beforeRoad, "paused road tool accepted input");
+            keyPress(SDLK_F6);
+            expectOutline(tile, COLOUR_LIGHTGREEN);
             click(pixel);
             sidebarRoadPlaced = map->getCell(tile)->roadOwner() == player.getHouse();
         }
