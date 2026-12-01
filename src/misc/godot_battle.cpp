@@ -10,6 +10,7 @@
 #include <set>
 #include "Network/MatchOrders.h"
 #include "objects/BuilderClass.h"
+#include "objects/Harvester.h"
 #include "Settings.h"
 
 #include <algorithm>
@@ -303,6 +304,8 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 out << ",\"pilotable\":" << canPilot;
                 if (canPilot && unit->hasWeapons())
                     out << ",\"weapon_ready\":" << unit->hasLoadedWeapon();
+                if (const auto* harvester = dynamic_cast<const Harvester*>(unit))
+                    out << ",\"cargo\":" << harvester->cargo() << ",\"cargo_capacity\":" << Harvester::cargoCapacity;
             }
             const auto* builder = dynamic_cast<const BuilderClass*>(obj.get());
             if (builder && obj->getOwner() == player && !builder->constructionOptions().empty()) {

@@ -7,6 +7,7 @@
 #include "Gfx.h"
 #include "MapClass.h"
 #include "objects/UnitClass.h"
+#include "objects/Harvester.h"
 
 #include <algorithm>
 #include <array>
@@ -271,13 +272,19 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
         dest.fillRect(COLOUR_WHITE,Rect(cx+3,cy,3,1));
     }
     auto* font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
-    const char* controls = paused ? "Paused   F6: resume   P: return" :
-                                    "Arrows: drive   Space: fire   P: return";
+    std::string controls = "Arrows: drive   P: return";
+    if (paused)
+        controls = "Paused   F6: resume   P: return";
+    else if (const auto* harvester = dynamic_cast<const Harvester*>(&pilot))
+        controls = "Cargo " + std::to_string(harvester->cargo()) + "/" + std::to_string(Harvester::cargoCapacity) +
+                   "   Arrows: drive   P: return";
+    else if (pilot.hasWeapons())
+        controls = "Arrows: drive   Space: fire   P: return";
     uint16_t textWidth, textHeight;
-    font->extents(controls, textWidth, textHeight);
+    font->extents(controls.c_str(), textWidth, textHeight);
     if (textWidth + 8 <= viewport.w && textHeight + 4 <= viewport.h) {
         const int top = viewport.y + viewport.h - textHeight - 4;
         dest.fillRect(COLOUR_BLACK, Rect(viewport.x, top, viewport.w, textHeight + 4));
-        dest.renderText(controls, font, viewport.x + 4, top + 2, 105);
+        dest.renderText(controls.c_str(), font, viewport.x + 4, top + 2, 105);
     }
 }

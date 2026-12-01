@@ -7,7 +7,6 @@
 #include "objects/RefineryClass.h"
 
 namespace {
-constexpr int capacity = 700;
 constexpr int harvestPerSecond = 10;
 
 bool ownedRefinery(const ObjectPtr& object, const PlayerClass& owner)
@@ -71,7 +70,7 @@ bool Harvester::setDestination(ConstSPoint point, uint32_t status)
             return true;
         }
         m_working = cell->hasSpice() && cell->isExplored(getOwner().getPlayerNumber());
-        m_returning = m_cargo == capacity;
+        m_returning = m_cargo == cargoCapacity;
     }
     return GroundUnit::setDestination(point, status);
 }
@@ -86,8 +85,12 @@ void Harvester::beginPilot()
 void Harvester::endPilot()
 {
     const bool resume = m_pilot && canPilot() && m_resumeWork;
+    const bool returning = m_returning;
     UnitClass::endPilot();
-    if (resume) m_working = true;
+    if (resume) {
+        m_working = true;
+        m_returning = returning;
+    }
 }
 
 void Harvester::stop()
@@ -96,11 +99,29 @@ void Harvester::stop()
     UnitClass::stop();
 }
 
+bool Harvester::collectSpice(SPoint tile)
+{
+    auto* cell = getOwner().getMap()->getCell(tile);
+    if (!cell->hasSpice() || m_cargo == cargoCapacity)
+        return false;
+    m_cargo += cell->harvestSpice(std::min(harvestPerSecond, cargoCapacity - m_cargo));
+    m_returning = m_cargo == cargoCapacity;
+    return true;
+}
+
+void Harvester::deliverSpice()
+{
+    GameMan::Instance()->GetPlayer(getOwner().getHouse()).addCredits(m_cargo);
+    m_cargo = 0;
+    m_returning = false;
+}
+
 void Harvester::update(float dt)
 {
     GroundUnit::update(dt);
-    if (m_pilot || !m_working || getStatus(STATUS_DESTROYED) || getStatus(STATUS_MOVING) ||
-        getPosition() != m_destination)
+    if (!getStatus(STATUS_ACTIVE) || getStatus(STATUS_DESTROYED | STATUS_PICKEDUP | STATUS_MOVING))
+        return;
+    if (m_pilot ? m_pilot->throttle != 0 : !m_working || getPosition() != m_destination)
         return;
 
     m_workDelay -= dt;
@@ -108,19 +129,20 @@ void Harvester::update(float dt)
         return;
     m_workDelay = 1;
     const auto here = getPosition();
-    if (!m_returning) {
-        auto* cell = getOwner().getMap()->getCell(here);
-        if (cell->hasSpice()) {
-            m_cargo += cell->harvestSpice(std::min(harvestPerSecond, capacity - m_cargo));
-            m_returning = m_cargo == capacity;
-            return;
+    if (m_pilot) {
+        if (besideRefinery(here)) {
+            if (m_cargo > 0)
+                deliverSpice();
+        } else {
+            collectSpice(here);
         }
+        return;
     }
-    if (m_returning && besideRefinery(here)) {
-        GameMan::Instance()->GetPlayer(getOwner().getHouse()).addCredits(m_cargo);
-        m_cargo = 0;
-        m_returning = false;
-    }
+
+    if (!m_returning && collectSpice(here))
+        return;
+    if (m_returning && besideRefinery(here))
+        deliverSpice();
     const auto tile = findWorkTile(m_returning);
     if (tile)
         GroundUnit::setDestination(*tile * BLOCKSIZE + BLOCKSIZE / 2);

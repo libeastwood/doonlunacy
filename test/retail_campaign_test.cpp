@@ -17,6 +17,7 @@
 #include "ResMan.h"
 #include "Settings.h"
 #include "objects/BuilderClass.h"
+#include "objects/Harvester.h"
 #include "states/SingleMenu.h"
 #include "states/SkirmishGame.h"
 
@@ -731,6 +732,54 @@ void checkResumeAndRetry()
     root->PopState();
 }
 
+void checkManualHarvestCockpit()
+{
+    auto& game = *GameMan::Instance();
+    require(game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES, 1), HOUSE_ATREIDES, true, 1),
+            "could not load the harvesting campaign");
+    auto& owner = game.LocalPlayer();
+    const SPoint spice(25, 20);
+    const SPoint dock(25, 22);
+    const SPoint refineryTile(26, 23);
+    const auto refinery = owner.placeStructure(INVALID_POS, INVALID_POS, "Refinery", refineryTile);
+    require(bool(refinery), "could not set up the campaign refinery");
+    const auto harvester = std::dynamic_pointer_cast<Harvester>(owner.placeUnit("Harvester", spice));
+    require(harvester && game.GetMap()->getCell(spice)->hasSpice(), "could not set up the harvester on spice");
+    harvester->setAngle(DOWN);
+    harvester->stop();
+
+    MapWidget view(true);
+    view.setSize({320,200});
+    view.centerMapOn(spice);
+    const auto point = (spice-view.visibleTiles().getPosition())*BLOCKSIZE + BLOCKSIZE / 2;
+    require(view.handleButtonDown(SDL_BUTTON_LEFT,point) && view.handleButtonUp(SDL_BUTTON_LEFT,point),
+            "could not select the harvester");
+    KeyInput cockpit{SDLK_P,SDL_KMOD_NONE}, forward{SDLK_UP,SDL_KMOD_NONE};
+    require(view.handleKeyDown(&cockpit) && view.inCockpit(), "P did not enter the harvester cockpit");
+    const int credits = owner.getCredits(), reserve = owner.getStoredSpice();
+    for (int tick = 0; tick < 25; ++tick)
+        game.Update(.04f);
+    const int cargo = harvester->cargo();
+    require(cargo >= 10 && cargo < Harvester::cargoCapacity && owner.getCredits() == credits,
+            "stationary cockpit harvesting did not load partial cargo");
+
+    view.handleKeyDown(&forward);
+    for (int tick = 0; tick < 180 && harvester->getPosition() != dock; ++tick) {
+        view.updateCamera(.04f);
+        game.Update(.04f);
+    }
+    require(harvester->getPosition() == dock && harvester->cargo() == cargo,
+            "driving to the refinery loaded more spice or missed the dock");
+    view.handleKeyUp(&forward);
+    view.updateCamera(.04f);
+    for (int tick = 0; tick < 30; ++tick)
+        game.Update(.04f);
+    require(harvester->cargo() == 0 && owner.getCredits() == credits + cargo &&
+            owner.getStoredSpice() == reserve + cargo,
+            "docking did not deliver the cargo to the campaign economy");
+    require(view.handleKeyDown(&cockpit) && !view.inCockpit(), "P did not return to the map");
+}
+
 void checkAircraftCockpit()
 {
     auto& game = *GameMan::Instance();
@@ -980,6 +1029,7 @@ int main(int argc, char** argv) try
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
+        checkManualHarvestCockpit();
         checkAircraftCockpit();
         checkCockpit();
         Application::Destroy();

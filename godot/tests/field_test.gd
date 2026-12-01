@@ -299,6 +299,20 @@ func check_instruments(field) -> void:
     turn.relative = Vector2(wrapf(initial - field.heading, -PI, PI) / field.mouse_turn, 0)
     root.push_input(turn, true)
 
+func drive_field_harvester(field, target: Vector3) -> void:
+    var actor: Dictionary = field.actors[field.pilot]
+    var offset: Vector3 = target - actor.body.position
+    var turn := InputEventMouseMotion.new()
+    turn.relative.x = wrapf(atan2(offset.z, offset.x) - field.heading, -PI, PI) / field.mouse_turn
+    root.push_input(turn, true)
+    hold_key(KEY_W, true)
+    for tick in 600:
+        if actor.body.position.distance_to(target) < 1.0: break
+        field._physics_process(1.0/60)
+        field._process(1.0/60)
+    hold_key(KEY_W, false)
+    check(actor.body.position.distance_to(target) < 1.0, "could not drive the field Harvester to its destination")
+
 func check_mouse_navigation(field) -> void:
     var point := root.get_visible_rect().size * Vector2(.62, .54)
     var anchor: Vector3 = field.ground_at(point)
@@ -1213,9 +1227,19 @@ func run() -> void:
         hold_key(KEY_C, false)
         press_key(KEY_P)
         check(field.pilot<0 and trike.visual.visible and not field.instruments.visible,"map return failed")
-        field.selected = 12
+        field.focus_point = field.actors[12].body.position
+        field.update_camera()
+        click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(field.actors[12].body.position))
         press_key(KEY_P)
         check(field.pilot==12,"Harvester possession failed")
+        if field.pilot == 12:
+            var before: int = field.delivered
+            drive_field_harvester(field, field.SPICE)
+            for tick in 60:
+                field._process(1.0/60)
+            check(field.cargo >= 99.9, "field Harvester did not load at the spice field")
+            drive_field_harvester(field, field.DOCK)
+            check(field.delivered == before + 1 and field.cargo == 0, "field Harvester did not unload at the refinery")
         press_key(KEY_P)
         for i in range(6500):
             field._physics_process(1.0/60)

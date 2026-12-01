@@ -1049,6 +1049,8 @@ func update_camera() -> void:
             instruments.text += "     Gun ready" if sim_time >= a.gun_ready_at else "     Reloading"
         elif a.has("weapon_ready"):
             instruments.text += "     Gun ready" if a.weapon_ready else "     Reloading"
+        if a.has("cargo_capacity"):
+            instruments.text += "     Cargo %d / %d" % [a.cargo, a.cargo_capacity]
         if a.max_health > 0:
             instruments.text += "     Hull %d%%" % health_percent(a)
         camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -1160,6 +1162,8 @@ func update_hud() -> void:
         hint.text = "W/S  Move     Mouse or A/D  Steer     Q/E  Sides     C  Rear     P / Esc  Return"
     if live and pilot >= 0 and actors[pilot].get("flight_height", 0.0) > 0:
         hint.text = hint.text.replace("Drive", "Fly").replace("Move", "Fly")
+    if live and pilot >= 0 and actors[pilot].has("cargo_capacity"):
+        hint.text = "W/S  Drive     Stop on spice to load or beside your refinery to unload     P / Esc  Return"
     if not live and pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
@@ -1328,6 +1332,9 @@ func apply_snapshot(data: Dictionary) -> void:
                 a.weapon_ready = bool(row[10].weapon_ready)
             else:
                 a.erase("weapon_ready")
+            if row[10].has("cargo_capacity"):
+                a.cargo = int(row[10].cargo)
+                a.cargo_capacity = int(row[10].cargo_capacity)
             a.health = row[10].get("health", 0)
             a.max_health = row[10].get("max_health", 0)
             a.commandable = a.owned and bool(row[10].unit)
