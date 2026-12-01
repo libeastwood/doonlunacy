@@ -193,6 +193,12 @@ func check_navigation(field) -> void:
     var zoom: float = field.view_size
     press_key(KEY_SPACE)
     check(field.paused, "Space did not pause the map")
+    press_key(KEY_PAGEUP)
+    check(field.view_size < zoom and field.focus_point.is_equal_approx(center),
+        "Page Up did not zoom toward the map center")
+    press_key(KEY_PAGEDOWN)
+    check(is_equal_approx(field.view_size, zoom) and field.selected == unit and field.paused,
+        "Page Down did not restore the zoom while paused")
     var clock_before: float = field.sim_time
     var pan := InputEventKey.new()
     pan.physical_keycode = KEY_D
