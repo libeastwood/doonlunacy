@@ -4,6 +4,7 @@
 #include "PlatformSDL.h"
 #include <memory>
 #include <functional>
+#include <utility>
 
 struct Rect;
 
@@ -11,8 +12,11 @@ State* multiplayerMenu();
 
 class MultiplayerGame final : public State {
 public:
-    MultiplayerGame(int mission, std::unique_ptr<MatchSession> network = {}, bool duel = false,
+    MultiplayerGame(int mission, std::unique_ptr<MatchSession> network = {}, MatchHouses houses = MatchHouses::Shared,
                     CityDifficulty difficulty = CityDifficulty::Easiest);
+    MultiplayerGame(int mission, std::unique_ptr<MatchSession> network, bool duel,
+                    CityDifficulty difficulty = CityDifficulty::Easiest)
+        : MultiplayerGame(mission, std::move(network), duel ? MatchHouses::AtreidesFirst : MatchHouses::Shared, difficulty) {}
     ~MultiplayerGame() override;
     int Execute(float dt) override;
     const char* GetName() override { return "MultiplayerGame"; }

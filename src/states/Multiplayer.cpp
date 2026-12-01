@@ -112,15 +112,19 @@ class Lobby final : public MainMenuBaseState {
         mode = add(new BoringButton("Mode: shared house"));
         mode->onClick.connect([this] {
             if (!session) {
-                duel = !duel;
-                mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
+                switch (houses) {
+                case MatchHouses::Shared: houses = MatchHouses::AtreidesFirst; break;
+                case MatchHouses::AtreidesFirst: houses = MatchHouses::HarkonnenFirst; break;
+                case MatchHouses::HarkonnenFirst: houses = MatchHouses::Shared; break;
+                }
+                showHouses();
             }
         });
         local = add(new BoringButton("Split screen - two mice"));
         local->onClick.connect([this] {
             if (!session) {
-                restoreCoop = !duel;
-                mp_parent->PushState(new MultiplayerGame(mission, {}, duel, difficulty));
+                restoreCoop = houses == MatchHouses::Shared;
+                mp_parent->PushState(new MultiplayerGame(mission, {}, houses, difficulty));
             }
         });
         level = add(new BoringButton(""));
@@ -194,8 +198,11 @@ class Lobby final : public MainMenuBaseState {
                 if (!showingSetup) {
                     map->setCaption("City mission " + std::to_string(session->mission()) +
                                     " - speed " + std::to_string(session->gameSpeed()));
-                    mode->setCaption(session->duel() ? (session->isHost() ? "House: Atreides" : "House: Harkonnen")
-                                                     : "Shared Atreides");
+                    const auto house = commanderHouse(session->houses(), session->isHost() ? 0 : 1);
+                    if (session->duel())
+                        mode->setCaption(house == HOUSE_ATREIDES ? "House: Atreides" : "House: Harkonnen");
+                    else
+                        mode->setCaption("Shared Atreides");
                     showDifficulty(session->difficulty());
                     showingSetup = true;
                 }
@@ -241,6 +248,13 @@ class Lobby final : public MainMenuBaseState {
         MainMenuBaseState::resize();
         const int bottom = Settings::Instance()->GetResolution().y - m_menuFrame->h;
         m_menuFrame->y = std::clamp(m_menuFrame->y, 0, std::max(0, bottom));
+    }
+    void showHouses() {
+        switch (houses) {
+        case MatchHouses::Shared: mode->setCaption("Mode: shared house"); break;
+        case MatchHouses::AtreidesFirst: mode->setCaption("Versus: P1 Atreides"); break;
+        case MatchHouses::HarkonnenFirst: mode->setCaption("Versus: P1 Harkonnen"); break;
+        }
     }
     void showDifficulty(CityDifficulty selected) {
         level->setCaption(std::string("Difficulty: ") + cityDifficultyName(selected));
@@ -336,7 +350,7 @@ class Lobby final : public MainMenuBaseState {
         showingSetup = false;
         readyLabel.clear();
         map->setCaption("City mission " + std::to_string(mission));
-        mode->setCaption(duel ? "Mode: versus" : "Mode: shared house");
+        showHouses();
         host->setCaption("Host network game");
         join->setCaption("Join network game");
         for (auto *b : {host, join, map, mode, local, level, findLan, static_cast<BoringButton *>(address), static_cast<BoringButton *>(port)})
@@ -363,7 +377,7 @@ class Lobby final : public MainMenuBaseState {
             const auto result = std::from_chars(text.data(), text.data() + text.size(), selectedPort);
             if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || !selectedPort)
                 throw std::invalid_argument("Port must be 1-65535");
-            session = server ? MatchSession::host(mission, selectedPort, duel, difficulty,
+            session = server ? MatchSession::host(mission, selectedPort, houses, difficulty,
                                                   Settings::Instance()->GetGameSpeed())
                              : MatchSession::join(address->value, selectedPort);
             if (server) discovery.emplace(false);
@@ -379,7 +393,7 @@ class Lobby final : public MainMenuBaseState {
     bool restoreCoop = true;
     bool showingSetup = false;
     std::string readyLabel, lastMatchError;
-    bool duel = false;
+    MatchHouses houses = MatchHouses::Shared;
     BoringButton *level, *map, *mode, *local, *host, *join, *status = nullptr;
     BoringButton *findLan;
     std::optional<LanDiscovery> discovery;
@@ -524,16 +538,12 @@ struct Commander {
 State *multiplayerMenu() { return new Lobby(); }
 
 struct MultiplayerGame::Match final : Widget {
-    explicit Match(int m, std::unique_ptr<MatchSession> s, bool versus, CityDifficulty selected)
-        : mission(m), network(std::move(s)), duel(network ? network->duel() : versus),
+    explicit Match(int m, std::unique_ptr<MatchSession> s, MatchHouses setup, CityDifficulty selected)
+        : mission(m), network(std::move(s)), houses(network ? network->houses() : setup), duel(houses != MatchHouses::Shared),
           difficulty(network ? network->difficulty() : selected),
           speed(network ? network->gameSpeed() : Settings::Instance()->GetGameSpeed()) {
-        if (duel) {
-            if (!network)
-                seats[1].house = HOUSE_HARKONNEN;
-            else if (!network->isHost())
-                seats[0].house = HOUSE_HARKONNEN;
-        }
+        seats[0].house = commanderHouse(houses, network && !network->isHost() ? 1 : 0);
+        seats[1].house = commanderHouse(houses, 1);
         for (size_t i = 0; i < seats.size(); ++i) {
             seats[i].requestPause = [this, i] {
                 if (!finished() && status.empty() && pending[i].size() < MatchSession::maxOrders * 8)
@@ -557,6 +567,7 @@ struct MultiplayerGame::Match final : Widget {
     int mission;
     std::unique_ptr<MatchSession> network;
     std::array<Commander, 2> seats;
+    MatchHouses houses;
     bool duel;
     CityDifficulty difficulty;
     int speed;
@@ -721,8 +732,8 @@ struct MultiplayerGame::Match final : Widget {
     }
 };
 
-MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> session, bool duel, CityDifficulty difficulty)
-    : match(std::make_unique<Match>(mission, std::move(session), duel, difficulty)) {}
+MultiplayerGame::MultiplayerGame(int mission, std::unique_ptr<MatchSession> session, MatchHouses houses, CityDifficulty difficulty)
+    : match(std::make_unique<Match>(mission, std::move(session), houses, difficulty)) {}
 MultiplayerGame::~MultiplayerGame() = default;
 bool MultiplayerGame::split() const { return match->split(); }
 Rect MultiplayerGame::viewport(unsigned seat) const { return match->seats.at(seat).map.visibleTiles(); }
@@ -813,7 +824,7 @@ int MultiplayerGame::Execute(float dt) {
         }
         const bool wasPaused = m.paused();
         for (size_t seat = 0; seat < commands.size(); ++seat) {
-            GameMan::PlayerView view(game, m.duel && seat == 1 ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+            GameMan::PlayerView view(game, commanderHouse(m.houses, seat));
             for (const auto &order : commands[seat]) {
                 if (m.finished()) {
                     if (order.kind == OrderKind::Ready)

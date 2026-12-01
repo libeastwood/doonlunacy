@@ -37,7 +37,9 @@ Multiplayer
 -----------
 
 Open Multi Player on both computers. Pick a city mission, difficulty and mode on the
-host, then choose Host network game. On the second computer, click Host,
+host, then choose Host network game. Click Mode to cycle between shared Atreides,
+versus with player one as Atreides, and versus with player one as Harkonnen.
+Player one is the network host or the left commander in split screen. On the second computer, click Host,
 type the host's IPv4 address or DNS name, press Enter, and choose Join
 network game. Review the displayed mission, speed, difficulty and house, then both click Confirm
 ready. The lobby compares the selected map and Python rules before loading
@@ -74,8 +76,8 @@ are applied before new orders.
 Difficulty scales computer starting funds and the first raid timer. Human
 houses keep their authored starting funds.
 
-Shared house gives both players control of Atreides. In Versus, player one
-controls Atreides and player two controls Harkonnen with its scenario allies.
+Shared house gives both players control of Atreides. In Versus, each player commands
+a different house. Harkonnen keeps its scenario allies in either seat.
 Each commander has a separate selection, camera and view of the map. Left
 click or drag to select and right click to order. Select a factory or
 construction yard, or press G to cycle your yards and F to cycle your unit producers.
