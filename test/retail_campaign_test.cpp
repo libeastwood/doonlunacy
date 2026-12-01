@@ -475,6 +475,7 @@ void checkCity()
                     if (object->getOwner() == game.LocalPlayer() && object->getObjectName() == "Airport")
                         airport = object;
             require(airport && airport->getStatus(STATUS_SELECTED), "sidebar did not select the local Airport");
+            require(airport->getSize() == SPoint(2, 2) * BLOCKSIZE, "authored Airport footprint changed");
             const auto origin = game.getTacticalPos();
             SPoint emptyTile(-1, -1);
             for (int y = 1; y < 6 && emptyTile.x < 0; ++y)
@@ -559,6 +560,46 @@ void checkCity()
             click(planButton);
             require(producer->queuedUnit() == &recipe, "original factory forgot its selected plan");
             click(SPoint(screen.x - 72, sidebarY + 32));
+
+            const auto cityYard = localYard(game);
+            keyPress(SDLK_G);
+            frame(0);
+            const auto& cityPlans = cityYard->constructionOptions();
+            const auto airportPlan = std::find_if(cityPlans.begin(), cityPlans.end(), [](const auto& plan) {
+                return plan.structure == "Airport";
+            });
+            require(airportPlan != cityPlans.end() && airportPlan->footprint == SPoint(4, 4),
+                    "new Airport did not advertise a four by four footprint");
+            const int airportIndex = airportPlan - cityPlans.begin();
+            scroll(planButton, -airportIndex);
+            click(planButton);
+            auto* cityMap = game.GetMap();
+            MapWidget airportView;
+            airportView.setSize(UPoint(screen.x - 144, screen.y - 56));
+            airportView.centerMapOn(cityYard->getPosition());
+            const auto airportTiles = airportView.visibleTiles();
+            SPoint site(-1, -1);
+            for (int y = airportTiles.y; y < airportTiles.y + airportTiles.h && site.x < 0; ++y)
+                for (int x = airportTiles.x; x < airportTiles.x + airportTiles.w && site.x < 0; ++x)
+                    if (const SPoint tile(x, y); cityYard->canPlaceBuilding(tile, airportIndex) &&
+                        cityMap->getCell(tile)->isExplored(commander.getPlayerNumber()))
+                        site = tile;
+            require(site.x >= 0, "no legal Airport site in the centered city view");
+            const int beforeAirport = commander.getCredits();
+            const auto airportPoint = (site - airportTiles.getPosition()) * BLOCKSIZE +
+                                      SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+            require(widget->handleButtonDown(SDL_BUTTON_LEFT, airportPoint), "Airport placement click was unhandled");
+            widget->handleButtonUp(SDL_BUTTON_LEFT, airportPoint);
+            const auto newAirport = cityMap->getCell(site)->getGroundObject();
+            require(newAirport && newAirport->getObjectName() == "Airport" && newAirport != airport &&
+                    newAirport->getSize() == SPoint(4, 4) * BLOCKSIZE &&
+                    newAirport->baseSpriteSheet().getSize() == UPoint(newAirport->getSize()) &&
+                    commander.getCredits() == beforeAirport - airportPlan->cost,
+                    "sidebar placement did not build the expanded Airport at the listed price");
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x)
+                    require(cityMap->getCell(site + SPoint(x, y))->getGroundObject() == newAirport,
+                            "new Airport left a hole in its footprint");
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)

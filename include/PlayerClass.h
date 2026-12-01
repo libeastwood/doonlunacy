@@ -1,5 +1,6 @@
 #ifndef DUNE_PLAYERCLASS_H
 #define DUNE_PLAYERCLASS_H
+#include <optional>
 #include <string>
 #include <vector>
 #include "Definitions.h"
@@ -48,7 +49,8 @@ class PlayerClass
 	
 	ObjectPtr createUnit(std::string itemName) const;
 	ObjectPtr placeUnit(std::string itemName, UPoint itemPos) const;
-	ObjectPtr placeStructure(int builderID, UPoint builderPos, std::string itemName, UPoint itemPos);
+	ObjectPtr placeStructure(int builderID, UPoint builderPos, std::string itemName, UPoint itemPos,
+                                 std::optional<SPoint> constructionSize = std::nullopt);
   protected:
     //! @name Protected functions
     

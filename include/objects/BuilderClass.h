@@ -17,6 +17,7 @@ struct ConstructionOption {
     std::string structure;
     int cost;
     SPoint footprint;
+    bool hasConstructionSize = false;
 };
 
 class BuilderClass : public StructureClass

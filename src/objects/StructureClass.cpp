@@ -1,4 +1,6 @@
+#include "DataCache.h"
 #include "DuneConstants.h"
+#include "GameData.h"
 #include "Gfx.h"
 #include "GameMan.h"
 #include "Log.h"
@@ -45,11 +47,30 @@ StructureClass::StructureClass(const PlayerClass& newOwner, const std::string& s
         exit(EXIT_FAILURE);
     }
 
+    updateSelectionBox();
+}
+
+void StructureClass::updateSelectionBox()
+{
     m_selectionBox.reset(new Image(UPoint(w,h)));
     m_selectionBox->setColorKey();
     Rect rect(0, 0, w, h);
     m_selectionBox->drawRect(rect, COLOUR_WHITE);
+}
 
+void StructureClass::setConstructionSize(SPoint tiles)
+{
+    const auto pixels = tiles * BLOCKSIZE;
+    if (pixels == getSize())
+        return;
+    if (PyObject_HasAttrString(m_pyObject.ptr(), "construction_graphic")) {
+        const std::string graphic = python::extract<std::string>(m_pyObject.attr("construction_graphic"));
+        m_graphic = DataCache::Instance()->getGameData(graphic)->getImage(static_cast<HOUSETYPE>(getOwner().getHouse()));
+    }
+    if (m_graphic->getSize() != UPoint(pixels))
+        m_graphic = m_graphic->getResized(pixels);
+    setSize(pixels);
+    updateSelectionBox();
 }
 
 /*
