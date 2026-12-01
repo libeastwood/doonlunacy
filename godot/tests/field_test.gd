@@ -134,6 +134,42 @@ func check_trigger_tap(field) -> void:
             await process_frame
         check(field.instruments.text.contains("Gun ready"), "spent gun did not reload without another shot")
 
+func check_resume_controls(field) -> void:
+    var deadline := Time.get_ticks_msec() + 6000
+    while not field.instruments.text.contains("Gun ready") and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(field.instruments.text.contains("Gun ready"), "gun was not ready for the resume test")
+    press_key(KEY_F6)
+    deadline = Time.get_ticks_msec() + 3000
+    while field.live and field.bridge.waiting and Time.get_ticks_msec() < deadline:
+        await process_frame
+    var position_before: Vector3 = field.actors[field.pilot].body.position
+    var heading_before: float = field.heading
+    hold_key(KEY_W, true)
+    hold_key(KEY_D, true)
+    hold_key(KEY_SPACE, true)
+    var trigger := InputEventMouseButton.new()
+    trigger.button_index = MOUSE_BUTTON_LEFT
+    trigger.position = root.get_visible_rect().get_center()
+    trigger.pressed = true
+    Input.parse_input_event(trigger)
+    Input.flush_buffered_events()
+    press_key(KEY_F6)
+    for frame in 12: await physics_frame
+    check(not field.paused and field.actors[field.pilot].body.position.is_equal_approx(position_before) and
+        is_equal_approx(field.heading, heading_before) and field.instruments.text.contains("Gun ready"),
+        "resuming reapplied held driving or firing input")
+    hold_key(KEY_W, false)
+    hold_key(KEY_D, false)
+    hold_key(KEY_SPACE, false)
+    trigger.pressed = false
+    Input.parse_input_event(trigger)
+    Input.flush_buffered_events()
+    hold_key(KEY_D, true)
+    for frame in 4: await physics_frame
+    hold_key(KEY_D, false)
+    check(not is_equal_approx(field.heading, heading_before), "fresh steering was ignored after resuming")
+
 func check_instruments(field) -> void:
     var driver: int = field.pilot
     press_key(KEY_O)
@@ -211,6 +247,7 @@ func check_instruments(field) -> void:
         press_key(KEY_F6)
         press_key(KEY_P)
         check(not field.paused and field.pilot == driver, "resume did not permit possession")
+    await check_resume_controls(field)
     await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
