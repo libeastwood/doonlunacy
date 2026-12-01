@@ -701,7 +701,15 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     var funds: int = field.credits
     var button_point := build.get_global_rect().get_center()
     click_map(MOUSE_BUTTON_LEFT, button_point)
-    check(field.placing == 0 and field.footprint.visible, "build button did not enter placement")
+    check(field.placing == 0, "build button did not enter placement")
+    await process_frame
+    for control in [field.build_panel, field.radar]:
+        var hover := InputEventMouseMotion.new()
+        hover.position = control.get_global_rect().get_center()
+        root.push_input(hover, true)
+        for tick in 4: await physics_frame
+        check(field.placing == 0 and not field.footprint.visible,
+            "placement footprint showed through a map control")
     var occupied: Vector2 = field.camera.unproject_position(yard.body.position)
     var pending_before_pause: Array = field.bridge.orders.duplicate()
     press_key(KEY_F6)
