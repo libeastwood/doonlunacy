@@ -116,8 +116,8 @@ difficulty. For free play, use Single Player > Skirmish, choose a house and
 scenario, then select Start city.
 The original Dune II PAKs supply the RTS units, sounds and interface.
 
-Select a Construction Yard. Use Next building to choose a plan, click its
-name and price in the top bar, then click the map to build. A zone costs 100
+Select a Construction Yard. In the right sidebar, use Next building to choose
+a plan, click its name and price there, then click the map to build. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
 vehicles through. With a yard selected, Shift+R activates the road tool. Drag
@@ -155,6 +155,9 @@ python/city_ai.py configures the strategy mode, tempo, weights and house ratios.
 The default is Fixed:Tuned,Swarm. Random mode draws once per house and scenario.
 
 
+During a battle, click Options to open the game settings. Choose Ok to return
+to the same battle.
+
 To load a scenario, open Single Player, select Skirmish, choose your house
 and mission, then select Start. Left-click a unit to select it and right-click
 an empty tile to move it or a visible enemy to attack it. Drag a selection
@@ -172,8 +175,8 @@ includes matching units outside the view.
 Use Pause in the top bar to stop the battle while you inspect the map and
 select units. Use Resume to continue and issue orders again.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
-to build a Quad for 200 credits. The top bar shows your balance and the
-production control. If the exit is blocked, clear a tile next to the building
+to build a Quad for 200 credits. The production control is in the right sidebar,
+and the top bar shows your balance. If the exit is blocked, clear a tile next to the building
 so that the finished unit can deploy.
 Armed opponents engage nearby hostile units. A skirmish
 ends when one team loses its units

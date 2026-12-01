@@ -8,6 +8,8 @@
 
 #include "Application.h"
 #include "CampaignCheckpoint.h"
+#include "DataCache.h"
+#include "GameData.h"
 #include "GameMan.h"
 #include "Network/MatchOrders.h"
 #include "ResMan.h"
@@ -218,6 +220,31 @@ void checkCity()
     const auto yard = localYard(game);
     const auto& options = yard->constructionOptions();
     auto* map = game.GetMap();
+    auto* widget = Application::Instance()->RootWidget();
+    KeyInput yardShortcut{SDLK_G, SDL_KMOD_NONE};
+    require(widget->handleKeyDown(&yardShortcut), "could not select the construction yard");
+    widget->handleKeyUp(&yardShortcut);
+    frame();
+    const auto screen = Settings::Instance()->GetResolution();
+    const int sidebarY = 56 + 118 +
+        DataCache::Instance()->getGameData("UI_RoundBall")->getImage(HOUSE_ATREIDES)->getSize().y;
+    click(SPoint(screen.x - 72, sidebarY + 32)); // Next building.
+    click(SPoint(screen.x - 72, sidebarY + 10)); // Enter placement.
+    const auto creditsBeforeOptions = player.getCredits();
+    click(SPoint(114, 12));
+    require(active("OptionsMenuState"), "battle Options button did not open settings");
+    frame();
+    auto* settings = Settings::Instance();
+    const auto sound = settings->GetSound();
+    const SPoint soundToggle(screen.x / 2, screen.y / 2 + 91 + 2 * 22);
+    click(soundToggle);
+    require(settings->GetSound() != sound, "in-battle sound setting did not change");
+    click(soundToggle);
+    click(SPoint(screen.x / 2, screen.y / 2 + 91 + 5 * 22)); // Ok.
+    frame();
+    require(active("SkirmishGameState") && game.GetMap() == map &&
+            player.getCredits() == creditsBeforeOptions && yard->getStatus(STATUS_SELECTED),
+            "leaving options lost the battle, credits or selection");
     bool roadDrawn = false;
     const auto road = std::find_if(options.begin(), options.end(), [](const auto& option) {
         return option.structure == "Road";
