@@ -242,12 +242,14 @@ bool MapWidget::handleKeyDown(KeyInput* key)
             selectMatchingUnits(key->sym == SDLK_A, key->mod & KeyModCtrl);
             return true;
         case SDLK_D:
-            if (enabled() && m_ordersEnabled && m_selectedList.size() == 1 &&
-                submit({OrderKind::Deploy, m_selectedList.begin()->first})) {
-                clearSelection();
-                return true;
-            }
-            return false;
+            if (!enabled() || !m_ordersEnabled || m_selectedList.size() != 1)
+                return false;
+            if (!GameMan::Instance()->isLocalCityMCV(m_selectedList.begin()->second) ||
+                !submit({OrderKind::Deploy, m_selectedList.begin()->first}))
+                return false;
+            // Network deployment replaces the MCV when the turn executes.
+            pruneSelection();
+            return true;
         case SDLK_S:
             if (enabled() && m_ordersEnabled) {
                 pruneSelection();
