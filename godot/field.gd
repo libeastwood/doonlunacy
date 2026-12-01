@@ -1130,7 +1130,7 @@ func update_hud() -> void:
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered
     hint.text = "W/S or ↑/↓  Drive     Mouse or A/D  Steer     Q/E  Sides     C  Rear     RMB  Look     Space  Fire     P / Esc  Return" if pilot>=0 else "Click / Tab  Select     P  Possess     Right click  Move     X  Stop     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
     if live and pilot < 0:
-        hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Pilot Trike"
+        hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Possess unit"
     if pilot < 0 and placing < 0:
         if selected < 0:
             hint.text = "Click / Tab  Select     V  Find vehicle     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
@@ -1156,7 +1156,9 @@ func update_hud() -> void:
         mode_button.text = "Replay mission" if mission_result == "Victory" else "Retry mission"
         mode_button.disabled = false
         hint.text = "R  %s     WASD  Pan     Wheel / PgUp / PgDn  Zoom" % mode_button.text
-    if pilot>=0 and actors[pilot].kind=="Harvester":
+    if live and pilot>=0 and not actors[pilot].has("weapon_ready"):
+        hint.text = "W/S  Move     Mouse or A/D  Steer     Q/E  Sides     C  Rear     P / Esc  Return"
+    if not live and pilot>=0 and actors[pilot].kind=="Harvester":
         hint.text = "W/S  Drive     Mouse or A/D  Steer     Load at the spice field and unload at the refinery     P  Return"
 
     if paused:
@@ -1272,8 +1274,8 @@ func apply_snapshot(data: Dictionary) -> void:
     for key in data.get("sheets",{}):
         var variants: Array = data.sheets[key]
         var row: Array = variants[0]
-        var smooth: Texture2D = unpack_texture(variants[1]) if variants.size()>1 else null
-        sheets[key] = [unpack_texture(row),maxi(1,int(row[0])/maxi(1,int(row[2]))),smooth]
+        var smooth: Texture2D = unpack_texture(variants[1]) if variants.size()>1 and variants[1]!=null else null
+        sheets[key] = [unpack_texture(row),maxi(1,int(row[0])/maxi(1,int(row[2]))),smooth, unpack_texture(variants[2]) if variants.size()>2 else null]
     if data.has("map"):
         live_origin = Vector3(data.start[0],0,data.start[1])*TILE
         terrain.material_override.set_shader_parameter("has_spice",false)
@@ -1420,6 +1422,7 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     sprite.texture = sheet[0]
     sprite.hframes = sheet[1]
     sprite.pixel_size = TILE/16.0
+    sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     sprite.shaded = false
     sprite.double_sided = true
     sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -1442,10 +1445,20 @@ func update_representation(a: Dictionary) -> void:
         var magnification := get_viewport().get_visible_rect().size.y * TILE / (view_size*16.0)
         if pilot>=0:
             magnification = get_viewport().get_visible_rect().size.y * TILE / (32.0 * tan(deg_to_rad(camera.fov*.5)) * maxf(.1,camera.position.distance_to(a.body.position)))
+        var portrait: Texture2D = sheet[3] if pilot>=0 and sheet.size()>3 else null
+        if portrait:
+            sprite.hframes = 1
+            sprite.texture = portrait
+            sprite.pixel_size = a.size / portrait.get_width()
+            sprite.position.y = portrait.get_height()*sprite.pixel_size*.5
+            sprite.rotation = Vector3.ZERO
+            sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+            return
+        sprite.hframes = sheet[1]
         var doubled: bool = sheet[2]!=null and magnification>1.15
         sprite.texture = sheet[2] if doubled else sheet[0]
         sprite.pixel_size = TILE/(32.0 if doubled else 16.0) if live else a.size*1.6/64.0
-        if high:
+        if pilot<0:
             sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
             sprite.position.y = .07
             # The SHP frame already contains its heading in map coordinates.

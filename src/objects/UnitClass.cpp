@@ -497,8 +497,7 @@ void UnitClass::turn()
 bool UnitClass::canPilot() const
 {
     return getOwner() == GameMan::Instance()->LocalPlayer() && getStatus(STATUS_ACTIVE) &&
-           !getStatus(STATUS_DESTROYED | STATUS_PICKEDUP) &&
-           (getObjectName() == "Trike" || getObjectName() == "Raider" || getObjectName() == "Raider Trike");
+           !getStatus(STATUS_DESTROYED | STATUS_PICKEDUP);
 }
 
 void UnitClass::beginPilot()

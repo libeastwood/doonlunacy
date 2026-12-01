@@ -333,9 +333,9 @@ IRC: #dunelegacy @ irc.freenode.net
 Web: http://sourceforge.net/projects/dunelegacy
 
 
-Trike cockpit (single player)
+Unit cockpit (single player)
 -----------------------------
-Select one of your Trikes or Raider Trikes on the battle map and press P.
+Select one of your active units on the battle map and press P.
 In the cockpit, use Up/Down to drive or reverse and Left/Right to steer.
 Dragging with the left mouse button also turns the view. Hold Space to fire.
 P or Escape returns to the map and releases the same vehicle to its earlier
@@ -349,7 +349,9 @@ To export the same models for Blender or Godot, run
 
     python3 tools/mentat_models.py --glb-dir models
 
-Other units and structures currently use simple volumes in the cockpit.
+Other retail units and structures use cropped silhouettes from local Mentat plates.
+Godot uses Super-xBR for these illustrations and MMPX for magnified map sprites
+when libeastwood provides the art scalers. Objects without a plate retain their fallback.
 
 To prepare reference plates for another unit or building from your game data:
 
@@ -427,7 +429,7 @@ play that house’s campaign, including its starting forces and region choices.
 The local C++ simulation owns movement, firing, terrain exploration and orders.
 Click an owned unit or press Tab to cycle through your troops. Right-click
 terrain to move or an enemy to attack. Ctrl+right-click orders the selected
-unit to attack the ground at the pointer. Press X to stop. Press P with a Trike selected to switch to cockpit control.
+unit to attack the ground at the pointer. Press X to stop. Press P with any active unit of your house selected to switch to cockpit control.
 Press V to center the next vehicle you can drive, or Shift+V for the previous one.
 Press G to select and center an owned Construction Yard. Press it again to cycle
 through yards, or Shift+G to cycle backwards. In the field trial, G selects the refinery.

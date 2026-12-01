@@ -20,6 +20,7 @@ SET( DOONLUNACY_BASE_SRCS
   MapClass.cpp
   gui2/MapWidget.cpp
   gui2/CockpitView.cpp
+  MentatSilhouette.cpp
   MapGenerator.cpp
   mmath.cpp
   MapSeed.cpp
@@ -205,6 +206,7 @@ check_cxx_source_compiles("#include <eastwood/Surface.h>
 int main(){ return eastwood::Mmpx2X == eastwood::SuperXbr2X; }" HAVE_EASTWOOD_ART_SCALERS)
 cmake_pop_check_state()
 if(HAVE_EASTWOOD_ART_SCALERS)
+  set_property(SOURCE gui2/CockpitView.cpp APPEND PROPERTY COMPILE_DEFINITIONS HAVE_EASTWOOD_ART_SCALERS)
   target_compile_definitions(mentat-frames PRIVATE HAVE_EASTWOOD_ART_SCALERS)
   target_compile_definitions(doonlunacy-godot-battle PRIVATE HAVE_EASTWOOD_ART_SCALERS)
 endif()

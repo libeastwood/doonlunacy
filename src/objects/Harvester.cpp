@@ -76,6 +76,20 @@ bool Harvester::setDestination(ConstSPoint point, uint32_t status)
     return GroundUnit::setDestination(point, status);
 }
 
+void Harvester::beginPilot()
+{
+    if (!m_pilot && canPilot())
+        m_resumeWork = m_working;
+    UnitClass::beginPilot();
+}
+
+void Harvester::endPilot()
+{
+    const bool resume = m_pilot && canPilot() && m_resumeWork;
+    UnitClass::endPilot();
+    if (resume) m_working = true;
+}
+
 void Harvester::stop()
 {
     m_working = false;
@@ -85,7 +99,7 @@ void Harvester::stop()
 void Harvester::update(float dt)
 {
     GroundUnit::update(dt);
-    if (!m_working || getStatus(STATUS_DESTROYED) || getStatus(STATUS_MOVING) ||
+    if (m_pilot || !m_working || getStatus(STATUS_DESTROYED) || getStatus(STATUS_MOVING) ||
         getPosition() != m_destination)
         return;
 

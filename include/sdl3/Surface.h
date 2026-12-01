@@ -30,6 +30,9 @@ public:
     Surface(const Surface& source)
         : Surface(static_cast<const eastwood::Surface&>(source))
     {
+        Uint32 key;
+        if (source.surface_ && SDL_GetSurfaceColorKey(source, &key))
+            SDL_SetSurfaceColorKey(*this, true, key);
     }
 
     operator SDL_Surface*() const { return surface_ ? surface_->get() : nullptr; }

@@ -17,7 +17,7 @@ bool CitySandworm::canPass(UPoint tile)
 
 void CitySandworm::update(float dt)
 {
-    if (!getStatus(STATUS_DESTROYED)) {
+    if (!m_pilot && !getStatus(STATUS_DESTROYED)) {
         m_huntDelay -= dt;
         if (m_huntDelay <= 0) {
             m_huntDelay = 1;
