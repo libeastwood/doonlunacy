@@ -47,7 +47,7 @@ ENetHost *openGuestSocket() {
 } // namespace
 
 struct MatchSession::Impl {
-    bool duel = false;
+    MatchHouses houses = MatchHouses::Shared;
     bool inLobby = false, ready = false, peerReady = false;
     bool hosting, running = false, sent = false;
     ENetHost *socket = nullptr;
@@ -174,12 +174,12 @@ struct MatchSession::Impl {
         if (!inLobby && !hosting && type == NETWORKPACKET_SENDGAMEINFO && data.size() == 44 &&
             word(data, 6) >= 1 && word(data, 6) <= 10 &&
             word(data, 5) < cityDifficultyNames.size() &&
-            word(data, 4) <= 1 && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
+            word(data, 4) <= uint32_t(MatchHouses::HarkonnenFirst) && word(data, 1) == protocol && word(data, 2) >= 1 && word(data, 2) <= 10) {
             for (size_t i = 0; i < ticket.size(); ++i)
                 ticket[i] = word(data, 7 + i);
             map = static_cast<int>(word(data, 2));
             seed = word(data, 3);
-            duel = word(data, 4) != 0;
+            houses = static_cast<MatchHouses>(word(data, 4));
             difficulty = static_cast<CityDifficulty>(word(data, 5));
             gameSpeed = static_cast<int>(word(data, 6));
             inLobby = true;
@@ -224,7 +224,7 @@ MatchSession::MatchSession(bool host) : impl(std::make_unique<Impl>(host)) {
 }
 MatchSession::~MatchSession() = default;
 
-std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, bool duel, CityDifficulty difficulty, int gameSpeed) {
+std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, MatchHouses houses, CityDifficulty difficulty, int gameSpeed) {
     if (gameSpeed < 1 || gameSpeed > 10)
         throw std::invalid_argument("Network game speed must be between 1 and 10");
     if (static_cast<size_t>(difficulty) >= cityDifficultyNames.size())
@@ -242,7 +242,7 @@ std::unique_ptr<MatchSession> MatchSession::host(int mission, uint16_t port, boo
     net.socket->maximumWaitingData = 128 * 1024;
     net.gameSpeed = gameSpeed;
     net.map = mission;
-    net.duel = duel;
+    net.houses = houses;
     net.difficulty = difficulty;
     net.seed = std::random_device{}();
     return session;
@@ -304,7 +304,7 @@ void MatchSession::poll() {
                 n.lastProgress = Clock::now();
                 std::vector<uint8_t> start;
                 for (uint32_t v :
-                     {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.duel),
+                     {uint32_t(NETWORKPACKET_SENDGAMEINFO), protocol, uint32_t(n.map), n.seed, uint32_t(n.houses),
                       uint32_t(n.difficulty), uint32_t(n.gameSpeed)})
                     append(start, v);
                 std::random_device random;
@@ -356,7 +356,7 @@ void MatchSession::poll() {
                     n.beginRecovery();
                     break;
                 }
-                if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT) {
+                if (n.hosting && n.houses == MatchHouses::Shared && event.data == NETWORKDISCONNECT_QUIT) {
                     n.continueAlone();
                     break;
                 }
@@ -383,7 +383,7 @@ void MatchSession::poll() {
     }
     if (n.recovering) {
         if (now - n.recoveryStarted > std::chrono::seconds(60)) {
-            if (n.hosting && !n.duel)
+            if (n.hosting && n.houses == MatchHouses::Shared)
                 n.continueAlone();
             else
                 n.failure = "Could not reconnect to the match";
@@ -431,7 +431,7 @@ bool MatchSession::waitingForPeer() const {
 }
 const std::string &MatchSession::error() const { return impl->failure; }
 bool MatchSession::isHost() const { return impl->hosting; }
-bool MatchSession::duel() const { return impl->duel; }
+MatchHouses MatchSession::houses() const { return impl->houses; }
 CityDifficulty MatchSession::difficulty() const { return impl->difficulty; }
 int MatchSession::gameSpeed() const { return impl->gameSpeed; }
 int MatchSession::mission() const { return impl->map; }

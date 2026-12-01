@@ -144,7 +144,7 @@ IF(BUILD_TESTING)
   IF(DOONLUNACY_RETAIL_TEST_DATA)
     ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
-    FOREACH(mode coop duel coop-timeout)
+    FOREACH(mode coop duel duel-swapped coop-timeout)
       ADD_TEST(NAME multiplayer-${mode} COMMAND ${Python3_EXECUTABLE}
         ${DOONLUNACY_SOURCE_DIR}/test/run_multiplayer.py
         $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" ${mode})
@@ -152,6 +152,9 @@ IF(BUILD_TESTING)
     ADD_TEST(NAME split-screen COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split)
+    ADD_TEST(NAME split-screen-swapped COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
+      $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split-swapped)
     ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}

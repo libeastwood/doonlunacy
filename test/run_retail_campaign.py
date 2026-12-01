@@ -23,7 +23,7 @@ def main():
             game = Path(directory) / "game"
             for folder in ("menu", "city", "python"):
                 shutil.copytree(source / folder, game / folder)
-            if arguments[-1] == "duel":
+            if arguments[-1] in ("duel", "duel-swapped"):
                 (game / "python" / "extra_rule.py").write_text("tax_bonus = 1\n")
             else:
                 with (game / "city/campaign/DCITY_M03.INI").open("a") as mission:

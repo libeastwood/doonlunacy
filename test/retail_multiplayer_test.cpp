@@ -90,7 +90,10 @@ void setLobbyPort(int x, int menuRow, const std::string &port) {
 }
 
 void network(const std::string &role, const std::filesystem::path &portFile, std::string_view mode) {
-    const bool duel = mode == "duel";
+    const bool swapped = mode == "duel-swapped";
+    const bool duel = swapped || mode == "duel";
+    const auto first = swapped ? HOUSE_HARKONNEN : HOUSE_ATREIDES;
+    const auto second = duel && !swapped ? HOUSE_HARKONNEN : HOUSE_ATREIDES;
     const bool lostGuest = mode == "coop-timeout";
     const bool host = role == "host";
     auto &game = *GameMan::Instance();
@@ -104,7 +107,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     saveCityCheckpoint(6, CityDifficulty::Hard, CityCampaignSlot::Cooperative);
     std::unique_ptr<MatchSession> session;
     if (host) {
-        session = MatchSession::host(3, 0, duel, CityDifficulty::Medium, localSpeed);
+        session = MatchSession::host(3, 0, swapped ? MatchHouses::HarkonnenFirst :
+                                     duel ? MatchHouses::AtreidesFirst : MatchHouses::Shared, CityDifficulty::Medium, localSpeed);
         std::ofstream(portFile) << session->port();
     } else {
         unsigned port = 0;
@@ -135,7 +139,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
           game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200, "incorrect multiplayer starting funds");
     auto* match = dynamic_cast<MultiplayerGame*>(Application::Instance()->RootState()->GetCurrentState());
     check(match, "missing network match");
-    const auto house = !host && duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES;
+    const auto house = host ? first : second;
     const auto firstFactory = selectFactory(*match, 0, house);
     check(selectFactory(*match, 0, house) != firstFactory, "F did not advance to another factory");
     KeyInput selectYard{SDLK_G, SDL_KMOD_NONE};
@@ -201,7 +205,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     }
     click(SPoint(size.x / 2, 43));
     for (int i = 0; i < 8; ++i) advanceTurn();
-    check(matchStateDigest(game) == frozen && game.cityCaption().find("Tax 8%") != std::string::npos,
+    auto hostCaption = [&] { GameMan::PlayerView view(game, first); return game.cityCaption(); };
+    check(matchStateDigest(game) == frozen && hostCaption().find("Tax 8%") != std::string::npos,
           "paused battlefield changed or applied orders");
     if (!host) {
         if (duel) {
@@ -219,7 +224,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     }
     advanceTurn();
     check(Settings::Instance()->GetGameSpeed() == 7, "running peers did not change speed");
-    check(game.cityCaption().find("Tax 7%") != std::string::npos, "guest resume did not enable host orders");
+    check(hostCaption().find("Tax 7%") != std::string::npos, "guest resume did not enable host orders");
     if (host) click(SPoint(size.x / 2, 43));
     advanceTurn();
     for (unsigned i = 0; i < 720; ++i) {
@@ -267,14 +272,17 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         }
         advanceTurn();
     }
-    check(game.cityCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
+    check(hostCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
     check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
     if (duel)
         check(destinations(game, HOUSE_HARKONNEN) != originalGuest,
               "guest move did not reach the simulation");
-    check(game.policeFunding() == (duel ? 100 : 50), "command applied to wrong house");
     {
-        GameMan::PlayerView view(game, duel ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+        GameMan::PlayerView view(game, first);
+        check(game.policeFunding() == (duel ? 100 : 50), "command applied to wrong house");
+    }
+    {
+        GameMan::PlayerView view(game, second);
         check(game.policeFunding() == (duel ? 75 : 50), "guest order did not reach its house");
     }
     if (!duel) {
@@ -411,7 +419,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         if (!host && !discover) waitForMark(reopened);
         std::optional<LanDiscovery> joiningObserver;
         if (discover) {
-            auto alternate = MatchSession::host(1, 0, true);
+            auto alternate = MatchSession::host(1, 0, MatchHouses::AtreidesFirst);
             LanDiscovery announcer(false);
             // Begin searching just after the host broadcast, with its next heartbeat a second away.
             announcer.announce(alternate->port(), LanDiscovery::Details{1, true});
@@ -567,7 +575,9 @@ void checkLobbyPort(int menuRow) {
     click({x, menuRow + 9 * 22});
 }
 
-void splitScreen() {
+void splitScreen(bool swapped) {
+    const auto first = swapped ? HOUSE_HARKONNEN : HOUSE_ATREIDES;
+    const auto second = swapped ? HOUSE_ATREIDES : HOUSE_HARKONNEN;
     auto *root = Application::Instance()->RootState();
     root->PushState(multiplayerMenu());
     render(.02f);
@@ -577,6 +587,7 @@ void splitScreen() {
     for (int step = 0; step < 2; ++step)
         click({size.x / 2, menuRow + 66}); // Select Medium.
     click({size.x / 2, menuRow + 22}); // Select versus.
+    if (swapped) click({size.x / 2, menuRow + 22});
     click({size.x / 2, menuRow + 44}); // Start local split screen from the lobby.
     render(.05f);
     auto *match = dynamic_cast<MultiplayerGame *>(root->GetCurrentState());
@@ -619,7 +630,7 @@ void splitScreen() {
         for (auto group = world.getObjectsBegin(); group != world.getObjectsEnd(); ++group)
             for (const auto& [id, unit] : group->second) {
                 const auto tile = unit->getPosition();
-                if (unit->getOwner().getHouse() == (seat ? HOUSE_HARKONNEN : HOUSE_ATREIDES) &&
+                if (unit->getOwner().getHouse() == (seat ? second : first) &&
                     unit->hasAttribute(OBJECT_UNIT) && view.contains(tile) &&
                     world.GetMap()->getCell(tile)->getObject() == unit)
                     visible[unit->getObjectName()].push_back(unit);
@@ -644,7 +655,7 @@ void splitScreen() {
     for (unsigned seat = 0; seat < 2; ++seat)
         event(seat ? 61 : 31, SDL_EVENT_MOUSE_MOTION, center.x - points[seat].x, center.y - points[seat].y);
     for (unsigned seat = 0; seat < 2; ++seat) {
-        const auto yard = yardOnScreen(*match, seat, seat ? HOUSE_HARKONNEN : HOUSE_ATREIDES);
+        const auto yard = yardOnScreen(*match, seat, seat ? second : first);
         const auto mouse = seat ? 61 : 31;
         event(mouse, SDL_EVENT_MOUSE_MOTION, yard.x - center.x, yard.y - center.y);
         event(mouse, SDL_EVENT_MOUSE_BUTTON_DOWN);
@@ -673,10 +684,13 @@ void splitScreen() {
     event(61, SDL_EVENT_MOUSE_BUTTON_UP);
     render(.05f);
     auto &game = *GameMan::Instance();
-    check(game.cityCaption().find("Tax 8%") != std::string::npos && game.policeFunding() == 100,
-          "first mouse lost its panel");
     {
-        GameMan::PlayerView view(game, HOUSE_HARKONNEN);
+        GameMan::PlayerView view(game, first);
+        check(game.cityCaption().find("Tax 8%") != std::string::npos && game.policeFunding() == 100,
+              "first mouse lost its panel");
+    }
+    {
+        GameMan::PlayerView view(game, second);
         check(game.cityCaption().find("Tax 7%") != std::string::npos && game.policeFunding() == 75,
               "second mouse lost its panel");
     }
@@ -704,11 +718,11 @@ void splitScreen() {
     event(62, SDL_EVENT_MOUSE_BUTTON_DOWN);
     render(.05f);
     {
-        GameMan::PlayerView view(game, HOUSE_HARKONNEN);
+        GameMan::PlayerView view(game, second);
         check(game.policeFunding() == 50, "replacement mouse did not reclaim the second seat");
     }
-    const auto atreides = destinations(game, HOUSE_ATREIDES);
-    const auto harkonnen = destinations(game, HOUSE_HARKONNEN);
+    const auto firstArmy = destinations(game, first);
+    const auto secondArmy = destinations(game, second);
     auto selectArmy = [&](SDL_MouseID mouse) {
         // Drag across this commander's map entirely with the assigned mouse.
         event(mouse, SDL_EVENT_MOUSE_MOTION, -size.x, -size.y);
@@ -724,13 +738,13 @@ void splitScreen() {
     event(31, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_RIGHT);
     event(31, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_RIGHT);
     render(.05f);
-    check(destinations(game, HOUSE_ATREIDES) != atreides && destinations(game, HOUSE_HARKONNEN) == harkonnen,
+    check(destinations(game, first) != firstArmy && destinations(game, second) == secondArmy,
           "second selection replaced the first commander's army");
     event(62, SDL_EVENT_MOUSE_MOTION, -50, 150);
     event(62, SDL_EVENT_MOUSE_BUTTON_DOWN, 0, 0, SDL_BUTTON_RIGHT);
     event(62, SDL_EVENT_MOUSE_BUTTON_UP, 0, 0, SDL_BUTTON_RIGHT);
     render(.05f);
-    check(destinations(game, HOUSE_HARKONNEN) != harkonnen, "second mouse failed to move its own army");
+    check(destinations(game, second) != secondArmy, "second mouse failed to move its own army");
     // Scroll each viewport from its own pointer while the other stays still.
     for (unsigned seat = 0; seat < 2; ++seat) {
         const auto own = match->viewport(seat), other = match->viewport(1 - seat);
@@ -781,7 +795,7 @@ void splitScreen() {
     render(.05f);
     check(Settings::Instance()->GetGameSpeed() == 1, "split-screen speed exceeded its lower limit");
     const auto left = match->viewport(0);
-    const auto factory = selectFactory(*match, 1, HOUSE_HARKONNEN);
+    const auto factory = selectFactory(*match, 1, second);
     check(match->viewport(0) == left, "selecting a factory moved the other player's camera");
     event(63, SDL_EVENT_MOUSE_MOTION, size.x, -size.y);
     event(63, SDL_EVENT_MOUSE_MOTION, -8, 22);
@@ -828,8 +842,8 @@ void splitScreen() {
 } // namespace
 int main(int argc, char **argv) try {
     Application::Instance()->Init();
-    if (argc == 2 && std::string(argv[1]) == "split")
-        splitScreen();
+    if (argc == 2 && (std::string_view(argv[1]) == "split" || std::string_view(argv[1]) == "split-swapped"))
+        splitScreen(std::string_view(argv[1]) == "split-swapped");
     else if (argc == 4)
         network(argv[1], argv[2], argv[3]);
     else
