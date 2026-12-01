@@ -21,5 +21,5 @@ CityCheckpoint loadCityProgress(CityCampaignSlot slot = CityCampaignSlot::Single
 inline int loadCityCheckpoint() { return loadCityProgress().mission; }
 void saveCityCheckpoint(int mission, CityDifficulty difficulty = CityDifficulty::Easiest,
                         CityCampaignSlot slot = CityCampaignSlot::SinglePlayer);
-void saveCampaignCheckpoint(HOUSETYPE house, int scenario);
+bool saveCampaignCheckpoint(HOUSETYPE house, int scenario);
 #endif

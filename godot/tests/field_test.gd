@@ -585,6 +585,32 @@ func change_house_from_pause(field, house: String):
     check(false, "house missing from the campaign chooser")
     return null
 
+func check_saved_campaign(field):
+    var saved_scenario: int = field.scenario
+    press_key(KEY_F6)
+    await process_frame
+    check(field.paused and field.save_button.is_visible_in_tree(), "pause did not offer mission checkpoint")
+    click_map(MOUSE_BUTTON_LEFT, field.save_button.get_global_rect().get_center())
+    await await_feedback(field, "Mission start saved")
+    check(field.paused and field.load_button.text == "Load Atreides mission 2", "wrong saved mission")
+    press_key(KEY_F6)
+    field = await change_house_from_pause(field, "ordos")
+    if field == null: return null
+    press_key(KEY_F6)
+    await process_frame
+    check(field.load_button.is_visible_in_tree() and field.load_button.text == "Load Atreides mission 2",
+        "fresh native process did not find the shared checkpoint")
+    var previous: WeakRef = weakref(field)
+    click_map(MOUSE_BUTTON_LEFT, field.load_button.get_global_rect().get_center())
+    field = await await_new_field(previous)
+    if field != null:
+        check(field.house == "atreides" and field.scenario == saved_scenario and field.credits == 1200 and
+            not field.actors.values().any(func(a): return a.owned and a.kind == "Barracks"),
+            "load did not restore the original house, region and forces")
+        press_key(KEY_X)
+        await await_feedback(field, "Stop Accepted")
+    return field
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     root.add_child(field)
@@ -681,10 +707,16 @@ func run() -> void:
                     press_key(KEY_X)
                     await await_feedback(field, "Stop Accepted")
                     await check_production(field)
+                    # Opt in only with a disposable native configuration directory.
+                    if "--test-checkpoint" in OS.get_cmdline_user_args():
+                        field = await check_saved_campaign(field)
+                        if field == null:
+                            quit(1)
+                            return
         field.bridge.close()
     else:
         press_key(KEY_F6)
-        check(not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
+        check(not field.checkpoint_controls.visible and not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
         press_key(KEY_F6)
         await check_navigation(field)
         check_shortcuts(field)
