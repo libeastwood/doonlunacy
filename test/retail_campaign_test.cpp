@@ -9,6 +9,7 @@
 #include "Application.h"
 #include "CampaignCheckpoint.h"
 #include "GameMan.h"
+#include "Network/MatchOrders.h"
 #include "ResMan.h"
 #include "Settings.h"
 #include "objects/BuilderClass.h"
@@ -166,6 +167,22 @@ void checkCity()
                     if (unit->getOwner() == game.LocalPlayer() && unit->getObjectName() == "MCV")
                         mcv = unit;
             require(bool(mcv), "Tuono Crossing did not supply an MCV");
+            MapWidget commander;
+            commander.setSize({320, 200});
+            commander.centerMapOn(mcv->getPosition());
+            const auto point = (mcv->getPosition() - commander.visibleTiles().getPosition()) * BLOCKSIZE + BLOCKSIZE / 2;
+            commander.handleButtonDown(SDL_BUTTON_LEFT, point);
+            commander.handleButtonUp(SDL_BUTTON_LEFT, point);
+            PlayerOrder queued{};
+            commander.sendOrder = [&](const PlayerOrder& order) { queued = order; return true; };
+            KeyInput deploy{SDLK_D, SDL_KMOD_NONE}, stop{SDLK_S, SDL_KMOD_NONE};
+            require(commander.handleKeyDown(&deploy) && queued.kind == OrderKind::Deploy &&
+                    queued.object == mcv->getObjectID(), "MCV deployment did not reach the order queue");
+            mcv->setStatus(STATUS_MOVING);
+            require(!applyPlayerOrder(game, queued), "moving MCV deployed during the turn");
+            commander.handleKeyDown(&stop);
+            require(queued.kind == OrderKind::Stop && applyPlayerOrder(game, queued),
+                    "rejected deployment lost the selected MCV");
             auto* map = game.GetMap();
             bool deployed = false;
             for (int y = 1; y < map->h - 1 && !deployed; ++y)

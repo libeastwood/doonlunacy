@@ -41,6 +41,7 @@ class GameMan : public Singleton<GameMan>
     std::string cityBriefing, cityVictory, cityDefeat;
     SkirmishOutcome cityMissionOutcome() const;
     void addCityRoad(SPoint tile, int house);
+    bool isLocalCityMCV(const ObjectPtr& unit) const;
     bool deployCityMCV(const ObjectPtr& unit);
     struct District {
         int land, pollution, crime, powered, density;

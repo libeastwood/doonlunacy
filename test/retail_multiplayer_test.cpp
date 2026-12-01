@@ -142,6 +142,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     Application::Instance()->RootWidget()->handleKeyDown(&selectYard);
     KeyInput road{SDLK_R, SDL_KMOD_SHIFT}, cancel{SDLK_ESCAPE, SDL_KMOD_NONE};
     auto *panel = Application::Instance()->RootWidget();
+    KeyInput deploy{SDLK_D, SDL_KMOD_NONE};
+    panel->handleKeyDown(&deploy); // Deploy on a yard must preserve the selection.
     check(panel->handleKeyDown(&road), "network player could not start road placement");
     panel->handleKeyUp(&road);
     panel->handleKeyDown(&cancel);
@@ -607,6 +609,8 @@ void splitScreen() {
         event(mouse, SDL_EVENT_MOUSE_MOTION, yard.x - center.x, yard.y - center.y);
         event(mouse, SDL_EVENT_MOUSE_BUTTON_DOWN);
         event(mouse, SDL_EVENT_MOUSE_BUTTON_UP);
+        KeyInput deploy{SDLK_D, SDL_KMOD_NONE};
+        panel->handleKeyDown(&deploy);
         check(panel->handleKeyDown(&road), "commander could not start road placement");
         panel->handleKeyUp(&road);
         event(mouse, SDL_EVENT_MOUSE_MOTION, center.x - yard.x, center.y - yard.y);

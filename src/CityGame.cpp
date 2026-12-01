@@ -49,10 +49,14 @@ void GameMan::changePoliceFunding(int delta)
     m_city.attr("set_police")(static_cast<int>(m_localHouse), policeFunding() + delta);
 }
 
+bool GameMan::isLocalCityMCV(const ObjectPtr& unit) const
+{
+    return isCityGame() && unit && unit->getObjectName() == "MCV" && unit->getOwner() == LocalPlayer();
+}
+
 bool GameMan::deployCityMCV(const ObjectPtr& unit)
 {
-    if (!isCityGame() || !unit || unit->getObjectName() != "MCV" ||
-        unit->getOwner() != LocalPlayer() || unit->getStatus(STATUS_DESTROYED | STATUS_MOVING))
+    if (!isLocalCityMCV(unit) || unit->getStatus(STATUS_DESTROYED | STATUS_MOVING | STATUS_PICKEDUP))
         return false;
     const auto origin = unit->getPosition();
     const auto yard = DataCache::Instance()->getPyObject("objects", "Const Yard");
