@@ -13,10 +13,14 @@ public:
     void stop() override;
     void beginPilot() override;
     void endPilot() override;
+    int cargo() const { return m_cargo; }
+    static constexpr int cargoCapacity = 700;
 
 private:
     std::optional<SPoint> findWorkTile(bool deliver);
     bool besideRefinery(SPoint tile) const;
+    bool collectSpice(SPoint tile);
+    void deliverSpice();
 
     bool m_resumeWork = false;
     bool m_working = true;
