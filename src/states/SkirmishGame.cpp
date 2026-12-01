@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
+#include <utility>
 
 #include "Colours.h"
 #include "CampaignCheckpoint.h"
@@ -44,6 +46,22 @@ public:
         m_pressed = false;
         m_surface = m_surfNormal;
     }
+};
+
+class SkirmishMap : public MapWidget
+{
+public:
+    explicit SkirmishMap(std::function<bool(SDL_Keycode)> shortcut)
+        : MapWidget(true), shortcut_(std::move(shortcut)) {}
+
+    bool handleKeyDown(KeyInput* key) override
+    {
+        constexpr auto modifiers = SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT;
+        return (!(key->mod & modifiers) && shortcut_(key->sym)) || MapWidget::handleKeyDown(key);
+    }
+
+private:
+    std::function<bool(SDL_Keycode)> shortcut_;
 };
 
 int radarColor(TerrainClass& cell)
@@ -298,7 +316,7 @@ void SkirmishGameState::updateHud()
             caption = m_cityCaption;
     }
     m_messageLabel->setLabel(caption);
-    m_pauseButton->setCaption(m_paused ? "Resume" : "Pause");
+    m_pauseButton->setCaption(m_paused ? "Resume (F6)" : "Pause (F6)");
     m_pauseButton->setVisible(!finished);
     m_restartButton->setVisible(finished);
     m_radar->setVisible(!finished);
@@ -373,7 +391,17 @@ void SkirmishGameState::updateProductionButton()
 
 void SkirmishGameState::draw()
 {
-    m_mapWidget = new MapWidget(true);
+    m_mapWidget = new SkirmishMap([this](SDL_Keycode key) {
+        if ((key == SDLK_F6 || key == SDLK_PAUSE) && m_outcome == SkirmishOutcome::Ongoing) {
+            m_pauseButton->onClick();
+            return true;
+        }
+        if (key == SDLK_O && !m_demo) {
+            m_optionsButton->onClick();
+            return true;
+        }
+        return false;
+    });
     m_mapWidget->setMapPosition(GameMan::Instance()->getTacticalPos());
     m_backgroundFrame->addChild(m_mapWidget);
     GameMenuState::draw();

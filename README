@@ -155,7 +155,7 @@ python/city_ai.py configures the strategy mode, tempo, weights and house ratios.
 The default is Fixed:Tuned,Swarm. Random mode draws once per house and scenario.
 
 
-During a battle, click Options to open the game settings. Adjust Game speed
+During a battle, press O or click Options to open the game settings. Adjust Game speed
 with + or - and choose Ok to save the setting and return to the same battle.
 
 To load a scenario, open Single Player, select Skirmish, choose your house
@@ -172,8 +172,8 @@ group again centers the camera. T selects matching unit types on screen,
 Ctrl+T selects those types across the map, and Ctrl+A selects your armed units.
 Double-click an owned unit for matching types on screen. Ctrl+double-click
 includes matching units outside the view.
-Use Pause in the top bar to stop the battle while you inspect the map and
-select units. Use Resume to continue and issue orders again.
+Press F6 or click Pause in the top bar to stop the battle while you inspect
+the map and select units. Press F6 or click Resume to continue issuing orders.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
 to build a Quad for 200 credits. The production control is in the right sidebar,
 and the top bar shows your balance. If the exit is blocked, clear a tile next to the building
