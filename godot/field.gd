@@ -285,7 +285,7 @@ func build_hud() -> void:
     radar.offset_bottom = -50
     radar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     radar.mouse_force_pass_scroll_events = false
-    radar.tooltip_text = "Left-click to center the map\nRight-click to give an order"
+    radar.tooltip_text = "Left-click or drag to move the camera\nRight-click to give an order"
     radar.actors = actors
     radar.center_requested.connect(center_from_radar)
     radar.order_requested.connect(order_from_radar)

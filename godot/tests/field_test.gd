@@ -380,6 +380,30 @@ func check_navigation(field) -> void:
     for polygon in clipped:
         for point in polygon:
             check(area.grow(.01).has_point(point), "radar outline extended past the chart")
+    var press := InputEventMouseButton.new()
+    press.button_index = MOUSE_BUTTON_LEFT
+    press.position = field.radar.global_position + area.get_center()
+    press.pressed = true
+    root.push_input(press, true)
+    var drag := InputEventMouseMotion.new()
+    drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+    drag.position = radar_point
+    root.push_input(drag, true)
+    check(field.focus_point.is_equal_approx(Vector3(ground.x, 0, ground.y)), "radar did not follow the drag")
+    drag = drag.duplicate()
+    drag.position = field.radar.global_position + Vector2(area.end.x + 30, area.get_center().y)
+    root.push_input(drag, true)
+    check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x), "radar drag escaped the map edge")
+    press = press.duplicate()
+    press.position = drag.position
+    press.pressed = false
+    root.push_input(press, true)
+    drag = drag.duplicate()
+    drag.position = radar_point
+    drag.button_mask = 0
+    root.push_input(drag, true)
+    check(is_equal_approx(field.focus_point.x, field.map_bounds.end.x) and field.selected == unit and
+        field.paused and field.sim_time == clock_before, "radar drag release moved the map or advanced the battle")
     press_key(KEY_F1)
     var pan := InputEventKey.new()
     pan.physical_keycode = KEY_D

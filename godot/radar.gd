@@ -13,6 +13,7 @@ var actors: Dictionary
 var center := Vector2.ZERO
 var selected := -1
 var view_ground := PackedVector2Array()
+var dragging := false
 
 func reset_terrain(dimensions: Vector2i) -> void:
     terrain = Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
@@ -69,15 +70,26 @@ func _draw() -> void:
     draw_circle(cursor, 2.0, Color("#ffe1a3"))
 
 func _gui_input(event: InputEvent) -> void:
-    if not (event is InputEventMouseButton and event.pressed): return
     var area := chart()
-    if not area.has_point(event.position): return
-    var fraction: Vector2 = (event.position - area.position) / area.size
+    if event is InputEventMouseMotion:
+        if dragging and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) and area.has_area():
+            var fraction: Vector2 = (event.position - area.position) / area.size
+            center_requested.emit(fraction.clamp(Vector2.ZERO, Vector2.ONE))
+        else:
+            dragging = false
+        return
+    if not event is InputEventMouseButton: return
     if event.button_index == MOUSE_BUTTON_LEFT:
-        center_requested.emit(fraction)
-    elif event.button_index == MOUSE_BUTTON_RIGHT:
+        dragging = event.pressed and area.has_point(event.position)
+        if dragging:
+            center_requested.emit((event.position - area.position) / area.size)
+    elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and area.has_point(event.position):
         var target := -1 if event.ctrl_pressed else hostile_at(event.position, area)
-        order_requested.emit(fraction, event.ctrl_pressed, target)
+        order_requested.emit((event.position - area.position) / area.size, event.ctrl_pressed, target)
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        dragging = false
 
 func hostile_at(point: Vector2, area: Rect2) -> int:
     var target := -1
