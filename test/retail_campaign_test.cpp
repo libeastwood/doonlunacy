@@ -275,10 +275,16 @@ void checkCity()
     keyPress(SDLK_O);
     require(active("OptionsMenuState"), "O did not open the battle Options menu");
     frame();
-    click(SPoint(screen.x / 2, optionsRow + 7 * 22));
+    click(SPoint(scaleLeft + (increaseSpeed ? 30 : 10), optionsRow + 6 * 22));
+    keyPress(SDLK_ESCAPE, SDL_KMOD_CTRL);
+    require(active("OptionsMenuState"), "modified Escape closed Options");
+    keyPress(SDLK_ESCAPE);
     frame(2.0f);
-    require(active("SkirmishGameState") && matchStateDigest(game) == pausedBattle,
-            "Options changed the paused battle");
+    require(active("SkirmishGameState") && game.GetMap() == map && matchStateDigest(game) == pausedBattle,
+            "Escape did not return to the same paused battle");
+    require(settings->GetGameSpeed() == oldSpeed &&
+            ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
+                std::to_string(oldSpeed) + ",") != std::string::npos, "Escape did not save game speed");
     keyPress(SDLK_F6);
     for (int step = 0; step < 25; ++step) frame();
     require(matchStateDigest(game) != pausedBattle, "F6 did not resume the battle");
