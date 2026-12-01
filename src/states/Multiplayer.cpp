@@ -19,6 +19,7 @@
 #include <cmath>
 #include <charconv>
 #include <functional>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -46,15 +47,21 @@ class ConnectionField final : public BoringButton {
             else if (!value.empty())
                 value.pop_back();
             fresh = false;
+        } else if (key->sym == SDLK_V && (key->mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+            char *clipboard = SDL_GetClipboardText();
+            if (clipboard) {
+                std::string_view text(clipboard);
+                const auto first = text.find_first_not_of(" \t\r\n");
+                if (first != text.npos)
+                    insert(text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1));
+                SDL_free(clipboard);
+            }
         } else {
             const auto c = key->sym;
-            if (!(c >= '0' && c <= '9') && (numeric || !(c == '.' || c == '-' || (c >= 'a' && c <= 'z'))))
+            if (c > 127 || !accepts(static_cast<char>(c)))
                 return false;
-            if (fresh)
-                value.clear();
-            fresh = false;
-            if (value.size() < 253)
-                value.push_back(static_cast<char>(c));
+            const char typed = static_cast<char>(c);
+            insert(std::string_view(&typed, 1));
         }
         refresh();
         return true;
@@ -69,6 +76,18 @@ class ConnectionField final : public BoringButton {
     std::string label;
     bool numeric;
     bool editing = false, fresh = false;
+    bool accepts(char c) const {
+        return (c >= '0' && c <= '9') || (!numeric && (c == '.' || c == '-' ||
+               (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')));
+    }
+    void insert(std::string_view text) {
+        const auto used = fresh ? 0 : value.size();
+        if (text.size() > 253 - used || !std::all_of(text.begin(), text.end(), [this](char c) { return accepts(c); }))
+            return;
+        if (fresh) value.clear();
+        value.append(text);
+        fresh = false;
+    }
     void refresh() {
         setCaption((editing ? "> " : label + ": ") +
                    value.substr(value.size() > 19 ? value.size() - 19 : 0));
