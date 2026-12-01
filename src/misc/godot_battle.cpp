@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "Campaign.h"
+#include "CampaignCheckpoint.h"
 #include "CampaignRegions.h"
 #include <charconv>
 #include "GameMan.h"
@@ -126,6 +127,16 @@ std::string sheetKey(std::string name, int house)
     return name + "#" + std::to_string(house);
 }
 
+void writeCheckpoint(std::ostream& out)
+{
+    out << "\"checkpoint\":[";
+    if (auto saved = loadCampaignCheckpoint()) {
+        constexpr const char* names[] = {"atreides", "ordos", "harkonnen"};
+        out << std::quoted(names[saved->house]) << ',' << saved->scenario << ',' << campaignMission(saved->scenario);
+    }
+    out << ']';
+}
+
 void snapshot(GameMan& game, BattleView& view)
 {
     auto* map = game.GetMap();
@@ -180,6 +191,8 @@ void snapshot(GameMan& game, BattleView& view)
     }
     out << ']';
     if (initial) {
+        out << ',';
+        writeCheckpoint(out);
         out << ",\"atlas\":";
         emitTexture(out,*DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage(),BLOCKSIZE,false);
         out << ",\"texture_map\":[";
@@ -305,6 +318,13 @@ int main(int argc,char** argv) try
         in >> op;
         uint32_t id;
         if (op=="quit") break;
+        if (op=="save_checkpoint") {
+            const bool saved = saveCampaignCheckpoint(view.house, view.scenario);
+            std::cout << "{\"checkpoint_saved\":" << (saved ? "true" : "false") << ',';
+            writeCheckpoint(std::cout);
+            std::cout << "}\n" << std::flush;
+            continue;
+        }
         if (view.outcome != SkirmishOutcome::Ongoing) {
             if (op=="tick") snapshot(game,view);
             continue;

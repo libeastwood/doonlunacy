@@ -20,6 +20,9 @@ func start(program: String, scenario: int, house := "atreides") -> void:
     started = Time.get_ticks_msec()
     waiting = true
 
+func save_checkpoint() -> void:
+    if connected_to_battle: process.stdio.store_string("save_checkpoint\n")
+
 func order(command: String) -> void:
     orders.append(command)
 
@@ -47,7 +50,7 @@ func _process(_dt: float) -> void:
                 var data = JSON.parse_string(line)
                 if data is Dictionary:
                     connected_to_battle = true
-                    waiting = false
+                    if not data.has("checkpoint_saved"): waiting = false
                     snapshot.emit(data)
             end = incoming.find(10)
     if not OS.is_process_running(process.pid) or (not connected_to_battle and Time.get_ticks_msec()-started>15000):

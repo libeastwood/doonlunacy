@@ -34,13 +34,15 @@ std::optional<CampaignCheckpoint> loadCampaignCheckpoint()
     return {};
 }
 
-void saveCampaignCheckpoint(HOUSETYPE house, int scenario)
+bool saveCampaignCheckpoint(HOUSETYPE house, int scenario)
 {
     try {
         ResMan::Instance()->writeText(checkpointPath, std::to_string(house) + " " +
                                      std::to_string(scenario) + "\n");
+        return true;
     } catch (const std::exception& error) {
         LOG(LV_WARNING, "Campaign", "Cannot save campaign checkpoint: %s", error.what());
+        return false;
     }
 }
 

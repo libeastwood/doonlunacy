@@ -46,6 +46,11 @@ var region_menu := VBoxContainer.new()
 var paused := false
 var pause_button := Button.new()
 var campaign_button := Button.new()
+var checkpoint_controls := HBoxContainer.new()
+var save_button := Button.new()
+var load_button := Button.new()
+var checkpoint: Array = []
+var supports_checkpoint := false
 var house_menu := HBoxContainer.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
@@ -202,6 +207,13 @@ func build_hud() -> void:
     pause_button.focus_mode = Control.FOCUS_NONE
     pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
     pause_button.pressed.connect(toggle_pause)
+    column.add_child(checkpoint_controls)
+    for button in [save_button, load_button]:
+        button.focus_mode = Control.FOCUS_NONE
+        checkpoint_controls.add_child(button)
+    save_button.text = "Save mission start"
+    save_button.pressed.connect(func(): bridge.save_checkpoint())
+    load_button.pressed.connect(func(): open_scenario(int(checkpoint[1]), str(checkpoint[0])))
     column.add_child(campaign_button)
     campaign_button.text = "New campaign…"
     campaign_button.toggle_mode = true
@@ -759,6 +771,10 @@ func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
+    checkpoint_controls.visible = paused and supports_checkpoint and live and bridge.connected_to_battle
+    load_button.visible = not checkpoint.is_empty()
+    if load_button.visible:
+        load_button.text = "Load %s mission %d" % [str(checkpoint[0]).capitalize(), int(checkpoint[2])]
     campaign_button.visible = live and bridge.connected_to_battle and (paused or mission_result != "Ongoing")
     if not campaign_button.visible:
         campaign_button.button_pressed = false
@@ -832,6 +848,13 @@ func show_error(message: String) -> void:
     mode_button.disabled = true
 
 func apply_snapshot(data: Dictionary) -> void:
+    if data.has("checkpoint"):
+        supports_checkpoint = true
+        checkpoint = data.checkpoint
+        if data.has("checkpoint_saved"):
+            status.text = "Mission start saved" if data.checkpoint_saved else "Could not save mission start"
+            update_hud()
+            return
     for key in data.get("sheets",{}):
         var variants: Array = data.sheets[key]
         var row: Array = variants[0]
