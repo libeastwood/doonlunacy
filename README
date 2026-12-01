@@ -66,6 +66,9 @@ attempts last up to one minute. If the host leaves,
 the guest returns to the lobby with the address and port still set. Click
 Join again once the host opens a new match. If a guest leaves a shared-house
 campaign using Escape, the host keeps the battlefield and can advance alone.
+If the guest loses the connection, the host can continue alone once the
+one-minute reconnection period expires. Orders already sent by the host
+are applied before new orders.
 
 Difficulty scales computer starting funds and the first raid timer. Human
 houses keep their authored starting funds.

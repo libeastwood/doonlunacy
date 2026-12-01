@@ -144,7 +144,7 @@ IF(BUILD_TESTING)
   IF(DOONLUNACY_RETAIL_TEST_DATA)
     ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
-    FOREACH(mode coop duel)
+    FOREACH(mode coop duel coop-timeout)
       ADD_TEST(NAME multiplayer-${mode} COMMAND ${Python3_EXECUTABLE}
         ${DOONLUNACY_SOURCE_DIR}/test/run_multiplayer.py
         $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" ${mode})
