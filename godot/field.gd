@@ -1000,8 +1000,11 @@ func update_hud() -> void:
     region_menu.visible = region_menu.get_child_count() > 0 and not house_menu.visible
     pause_button.text = "Resume   F6" if paused else "Pause   F6"
     var orders_enabled: bool = not live or (bridge.connected_to_battle and mission_result == "Ongoing")
-    mode_button.disabled = paused or not actors.has(selected) or not pilotable(actors[selected]) or not orders_enabled
-    mode_button.text = "Return to map   P" if pilot>=0 else "Possess   P"
+    mode_button.disabled = not orders_enabled or (pilot < 0 and
+        (paused or not actors.has(selected) or not pilotable(actors[selected])))
+    mode_button.text = "Possess   P"
+    if pilot >= 0:
+        mode_button.text = "Return to map" if paused else "Return to map   P"
     if not live:
         status.text = "Spice delivered   %d / 3     •     Harvester   %d%%" % [delivered,roundi(cargo)]
         if delivered>=3: status.text = "Quota met   •   %d loads delivered" % delivered

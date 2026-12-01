@@ -175,6 +175,17 @@ func check_instruments(field) -> void:
     press_key(KEY_ESCAPE)
     press_key(KEY_F6)
     await check_pause(field)
+    press_key(KEY_F6)
+    await process_frame
+    var return_button: Button = field.mode_button
+    check(field.paused and return_button.is_visible_in_tree() and not return_button.disabled,
+        "paused cockpit did not offer Return to map")
+    click_map(MOUSE_BUTTON_LEFT, return_button.get_global_rect().get_center())
+    check(field.paused and field.pilot < 0 and field.selected == driver and not field.instruments.visible,
+        "returning to the map resumed the battle or lost the driver selection")
+    press_key(KEY_F6)
+    press_key(KEY_P)
+    check(not field.paused and field.pilot == driver, "could not re-enter the same vehicle")
     await check_trigger_tap(field)
     var actor: Dictionary = field.actors[field.pilot]
     check(actor.max_health > 0 and actor.health > 0 and actor.health <= actor.max_health, "missing vehicle health")
