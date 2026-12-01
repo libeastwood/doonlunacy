@@ -21,6 +21,9 @@ class OptionsMenuState  : public MainMenuBaseState
       void doEmuOpl();	
       virtual const char* GetName() { return "OptionsMenuState"; }
 
+    protected:
+      void resize() override;
+
     private:
       BoringButton* m_butResolution;
       BoringButton* m_butWindowMode;
