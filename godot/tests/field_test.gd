@@ -440,6 +440,14 @@ func check_navigation(field) -> void:
     press_key(KEY_ESCAPE)
     check(field.selected < 0 and field.following < 0 and not field.ring.visible and
         not field.selection_label.visible, "Escape did not clear the paused map selection")
+    await process_frame
+    var before_shortcut: Vector3 = field.focus_point
+    check(field.yard_shortcut.is_visible_in_tree() and not field.factory_shortcut.is_visible_in_tree(),
+        "empty selection did not offer the available building shortcut")
+    click_map(MOUSE_BUTTON_LEFT, field.yard_shortcut.get_global_rect().get_center())
+    check(field.selected >= 0 and field.actors[field.selected].kind == ("Const Yard" if field.live else "Refinery") and
+        field.focus_point.is_equal_approx(before_shortcut) and field.paused and not field.build_menu.visible and
+        not field.builder_shortcuts.visible, "building shortcut did not inspect the base in place while paused")
     press_key(KEY_1)
     check(field.selected == unit, "clearing the selection lost the assigned shortcut")
     press_key(KEY_G)
@@ -786,6 +794,13 @@ func check_production(field) -> void:
         if actor.owned and actor.kind == "Barracks": barracks = actor
     check(not barracks.is_empty(), "new barracks missing")
     if barracks.is_empty(): return
+    press_key(KEY_ESCAPE)
+    await process_frame
+    var before_factory: Vector3 = field.focus_point
+    check(field.factory_shortcut.is_visible_in_tree(), "empty selection did not offer the new factory")
+    click_map(MOUSE_BUTTON_LEFT, field.factory_shortcut.get_global_rect().get_center())
+    check(field.selected == barracks.id and field.build_menu.visible and field.focus_point.is_equal_approx(before_factory),
+        "factory shortcut did not open the production panel in place")
     press_key(KEY_B)
     check(field.focus_point.is_equal_approx(barracks.body.position), "B did not center the new producer")
     await process_frame
