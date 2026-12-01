@@ -184,7 +184,8 @@ if you want to switch to the map while paused.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
 to build a Quad for 200 credits. Scroll over the production controls in the
 right sidebar to browse a factory's catalog while it is idle. The top bar shows
-your balance. While the factory works, the sidebar shows
+your balance. Each construction yard or factory remembers its chosen plan during the battle.
+While the factory works, the sidebar shows
 the queued unit and its progress. Cancel training returns the credits already
 paid. If the exit is blocked, clear a tile next to the building
 so that the finished unit can deploy.
