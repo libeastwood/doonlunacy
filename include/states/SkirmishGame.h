@@ -49,6 +49,7 @@ class SkirmishGameState : public GameMenuState {
         BoringButton* m_previousBuildButton = nullptr;
         BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
+        BoringButton* m_cancelProductionButton = nullptr;
         BoringButton* m_restartButton = nullptr;
         Widget* m_radar = nullptr;
 };

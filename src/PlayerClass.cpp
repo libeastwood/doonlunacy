@@ -69,6 +69,13 @@ bool PlayerClass::spendCredits(int cost) noexcept
     return true;
 }
 
+void PlayerClass::refundCredits(int amount, int storedSpice) noexcept
+{
+    const int refunded = std::clamp(amount, 0, std::numeric_limits<int>::max() - m_credits);
+    m_storedSpice += std::clamp(storedSpice, 0, refunded);
+    m_credits += refunded;
+}
+
 ObjectPtr PlayerClass::createUnit(std::string itemName) const
 {
     ObjectPtr newUnit = GameMan::Instance()->createObject(itemName,*this);

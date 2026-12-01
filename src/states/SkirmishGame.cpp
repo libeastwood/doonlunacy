@@ -344,6 +344,7 @@ void SkirmishGameState::updateProductionButton()
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
         m_formationButton->setCaption(m_mapWidget->formationName());
     if (m_mapWidget->canToggleCockpit()) {
+        m_cancelProductionButton->setVisible(false);
         m_previousBuildButton->setVisible(false);
         m_nextBuildButton->setVisible(false);
         const char* caption = m_mapWidget->inCockpit() ? "Return (P)" : "Pilot (P)";
@@ -359,8 +360,12 @@ void SkirmishGameState::updateProductionButton()
     if (count > 0)
         m_buildChoice %= count;
     const auto* recipe = builder && !construction ? builder->getUnitProduction(m_buildChoice) : nullptr;
+    const bool ongoing = m_outcome == SkirmishOutcome::Ongoing;
+    const bool producing = builder && !construction && builder->isProducingUnit();
+    m_cancelProductionButton->setVisible(producing && ongoing);
+    m_cancelProductionButton->setEnabled(!m_paused);
     for (auto* button : {m_previousBuildButton, m_nextBuildButton}) {
-        button->setVisible(count > 1 && m_outcome == SkirmishOutcome::Ongoing);
+        button->setVisible(count > 1 && ongoing && !producing);
         button->setEnabled(!m_paused && !m_mapWidget->isPlacingBuilding());
     }
     if ((!recipe && !construction) || m_outcome != SkirmishOutcome::Ongoing)
@@ -460,6 +465,19 @@ void SkirmishGameState::draw()
     };
     m_previousBuildButton = addCycleButton("Previous", 8, true);
     m_nextBuildButton = addCycleButton("Next", 72, false);
+
+    m_cancelProductionButton = new SkirmishButton("Cancel training");
+    m_cancelProductionButton->setSize(SPoint(124, 20));
+    m_cancelProductionButton->setPosition(SPoint(8, 22));
+    m_cancelProductionButton->setVisible(false);
+    m_cancelProductionButton->onClick.connect([this] {
+        if (const auto builder = m_mapWidget->getSelectedBuilder(); builder && !m_paused &&
+            m_outcome == SkirmishOutcome::Ongoing) {
+            builder->cancelUnitProduction(GameMan::Instance()->LocalPlayer());
+            updateProductionButton();
+        }
+    });
+    m_sideBarFrame->addChild(m_cancelProductionButton);
 
     if (cityGame()) {
         const auto taxButton = [this](const char* label, int x, int delta) {
