@@ -5,10 +5,21 @@
 #include "GameMan.h"
 #include "Log.h"
 #include "MapClass.h"
+#include "PythonObjects.h"
 #include "objects/StructureClass.h"
 
 ObjectPtr StructureClass::deployUnitNearby(const char* unit)
 {
+    bool airborne;
+    try {
+        const auto definition = DataCache::Instance()->getPyObject("objects", unit);
+        airborne = getPyObjectType(definition) == "AirUnit";
+    }
+    catch (const python::error_already_set&) {
+        PyErr_Print();
+        return {};
+    }
+
     const auto& owner = getOwner();
     auto* map = owner.getMap();
     const auto position = getPosition();
@@ -21,10 +32,10 @@ ObjectPtr StructureClass::deployUnitNearby(const char* unit)
             const SPoint tile(column, row);
             if (!map->cellExists(tile))
                 continue;
-            auto* cell = map->getCell(tile);
-            if (!cell->isMountain() && !cell->hasAGroundObject())
-                if (auto deployed = owner.placeUnit(unit, tile))
-                    return deployed;
+            if (!map->getCell(tile)->allowsUnit(airborne))
+                continue;
+            if (auto deployed = owner.placeUnit(unit, tile))
+                return deployed;
         }
     return {};
 }

@@ -122,6 +122,11 @@ bool TerrainClass::hasAirUnit() const
     return false;
 }
 
+bool TerrainClass::allowsUnit(bool airborne)
+{
+    return airborne ? !hasAirUnit() : !isMountain() && !hasAGroundObject();
+}
+
 /*
 ObjectClass* TerrainClass::getInfantry()
 {

@@ -601,6 +601,56 @@ void checkCity()
                 for (int x = 0; x < 4; ++x)
                     require(cityMap->getCell(site + SPoint(x, y))->getGroundObject() == newAirport,
                             "new Airport left a hole in its footprint");
+
+            std::shared_ptr<BuilderClass> hangar;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, object] : group->second)
+                    if (object->getOwner() == commander && object->getObjectName() == "Hi-Tech")
+                        hangar = std::dynamic_pointer_cast<BuilderClass>(object);
+            require(bool(hangar), "Ash Quarter lacked a local high-tech factory");
+            for (int attempt = 0; attempt < 16 && !hangar->getStatus(STATUS_SELECTED); ++attempt)
+                keyPress(SDLK_F);
+            frame(0);
+            require(hangar->getStatus(STATUS_SELECTED), "factory shortcut did not reach the high-tech factory");
+            const auto& aircraftPlans = hangar->unitOptions();
+            const auto carryall = std::find_if(aircraftPlans.begin(), aircraftPlans.end(), [](const auto& plan) {
+                return plan.unit == "Carryall";
+            });
+            require(carryall != aircraftPlans.end(), "high-tech factory lacked its Carryall plan");
+            const auto base = hangar->getPosition();
+            const auto dimensions = hangar->getSize() / BLOCKSIZE;
+            std::vector<SPoint> perimeter;
+            for (int y = -1; y <= dimensions.y; ++y)
+                for (int x = -1; x <= dimensions.x; ++x) {
+                    if (x >= 0 && x < dimensions.x && y >= 0 && y < dimensions.y)
+                        continue;
+                    const SPoint tile = base + SPoint(x, y);
+                    if (cityMap->cellExists(tile)) {
+                        perimeter.push_back(tile);
+                        cityMap->getCell(tile)->setType(Terrain_Mountain);
+                    }
+                }
+            require(!perimeter.empty(), "factory had no perimeter");
+            const auto aircraftCount = [&] {
+                int count = 0;
+                for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                    for (const auto& [id, object] : group->second)
+                        if (object->getOwner() == commander && object->getObjectName() == "Carryall")
+                            ++count;
+                return count;
+            };
+            const int beforeAircraft = aircraftCount();
+            const int beforeOrder = commander.getCredits();
+            if (carryall != aircraftPlans.begin())
+                scroll(planButton, -static_cast<int>(carryall - aircraftPlans.begin()));
+            click(planButton);
+            require(hangar->queuedUnit() == &*carryall && commander.getCredits() == beforeOrder - carryall->cost,
+                    "SDL sidebar did not accept the Carryall order");
+            frame(carryall->seconds);
+            require(!hangar->isProducingUnit() && aircraftCount() == beforeAircraft + 1 &&
+                    std::any_of(perimeter.begin(), perimeter.end(), [&](SPoint tile) {
+                        return cityMap->getCell(tile)->hasAirUnit();
+                    }), "produced Carryall did not launch over blocked ground");
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)
