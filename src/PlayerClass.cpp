@@ -89,7 +89,8 @@ MapClass* PlayerClass::getMap() const noexcept
     return GameMan::Instance()->GetMap();
 }
 
-ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::string itemName, UPoint itemPos)
+ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::string itemName, UPoint itemPos,
+                                     std::optional<SPoint> constructionSize)
 {
     ObjectPtr structure;
     GameMan* gman = GameMan::Instance();
@@ -170,6 +171,8 @@ ObjectPtr PlayerClass::placeStructure(int builderID, UPoint builderPos, std::str
     }
 
     if (structure) {
+	if (constructionSize)
+	    static_cast<StructureClass&>(*structure).setConstructionSize(*constructionSize);
 	const auto size = structure->getSize();
 	const int width = (size.x + BLOCKSIZE - 1) / BLOCKSIZE;
 	const int height = (size.y + BLOCKSIZE - 1) / BLOCKSIZE;

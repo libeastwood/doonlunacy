@@ -12,6 +12,8 @@ and COPYING. Upstream made the composites from Micropolis tile art.
 City population tiers, tax weights, building parameters and the city calendar
 in python/city.py are adapted from DuneCity's include/dunecity/ and
 config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code license.
+New airports use the 4x4 footprint documented in that revision's Airport.cpp.
+airport_full.pcx is repacked from composites_special/airport_6x6.png at that revision.
 
 The C++ formation planner is adapted from include/FormationPlanner.h and
 src/FormationPlanner.cpp at the same revision. It uses Doon Lunacy's unit

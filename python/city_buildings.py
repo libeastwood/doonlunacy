@@ -13,7 +13,7 @@ class CitySprite(GameDataConst):
 
 
 class CityBuilding(Structure):
-    def __init__(self, sprite, width, health, power):
+    def __init__(self, sprite, width, health, power, construction_size=None):
         super().__init__()
         self.size = (width, width)
         self.health = self.maxHealth = health
@@ -21,12 +21,18 @@ class CityBuilding(Structure):
         self.viewRange = 2
         self.graphic = f"city.{sprite}"
         self.firstAnimFrame = self.lastAnimFrame = 0
+        if construction_size is not None:
+            self.construction_size = construction_size
+            self.construction_graphic = f"city.{sprite}_full"
 
 
 city_objects = {}
 for name, (sprite, width, cost, health, power) in buildings.items():
-    city_objects[name] = partial(CityBuilding, sprite, width, health, power)
+    construction_size = (4, 4) if name == "Airport" else None
+    city_objects[name] = partial(CityBuilding, sprite, width, health, power, construction_size)
     city_objects[f"city.{sprite}"] = partial(CitySprite, sprite)
+
+city_objects["city.airport_full"] = partial(CitySprite, "airport_full")
 
 construction = [(name, data[2]) for name, data in buildings.items()]
 # Prices and nominal power in DuneCity's ObjectData.ini.default.

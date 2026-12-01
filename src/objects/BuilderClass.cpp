@@ -57,7 +57,9 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
             continue;
         }
         const auto definition = DataCache::Instance()->getPyObject("objects", name);
-        m_options.push_back({name, python::extract<int>(row[1]), python::extract<SPoint>(definition.attr("size"))});
+        const bool hasConstructionSize = city && PyObject_HasAttrString(definition.ptr(), "construction_size");
+        const auto size = definition.attr(hasConstructionSize ? "construction_size" : "size");
+        m_options.push_back({name, python::extract<int>(row[1]), python::extract<SPoint>(size), hasConstructionSize});
     }
 }
 
@@ -179,7 +181,8 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
         map->viewMap(player.getTeam(), tile, 1);
         return true;
     }
-    const auto structure = player.placeStructure(getObjectID(), getPosition(), plan.structure, tile);
+    const auto structure = player.placeStructure(getObjectID(), getPosition(), plan.structure, tile,
+        plan.hasConstructionSize ? std::optional(plan.footprint) : std::nullopt);
     if (!structure)
         return false;
     player.spendCredits(plan.cost);
