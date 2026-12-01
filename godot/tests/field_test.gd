@@ -614,15 +614,19 @@ func check_production(field) -> void:
     check(button.text == "Produce Infantry (100 cr)" and not button.disabled, "wrong infantry recipe")
     var funds: int = field.credits
     var previous: Array = field.actors.keys()
+    var original_button: WeakRef = weakref(button)
     click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
     await await_feedback(field, "Produce Accepted")
+    check(original_button.get_ref() == field.build_menu.get_child(0),
+        "production availability rebuilt the panel")
     check(field.credits == funds - 100 and field.build_menu.get_child(0).disabled and
         field.hint.text == "Producing Infantry", "queued infantry did not reserve its cost and barracks")
     var deadline := Time.get_ticks_msec() + 10000
     while Time.get_ticks_msec() < deadline:
         for actor in field.actors.values():
             if actor.id in previous or not actor.owned or actor.kind != "Infantry": continue
-            check(not field.build_menu.get_child(0).disabled, "barracks failed to reopen")
+            check(original_button.get_ref() == field.build_menu.get_child(0) and
+                not field.build_menu.get_child(0).disabled, "original production button failed to reopen")
             click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position))
             check(field.selected == actor.id, "new infantry could not be selected")
             press_key(KEY_X)
