@@ -446,13 +446,19 @@ func check_navigation(field) -> void:
         "empty selection did not offer the available building shortcut")
     click_map(MOUSE_BUTTON_LEFT, field.yard_shortcut.get_global_rect().get_center())
     check(field.selected >= 0 and field.actors[field.selected].kind == ("Const Yard" if field.live else "Refinery") and
-        field.focus_point.is_equal_approx(before_shortcut) and field.paused and not field.build_menu.visible and
+        field.focus_point.is_equal_approx(before_shortcut) and field.paused and field.build_menu.visible == field.live and
         not field.builder_shortcuts.visible, "building shortcut did not inspect the base in place while paused")
+    if field.live and field.build_menu.get_child_count() > 0:
+        await process_frame
+        var plan: Button = field.build_menu.get_child(0)
+        check(plan.disabled, "paused construction showed an enabled plan")
+        click_map(MOUSE_BUTTON_LEFT, plan.get_global_rect().get_center())
+        check(field.placing < 0 and field.bridge.orders == orders_before, "paused panel accepted construction")
     press_key(KEY_1)
     check(field.selected == unit, "clearing the selection lost the assigned shortcut")
     press_key(KEY_G)
-    check(field.selected != unit and field.paused and not field.build_menu.visible,
-        "paused base shortcut did not inspect the base with construction disabled")
+    check(field.selected != unit and field.paused and field.build_menu.visible == field.live,
+        "paused base shortcut did not inspect the base")
     press_key(KEY_1)
     press_key(KEY_HOME)
     check(field.selected == unit and field.focus_point.is_equal_approx(field.actors[unit].body.position),
@@ -699,6 +705,10 @@ func check_refinery_mission(field, build_tile := Vector2i(26, 23)) -> void:
     var occupied: Vector2 = field.camera.unproject_position(yard.body.position)
     var pending_before_pause: Array = field.bridge.orders.duplicate()
     press_key(KEY_F6)
+    await process_frame
+    check(field.cancel_build_button.is_visible_in_tree() and field.cancel_build_button.disabled,
+        "paused placement did not show its disabled cancel button")
+    click_map(MOUSE_BUTTON_LEFT, field.cancel_build_button.get_global_rect().get_center())
     press_key(KEY_F2, true)
     check_mouse_navigation(field)
     press_key(KEY_F2)
@@ -829,8 +839,13 @@ func check_production(field) -> void:
     while field.bridge.waiting and Time.get_ticks_msec() < deadline:
         await process_frame
     var paused_percent: int = barracks.production_percent
+    var paused_orders: Array = field.bridge.orders.duplicate()
+    check(field.production_status.is_visible_in_tree() and field.cancel_training_button.is_visible_in_tree() and
+        field.cancel_training_button.disabled, "paused production status or disabled cancel button is missing")
+    click_map(MOUSE_BUTTON_LEFT, field.cancel_training_button.get_global_rect().get_center())
     for frame in 8: await physics_frame
-    check(field.paused and barracks.production_percent == paused_percent, "production advanced during pause")
+    check(field.paused and barracks.production_percent == paused_percent and field.bridge.orders == paused_orders,
+        "production advanced or accepted cancellation during pause")
     press_key(KEY_F6)
     await process_frame
     check(field.cancel_training_button.is_visible_in_tree(), "queued infantry did not offer cancellation")
