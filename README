@@ -116,8 +116,8 @@ difficulty. For free play, use Single Player > Skirmish, choose a house and
 scenario, then select Start city.
 The original Dune II PAKs supply the RTS units, sounds and interface.
 
-Select a Construction Yard. In the right sidebar, use Next building to choose
-a plan, click its name and price there, then click the map to build. A zone costs 100
+Select a Construction Yard. In the right sidebar, use Previous and Next to
+choose a plan, click its name and price, then click the map to build. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
 vehicles through. With a yard selected, Shift+R activates the road tool. Drag
@@ -236,8 +236,8 @@ reachable spice field, collect a load and return to an owned refinery to add
 the delivery to your credits. Right-click explored spice to resume harvesting
 after a move or stop order. The spice quota counts delivered credits still in
 storage. Starting funds are available to build the base. The Mentat briefs
-and debriefs each mission. Select a Construction Yard and use Next building
-to cycle between available plans. New structures can extend the base from
+and debriefs each mission. Select a Construction Yard and use Previous and Next
+in the right sidebar to cycle between available plans. New structures can extend the base from
 any owned structure. Barracks and WOR train infantry, Light Factories build
 Quads, and Heavy Factories build Tanks. More plans unlock as you advance.
 After a victory choose a region on the strategic map. Defeat offers a retry.

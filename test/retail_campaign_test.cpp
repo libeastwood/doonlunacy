@@ -228,7 +228,10 @@ void checkCity()
     const auto screen = Settings::Instance()->GetResolution();
     const int sidebarY = 56 + 118 +
         DataCache::Instance()->getGameData("UI_RoundBall")->getImage(HOUSE_ATREIDES)->getSize().y;
-    click(SPoint(screen.x - 72, sidebarY + 32)); // Next building.
+    const SPoint previousPlan(screen.x - 106, sidebarY + 32);
+    const SPoint nextPlan(screen.x - 42, sidebarY + 32);
+    click(nextPlan);
+    click(previousPlan);
     click(SPoint(screen.x - 72, sidebarY + 10)); // Enter placement.
     const auto creditsBeforeOptions = player.getCredits();
     click(SPoint(114, 12));
@@ -283,6 +286,35 @@ void checkCity()
         return option.structure == "Road";
     });
     require(road != options.end(), "missing road construction plan");
+    // The yard is centered after G. Cycle backwards from the first recipe
+    // to Road, then confirm the order by clicking a visible map tile.
+    MapWidget sidebarView;
+    sidebarView.setSize(UPoint(std::min<int>(screen.x - 144, map->w * BLOCKSIZE),
+                              std::min<int>(screen.y - 56, map->h * BLOCKSIZE)));
+    sidebarView.centerMapOn(yard->getPosition());
+    const auto view = sidebarView.visibleTiles();
+    const std::size_t backwardsToRoad = (options.size() - (road - options.begin())) % options.size();
+    for (std::size_t i = 0; i < backwardsToRoad; ++i)
+        click(previousPlan);
+    click(SPoint(screen.x - 72, sidebarY + 10));
+    const int beforeRoad = player.getCredits();
+    bool sidebarRoadPlaced = false;
+    for (int y = view.y; y < view.y + view.h && !sidebarRoadPlaced; ++y)
+        for (int x = view.x; x < view.x + view.w && !sidebarRoadPlaced; ++x) {
+            const SPoint tile(x, y);
+            if (map->getCell(tile)->roadOwner() >= 0)
+                continue;
+            const auto pixel = (tile - view.getPosition()) * BLOCKSIZE +
+                               SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+            if (pixel.x >= screen.x - 144 || pixel.y >= screen.y)
+                continue;
+            click(pixel);
+            sidebarRoadPlaced = map->getCell(tile)->roadOwner() == player.getHouse();
+        }
+    require(sidebarRoadPlaced && player.getCredits() == beforeRoad - road->cost,
+            "cycling backwards and placing through the sidebar did not build a road");
+    // End the road tool before the remaining city tests.
+    keyPress(SDLK_ESCAPE);
     MapWidget drawing;
     drawing.setSize(UPoint(3 * BLOCKSIZE, BLOCKSIZE));
     for (int y = 0; y < map->h && !roadDrawn; ++y)
