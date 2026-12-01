@@ -381,8 +381,9 @@ campaign battles in the 3D client with
 
     godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle
 
-The default house is Atreides. Pause with F6, click New campaign and choose
-Start as Atreides, Ordos or Harkonnen to begin that house’s first mission.
+The default house is Atreides. Pause with F6 and press N or click New campaign.
+Choose Atreides, Ordos or Harkonnen with 1, 2 or 3 or by clicking its button.
+Press Escape to close the chooser and stay paused.
 Save mission start in the pause menu records the current house and regional battlefield
 in the SDL campaign slot. Load opens that battlefield with its original troops and funds.
 The SDL and Godot clients can load each other’s mission starts.

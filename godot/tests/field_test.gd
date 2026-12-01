@@ -620,24 +620,28 @@ func change_house_from_pause(field, house: String):
     await process_frame
     click_map(MOUSE_BUTTON_LEFT, field.campaign_button.get_global_rect().get_center())
     check(field.house_menu.visible and field.paused, "new campaign did not open the paused house chooser")
+    press_key(KEY_ESCAPE)
+    check(not field.house_menu.visible and field.paused and field.selected == original,
+        "Escape did not close the chooser while preserving the mission and selection")
+    press_key(KEY_N)
+    check(field.house_menu.visible, "N did not open the paused house chooser")
     press_key(KEY_F6)
     check(not field.house_menu.visible and not field.paused and field.selected == original,
         "resuming from house selection disturbed the mission")
+    press_key(KEY_N)
+    check(not field.house_menu.visible, "N opened a house chooser during active play")
     press_key(KEY_F6)
-    await process_frame
-    click_map(MOUSE_BUTTON_LEFT, field.campaign_button.get_global_rect().get_center())
-    await process_frame
-    for button in field.house_menu.get_children():
-        if button.text == "Start as " + house.capitalize():
-            var previous: WeakRef = weakref(field)
-            click_map(MOUSE_BUTTON_LEFT, button.get_global_rect().get_center())
-            var next = await await_new_field(previous)
-            if next != null:
-                check(next.house == house and next.scenario == 1 and next.mission == 1 and not next.paused,
-                    "menu did not start the selected campaign at mission one")
-            return next
-    check(false, "house missing from the campaign chooser")
-    return null
+    press_key(KEY_N)
+    var previous: WeakRef = weakref(field)
+    var index: int = field.CAMPAIGN_HOUSES.find(house)
+    press_key(KEY_1 + index, true)
+    check(current_scene == field and field.house_menu.visible, "modified digit started a campaign")
+    press_key(KEY_1 + index)
+    var next = await await_new_field(previous)
+    if next != null:
+        check(next.house == house and next.scenario == 1 and next.mission == 1 and not next.paused,
+            "keyboard did not start the selected campaign at mission one")
+    return next
 
 func check_saved_campaign(field):
     var saved_scenario: int = field.scenario
