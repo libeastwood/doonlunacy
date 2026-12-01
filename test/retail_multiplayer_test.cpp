@@ -8,6 +8,7 @@
 #include "gui2/Container.h"
 #include "states/Multiplayer.h"
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -88,7 +89,9 @@ void setLobbyPort(int x, int menuRow, const std::string &port) {
     app->RootWidget()->handleKeyDown(&enter);
 }
 
-void network(const std::string &role, const std::filesystem::path &portFile, bool duel) {
+void network(const std::string &role, const std::filesystem::path &portFile, std::string_view mode) {
+    const bool duel = mode == "duel";
+    const bool lostGuest = mode == "coop-timeout";
     const bool host = role == "host";
     auto &game = *GameMan::Instance();
     const int localSpeed = Settings::Instance()->GetGameSpeed();
@@ -309,11 +312,18 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
             app->RootState()->Execute(.048f);
             check(wire->cycle() == turn && game.policeFunding() == 100, "pending turn ran early");
             std::ofstream(sent) << turn;
+            const auto departureDeadline = lostGuest ? Clock::now() + std::chrono::seconds(105) : timeout;
+            std::optional<Clock::time_point> recovery;
             while (wire->cycle() == turn) {
                 app->RootState()->Execute(0);
-                check(Clock::now() < timeout, "shared campaign stalled after guest departure");
+                if (wire->reconnecting() && !recovery)
+                    recovery = Clock::now();
+                check(Clock::now() < departureDeadline, "shared campaign stalled after guest departure");
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
+            if (lostGuest)
+                check(recovery && Clock::now() - *recovery >= std::chrono::seconds(59),
+                      "host advanced before allowing time for reconnection");
             check(wire->continuingAlone() && game.policeFunding() == 75, "host lost the pending order");
             click(SPoint(size.x - 8, 43));
             render(.05f);
@@ -335,6 +345,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
                 check(Clock::now() < timeout, "host did not send its pending order");
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
+            if (lostGuest)
+                std::_Exit(0); // Drop the process without ENet sending a quit message.
         }
     }
     if (host || !duel) {
@@ -359,7 +371,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, boo
           coop.difficulty == (advanced ? CityDifficulty::Medium : CityDifficulty::Hard),
           "wrong co-op checkpoint after leaving the match");
     check(loadCityProgress().mission == 8, "multiplayer overwrote the single-player campaign");
-    if (!duel) {
+    if (!duel && !lostGuest) {
         // Reopen the lobby on each peer, host again and enter the saved mission.
         auto *root = app->RootState();
         root->PushState(multiplayerMenu());
@@ -775,7 +787,7 @@ int main(int argc, char **argv) try {
     if (argc == 2 && std::string(argv[1]) == "split")
         splitScreen();
     else if (argc == 4)
-        network(argv[1], argv[2], std::string(argv[3]) == "duel");
+        network(argv[1], argv[2], argv[3]);
     else
         throw std::invalid_argument("invalid test arguments");
     Application::Destroy();

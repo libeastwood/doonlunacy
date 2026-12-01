@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as directory:
             time.sleep(.02)
         subprocess.run(command + ["mismatched-guest", str(port), mode], check=True, timeout=15)
         subprocess.run(command + ["guest", str(port), mode], check=True, timeout=55)
-        if host.wait(timeout=10):
+        if host.wait(timeout=115 if mode == "coop-timeout" else 10):
             raise RuntimeError("host failed")
         if port.with_suffix(".host").read_text() != port.with_suffix(".guest").read_text():
             raise RuntimeError("peer turn or game state differed")

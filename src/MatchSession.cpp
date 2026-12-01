@@ -96,6 +96,14 @@ struct MatchSession::Impl {
             enet_peer_reset(peer);
         peer = nullptr;
     }
+    void continueAlone() {
+        if (candidate) {
+            enet_peer_disconnect(candidate, sessionExpired);
+            candidate = nullptr;
+        }
+        recovering = false;
+        solo = true;
+    }
     void dialAgain() {
         beginRecovery();
         lastAttempt = Clock::now();
@@ -349,7 +357,7 @@ void MatchSession::poll() {
                     break;
                 }
                 if (n.hosting && !n.duel && event.data == NETWORKDISCONNECT_QUIT) {
-                    n.solo = true;
+                    n.continueAlone();
                     break;
                 }
                 switch (event.data) {
@@ -374,9 +382,12 @@ void MatchSession::poll() {
         n.candidate = nullptr;
     }
     if (n.recovering) {
-        if (now - n.recoveryStarted > std::chrono::seconds(60))
-            n.failure = "Could not reconnect to the match";
-        else if (!n.hosting && now - n.lastAttempt >= std::chrono::seconds(3))
+        if (now - n.recoveryStarted > std::chrono::seconds(60)) {
+            if (n.hosting && !n.duel)
+                n.continueAlone();
+            else
+                n.failure = "Could not reconnect to the match";
+        } else if (!n.hosting && now - n.lastAttempt >= std::chrono::seconds(3))
             n.dialAgain();
     } else if (n.running && n.sent && !n.remote) {
         if (n.hosting && now - n.lastProgress >= std::chrono::seconds(30))
