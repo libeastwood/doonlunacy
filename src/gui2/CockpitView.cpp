@@ -1,6 +1,7 @@
 #include "gui2/CockpitView.h"
 
 #include "FontManager.h"
+#include "MentatSilhouette.h"
 #include "GameData.h"
 #include "GameMan.h"
 #include "Gfx.h"
@@ -114,18 +115,59 @@ public:
         }
     }
 
+    void silhouette(const Image& art, float x, float z, float width, float lift)
+    {
+        const float dx = x-originX, dz = z-originZ;
+        const float distance = dx*forwardX+dz*forwardZ;
+        if (distance <= nearPlane || distance > viewDistance) return;
+        const float center = w*.5f + (dz*forwardX-dx*forwardZ)*focal/distance;
+        const float base = horizon + (eyeHeight-lift)*focal/distance;
+        const auto size = art.getSize();
+        const float span = width*focal/distance;
+        const float height = span*size.y/size.x;
+        for (int py=std::max(0,int(std::floor(base-height))); py<h && py+.5f<base; ++py) {
+            for (int px=std::max(0,int(std::floor(center-span*.5f))); px<w && px+.5f<center+span*.5f; ++px) {
+                const float u = (px+.5f-center)/span+.5f, v = (py+.5f-base)/height+1;
+                if (u<0 || v<0 || depth[py*w+px]>=1/distance) continue;
+                const auto index = art.getPixel({int(u*size.x),int(v*size.y)});
+                if (index) {
+                    depth[py*w+px] = 1/distance;
+                    pixels[py*w+px] = index;
+                }
+            }
+        }
+    }
+
     void present(Image& dest, const Rect& view)
     {
         auto* surface = dest.getSurface();
         SDL_Rect clip;
         SDL_GetSurfaceClipRect(surface, &clip);
         SDL_Rect bounds;
-        if (!SDL_GetRectIntersection(&clip,&view,&bounds) || !SDL_LockSurface(surface)) return;
+        if (!SDL_GetRectIntersection(&clip,&view,&bounds)) return;
+        const uint8_t* source = pixels.data();
+        int width = w, height = h, pitch = w;
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+        eastwood::Surface doubled;
+        if (view.w >= 2*w && view.h >= 2*h) {
+            eastwood::Surface indexed(w,h,8,dest.getPalette());
+            for (int y=0; y<h; ++y)
+                std::copy_n(pixels.data()+y*w,w,static_cast<uint8_t*>(indexed)+y*indexed.pitch());
+            if (indexed.scalePrecondition(eastwood::Mmpx2X)) {
+                doubled = indexed.getScaled(eastwood::Mmpx2X);
+                source = static_cast<uint8_t*>(doubled);
+                width = doubled.width();
+                height = doubled.height();
+                pitch = doubled.pitch();
+            }
+        }
+#endif
+        if (!SDL_LockSurface(surface)) return;
         for (int y=bounds.y; y<bounds.y+bounds.h; ++y) {
             auto* out = static_cast<uint8_t*>(surface->pixels) + y*surface->pitch;
-            const auto* row = pixels.data()+((y-view.y)*h/view.h)*w;
+            const auto* row = source+((y-view.y)*height/view.h)*pitch;
             for (int x=bounds.x; x<bounds.x+bounds.w; ++x)
-                out[x] = row[(x-view.x)*w/view.w];
+                out[x] = row[(x-view.x)*width/view.w];
         }
         SDL_UnlockSurface(surface);
     }
@@ -209,6 +251,9 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
                 frame.model(mesh,x,z,{float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE},0);
             } else if (obj->hasAttribute(OBJECT_WEAPON))
                 marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},eyeHeight);
+            else if (auto art = mentatSilhouette(name))
+                frame.silhouette(*art,x,z,float(obj->getSize().x)/BLOCKSIZE,
+                                 obj->hasAttribute(OBJECT_AIRUNIT) ? 1.2f : 0);
             else {
                 const auto size = obj->getSize();
                 const bool building = obj->hasAttribute(OBJECT_STRUCTURE);

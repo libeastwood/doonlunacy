@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "Campaign.h"
+#include "MentatSilhouette.h"
 #include "CampaignCheckpoint.h"
 #include "CampaignRegions.h"
 #include <charconv>
@@ -76,6 +77,31 @@ void emitMmpx(std::ostream& out, const Image& sheet, int width)
     emitTexture(out,Image(atlas),width*2,true);
 }
 #endif
+
+// Preserve the cutout mask independently of the color interpolation.
+void emitPortrait(std::ostream& out, const Image& art)
+{
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+    const auto size = art.getSize();
+    eastwood::Surface source(size.x,size.y,8,art.getPalette());
+    for (int y=0; y<size.y; ++y)
+        for (int x=0; x<size.x; ++x)
+            static_cast<uint8_t*>(source)[y*source.pitch()+x] = art.getPixel({x,y});
+    auto rgb = source.getScaled(eastwood::SuperXbr2X);
+    std::string bytes;
+    bytes.reserve(rgb.width()*rgb.height()*8);
+    for (int y=0; y<rgb.height(); ++y) {
+        auto* row = static_cast<uint8_t*>(rgb)+y*rgb.pitch();
+        for (int x=0; x<rgb.width(); ++x) {
+            for (int c=0; c<3; ++c) hexByte(bytes,row[3*x+c]);
+            hexByte(bytes,art.getPixel({x/2,y/2}) ? 255 : 0);
+        }
+    }
+    out << '[' << rgb.width() << ',' << rgb.height() << ',' << rgb.width() << ',' << std::quoted(bytes) << ']';
+#else
+    emitTexture(out,art,art.getSize().x,true);
+#endif
+}
 
 // Measure the two horizontal world axes independently from east- and
 // north-facing SHP silhouettes. The projected image height includes the roof.
@@ -251,7 +277,13 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
 #ifdef HAVE_EASTWOOD_ART_SCALERS
                 sheets << ',';
                 emitMmpx(sheets,obj->baseSpriteSheet(),frameWidth);
+#else
+                sheets << "null";
 #endif
+                if (auto art = mentatSilhouette(obj->getObjectName())) {
+                    sheets << ',';
+                    emitPortrait(sheets,*art);
+                }
                 sheets << ']';
             }
             out << '[' << id << ',' << std::quoted(shot ? "Projectile" : obj->getObjectName())

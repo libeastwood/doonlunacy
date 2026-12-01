@@ -607,8 +607,16 @@ func check_map_orders(field) -> void:
     field.focus_point = soldier.body.position
     field.update_camera()
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(soldier.body.position))
-    check(field.selected == soldier.id and field.mode_button.disabled, "click did not select infantry independently of cockpit control")
+    check(field.selected == soldier.id and not field.mode_button.disabled, "selected infantry cannot enter its cockpit")
     if field.selected != soldier.id: return
+    press_key(KEY_P)
+    check(field.pilot == soldier.id, "P did not take control of selected infantry")
+    if field.pilot == soldier.id:
+        var yard: Dictionary = field.actors.values().filter(func(a): return a.kind == "Const Yard")[0]
+        check(yard.sheet.size() > 3 and yard.sheet[3] != null and yard.sprite.texture == yard.sheet[3],
+            "cockpit did not display the construction yard's Mentat silhouette")
+        await check_trigger_tap(field)
+        press_key(KEY_ESCAPE)
     start_follow(field, soldier)
     var start: Vector3 = soldier.body.position
     click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, start + Vector3(4, 0, 0)))
@@ -966,13 +974,10 @@ func check_house_campaign(field) -> void:
     click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(scouts[0].body.position))
     check(field.selected == scouts[0].id, "could not select the house vehicle")
     press_key(KEY_P)
-    if ordos:
-        check(field.pilot == scouts[0].id, "could not pilot the Ordos Raider Trike")
-        if field.pilot >= 0:
-            await check_trigger_tap(field)
-            press_key(KEY_ESCAPE)
-    else:
-        check(field.pilot < 0, "a Harkonnen Quad unexpectedly accepted Trike cockpit input")
+    check(field.pilot == scouts[0].id, "could not pilot the " + vehicle)
+    if field.pilot >= 0:
+        await check_trigger_tap(field)
+        press_key(KEY_ESCAPE)
     press_key(KEY_X)
     await await_feedback(field, "Stop Accepted")
     await check_refinery_mission(field, Vector2i(30, 38) if ordos else Vector2i(28, 27))

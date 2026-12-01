@@ -7,6 +7,7 @@
 #include <eastwood/IniFile.h>
 
 #include "Application.h"
+#include "MentatSilhouette.h"
 #include "CampaignCheckpoint.h"
 #include "Colours.h"
 #include "DataCache.h"
@@ -691,7 +692,7 @@ void checkCockpit()
     for (auto group = game.getObjectsBegin(); !unit && group != game.getObjectsEnd(); ++group) {
         for (const auto& [id, obj] : group->second) {
             auto candidate = std::dynamic_pointer_cast<UnitClass>(obj);
-            if (!candidate || !candidate->canPilot()) continue;
+            if (!candidate || !candidate->canPilot() || candidate->getObjectName() != "Trike") continue;
             for (auto [angle,step] : std::array<std::pair<int,SPoint>,4>{{
                      {RIGHT,{1,0}}, {UP,{0,-1}}, {LEFT,{-1,0}}, {DOWN,{0,1}}}}) {
                 if (candidate->canPass(candidate->getPosition()+step)) {
@@ -704,6 +705,30 @@ void checkCockpit()
         }
     }
     require(bool(unit), "mission lacks a driveable trike");
+    Uint32 key = 255;
+    require(SDL_GetSurfaceColorKey(unit->baseSpriteSheet().getSurface(), &key) && key == 0,
+            "house recoloring lost the transparent sprite background");
+    const auto& sprite = unit->baseSpriteSheet();
+    Image sand(sprite.getSize());
+    sand.setPalette(sprite.getPalette());
+    sand.fillRect(105);
+    sprite.blitTo(sand);
+    require(sprite.getPixel({0,0}) == 0 && sand.getPixel({0,0}) == 105,
+            "transparent corner painted over the terrain");
+    for (const char* name : {"Quad","Tank","Siege Tank","Devastator","Launcher","Deviator","Sonic Tank",
+                             "MCV","Carryall","Frigate","Ornithopter","Soldier","Trooper","Fremen",
+                             "Saboteur","Sardaukar","Sandworm","Barracks","Const Yard","Light Fctry",
+                             "Heavy Fctry","Hi-Tech","Star Port","WOR","Palace","IX","Radar","Repair",
+                             "R-Turret","Turret","Spice Silo","Wall","Concrete"}) {
+        const auto art = mentatSilhouette(name);
+        require(bool(art), "missing retail Mentat silhouette");
+        const auto size = art->getSize();
+        int opaque = 0;
+        for (int y=0; y<size.y; ++y)
+            for (int x=0; x<size.x; ++x)
+                opaque += art->getPixel({x,y}) != 0;
+        require(opaque > 0 && opaque < size.x*size.y, "invalid Mentat cutout");
+    }
     const auto start = unit->getPosition();
     unit->setAngle(octant);
     const auto prior = game.getTacticalPos()*BLOCKSIZE + BLOCKSIZE/2;
@@ -720,6 +745,12 @@ void checkCockpit()
     Image screen({320,200});
     view.draw(screen,{});
     require(screen.getPixel({155,86}) == COLOUR_WHITE, "missing cockpit reticle");
+    view.setSize({640,400});
+    Image wide({640,400});
+    wide.setPalette(sprite.getPalette());
+    view.draw(wide,{});
+    require(wide.getPixel({315,172}) == COLOUR_WHITE, "missing scaled cockpit reticle");
+    view.setSize({320,200});
     for (int frame = 0; frame < 120 && !unit->hasLoadedWeapon(); ++frame)
         game.Update(.04f);
     require(unit->hasLoadedWeapon(), "Trike weapon did not load for the pause check");
