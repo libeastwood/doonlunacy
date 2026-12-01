@@ -246,6 +246,18 @@ func check_shortcuts(field) -> void:
     check(base.kind == ("Const Yard" if field.live else "Refinery") and base.owned and
         field.following < 0 and field.focus_point.is_equal_approx(base.body.position),
         "G did not leave the followed scout and center its base")
+    press_key(KEY_V)
+    var first: int = field.selected
+    check(field.pilotable(field.actors[first]) and field.focus_point.is_equal_approx(field.actors[first].body.position),
+        "V did not center a driveable vehicle from the base")
+    if field.live: check(field.actors[first].get("pilotable", false), "native snapshot omitted cockpit eligibility")
+    press_key(KEY_V)
+    check(field.live or field.selected != first, "V did not advance to another field vehicle")
+    press_key(KEY_V, false, true)
+    check(field.selected == first, "Shift+V did not return to the first vehicle")
+    press_key(KEY_P)
+    check(field.pilot == first, "could not drive the vehicle found from the map")
+    press_key(KEY_ESCAPE)
     press_key(KEY_1)
     var actor: Dictionary = field.actors[scout]
     var health := roundi(100.0 * actor.health / actor.max_health)

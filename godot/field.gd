@@ -329,6 +329,7 @@ func build_field() -> void:
 
 func pilotable(a: Dictionary) -> bool:
     if not a.owned: return false
+    if live and a.has("pilotable"): return a.pilotable
     return a.kind in ["Trike","Raider","Raider Trike"] or (not live and a.kind=="Harvester")
 
 func on_mode_pressed() -> void:
@@ -464,12 +465,14 @@ func select_from_keyboard(event: InputEventKey) -> bool:
                 selected = target
             update_camera()
             update_hud()
-    elif event.keycode in [KEY_TAB, KEY_G, KEY_B]:
+    elif event.keycode in [KEY_TAB, KEY_G, KEY_B, KEY_V]:
         var options := actors.keys().filter(selectable)
         if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return false
         if event.keycode == KEY_G:
             var base_kind := "Const Yard" if live else "Refinery"
             options = options.filter(func(id): return actors[id].kind == base_kind)
+        elif event.keycode == KEY_V:
+            options = options.filter(func(id): return pilotable(actors[id]))
         elif event.keycode == KEY_B:
             options = options.filter(func(id): return actors[id].get("produces_units", false))
         if not options.is_empty():
@@ -893,6 +896,10 @@ func apply_snapshot(data: Dictionary) -> void:
         else: a = actors[id]
         a.owned = bool(row[6])
         if row.size() > 10:
+            if row[10].has("pilotable"):
+                a.pilotable = bool(row[10].pilotable)
+                if pilot == id and not a.pilotable:
+                    toggle_pilot()
             if row[10].has("weapon_ready"):
                 a.weapon_ready = bool(row[10].weapon_ready)
             else:
