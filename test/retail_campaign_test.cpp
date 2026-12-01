@@ -42,6 +42,18 @@ void click(SPoint point)
             "unhandled campaign click at " + std::to_string(point.x) + "," + std::to_string(point.y));
 }
 
+void scroll(SPoint point, int steps, SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_NORMAL)
+{
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.integer_y = steps;
+    event.wheel.direction = direction;
+    event.wheel.mouse_x = point.x;
+    event.wheel.mouse_y = point.y;
+    require(SDL_PushEvent(&event), "could not send mouse wheel input");
+    Application::Instance()->HandleEvents();
+}
+
 bool active(std::string_view name)
 {
     auto* current = Application::Instance()->RootState()->GetCurrentState();
@@ -234,6 +246,7 @@ void checkCity()
     frame();
     const SPoint previousPlan(screen.x - 106, sidebarY + 32);
     const SPoint nextPlan(screen.x - 42, sidebarY + 32);
+    const SPoint planButton(screen.x - 72, sidebarY + 10);
     click(nextPlan);
     click(previousPlan);
     click(SPoint(screen.x - 72, sidebarY + 10)); // Enter placement.
@@ -270,6 +283,7 @@ void checkCity()
         Application::Instance()->HandleEvents();
     };
     keyPress(SDLK_F6);
+    scroll(planButton, -1);
     const auto pausedBattle = matchStateDigest(game);
     frame(2.0f);
     require(matchStateDigest(game) == pausedBattle, "F6 left the battle running");
@@ -304,9 +318,10 @@ void checkCity()
     sidebarView.centerMapOn(yard->getPosition());
     const auto view = sidebarView.visibleTiles();
     const std::size_t backwardsToRoad = (options.size() - (road - options.begin())) % options.size();
-    for (std::size_t i = 0; i < backwardsToRoad; ++i)
-        click(previousPlan);
-    click(SPoint(screen.x - 72, sidebarY + 10));
+    scroll(SPoint(30, sidebarY + 10), -1); // The map is outside the production controls.
+    scroll(planButton, -static_cast<int>(backwardsToRoad), SDL_MOUSEWHEEL_FLIPPED);
+    click(planButton);
+    scroll(planButton, -1); // While placing, keep the active plan.
     const int beforeRoad = player.getCredits();
     const auto pixelForTile = [&](SPoint tile) {
         return (tile - view.getPosition()) * BLOCKSIZE + SPoint(0, 56);
@@ -474,12 +489,19 @@ void checkCity()
             commander.addCredits(7);
             const int credits = commander.getCredits();
             const int spice = commander.getStoredSpice();
-            const auto& recipe = producer->unitOptions().front();
-            click(SPoint(screen.x - 72, sidebarY + 10));
+            const auto& catalog = producer->unitOptions();
+            std::size_t selectedRecipe = 1;
+            while (selectedRecipe < catalog.size() && !producer->canProduceUnit(selectedRecipe))
+                ++selectedRecipe;
+            require(selectedRecipe < catalog.size(), "test factory lacks a second available unit");
+            const auto& recipe = catalog[selectedRecipe];
+            scroll(planButton, -static_cast<int>(selectedRecipe));
+            click(planButton);
             require(producer->queuedUnit() == &recipe && game.LocalPlayer().getCredits() == credits - recipe.cost &&
                     producer->productionPercent() == 0, "sidebar did not start the advertised production");
             const int spentSpice = spice - commander.getStoredSpice();
             require(spentSpice > 0 && spentSpice < recipe.cost, "expected mixed production funds");
+            scroll(planButton, -1); // While producing, keep the selected recipe.
             frame(recipe.seconds * .5f);
             const auto progressPercent = producer->productionPercent();
             require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");

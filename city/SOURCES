@@ -27,7 +27,7 @@ City campaign difficulty and opening raid timing follow include/MissionObjective
 src/MissionBriefing.cpp and src/INIMap/INIMapLoader.cpp at that revision.
 
 The city sidebar building shortcuts follow the selection behavior in src/Game.cpp
-at that revision.
+at that revision. Wheel navigation follows src/GUI/dune/BuilderList.cpp.
 
 The bundled ENet 1.3.13 sources under third_party/dunecity-enet come from
 include/enet and src/enet at the revision above. Their license is in

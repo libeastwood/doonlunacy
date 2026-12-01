@@ -14,6 +14,7 @@ class Container: public Widget
         virtual void draw(Image& dest, SPoint offset);
 
 		virtual bool handleMotion(SPoint p);
+        bool handleWheel(int64_t steps, SPoint p) override;
         void cancelInput() override;
         virtual bool handleButtonDown(uint8_t button, SPoint p);
         virtual bool handleButtonUp(uint8_t button, SPoint p, uint8_t clicks = 1);

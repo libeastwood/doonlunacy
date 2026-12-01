@@ -48,6 +48,18 @@ bool Container::handleMotion(SPoint p)
     return false;
 }
 
+bool Container::handleWheel(int64_t steps, SPoint p)
+{
+    if (!visible() || !enabled() || !contains(p))
+        return false;
+
+    const auto local = p - getPosition();
+    for (auto* child : m_children)
+        if (child->handleWheel(steps, local))
+            return true;
+    return false;
+}
+
 void Container::cancelInput()
 {
     for (auto* child : m_children)

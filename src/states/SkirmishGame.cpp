@@ -64,6 +64,24 @@ private:
     std::function<bool(SDL_Keycode)> shortcut_;
 };
 
+class BuildScrollArea : public Widget
+{
+public:
+    explicit BuildScrollArea(std::function<bool(int64_t)> scroll) : scroll_(std::move(scroll)) {}
+
+    bool handleMotion(SPoint) override { return false; }
+    bool handleButtonDown(uint8_t, SPoint) override { return false; }
+    bool handleButtonUp(uint8_t, SPoint, uint8_t) override { return false; }
+
+    bool handleWheel(int64_t steps, SPoint point) override
+    {
+        return contains(point) && scroll_(steps);
+    }
+
+private:
+    std::function<bool(int64_t)> scroll_;
+};
+
 int radarColor(TerrainClass& cell)
 {
     if (cell.isMountain())
@@ -324,17 +342,22 @@ void SkirmishGameState::updateHud()
     m_mapWidget->setOrdersEnabled(!finished && !m_paused, !finished && m_paused);
 }
 
-void SkirmishGameState::cycleBuildChoice(bool backwards)
+bool SkirmishGameState::cycleBuildChoice(int64_t steps)
 {
     const auto builder = m_mapWidget->getSelectedBuilder();
-    if (!builder || m_paused || m_mapWidget->isPlacingBuilding() || m_outcome != SkirmishOutcome::Ongoing)
-        return;
+    if (!builder || builder->isProducingUnit() || m_paused || m_mapWidget->isPlacingBuilding() ||
+        m_outcome != SkirmishOutcome::Ongoing)
+        return false;
     const auto count = builder->constructionOptions().empty() ? builder->unitOptions().size() :
                                                                builder->constructionOptions().size();
-    if (count > 1) {
-        m_buildChoice = (m_buildChoice + (backwards ? count - 1 : 1)) % count;
-        updateProductionButton();
-    }
+    if (count <= 1)
+        return false;
+
+    const auto size = static_cast<int64_t>(count);
+    const auto current = static_cast<int64_t>(m_buildChoice % count);
+    m_buildChoice = (current + steps % size + size) % size;
+    updateProductionButton();
+    return true;
 }
 
 void SkirmishGameState::updateBuildingShortcuts()
@@ -500,12 +523,16 @@ void SkirmishGameState::draw()
         button->setSize(SPoint(60, 20));
         button->setPosition(SPoint(x, 22));
         button->setVisible(false);
-        button->onClick.connect([this, backwards] { cycleBuildChoice(backwards); });
+        button->onClick.connect([this, backwards] { cycleBuildChoice(backwards ? -1 : 1); });
         m_sideBarFrame->addChild(button);
         return button;
     };
     m_previousBuildButton = addCycleButton("Previous", 8, true);
     m_nextBuildButton = addCycleButton("Next", 72, false);
+    auto* buildScrollArea = new BuildScrollArea([this](int64_t steps) { return cycleBuildChoice(-steps); });
+    buildScrollArea->setPosition(SPoint(8, 0));
+    buildScrollArea->setSize(SPoint(124, 42));
+    m_sideBarFrame->addChild(buildScrollArea);
 
     m_cancelBuildButton = new SkirmishButton("Cancel training");
     m_cancelBuildButton->setSize(SPoint(124, 20));

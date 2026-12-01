@@ -119,8 +119,8 @@ The original Dune II PAKs supply the RTS units, sounds and interface.
 With an empty selection, the right sidebar offers shortcuts to your Construction Yard,
 Factory or Airport when you own one. Factory prefers a building with an empty queue.
 The shortcuts select a building without moving the camera.
-Select a Construction Yard. In the right sidebar, use Previous and Next to
-choose a plan, click its name and price, then click the map to build. The
+Select a Construction Yard. In the right sidebar, use Previous and Next or scroll
+over the plan controls to choose a plan. Click its name and price, then click the map to build. The
 outline is green on a valid site and red on a blocked site. Click Cancel placement,
 right-click the map or press Escape to leave placement and keep the selected plan. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
@@ -182,8 +182,9 @@ the map and select units. Press F6 or click Resume to continue issuing orders.
 Pausing in the cockpit keeps the driver in place. Use Return in the sidebar
 if you want to switch to the map while paused.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
-to build a Quad for 200 credits. The production control is in the right sidebar,
-and the top bar shows your balance. While the factory works, the sidebar shows
+to build a Quad for 200 credits. Scroll over the production controls in the
+right sidebar to browse a factory's catalog while it is idle. The top bar shows
+your balance. While the factory works, the sidebar shows
 the queued unit and its progress. Cancel training returns the credits already
 paid. If the exit is blocked, clear a tile next to the building
 so that the finished unit can deploy.

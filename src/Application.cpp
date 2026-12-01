@@ -310,6 +310,14 @@ void Application::HandleEvents()
             m_rootWidget->handleButtonUp(event->button.button,
                                         windowPoint(event->button.x, event->button.y), event->button.clicks);
             break;
+        case SDL::EVENT_MOUSE_WHEEL: {
+            const int64_t steps = event->wheel.integer_y;
+            if (steps != 0) {
+                const auto point = windowPoint(event->wheel.mouse_x, event->wheel.mouse_y);
+                m_rootWidget->handleWheel(event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -steps : steps, point);
+            }
+            break;
+        }
         case SDL::EVENT_KEY_DOWN:
         case SDL::EVENT_KEY_UP: {
             KeyInput key{event->key.key, event->key.mod};
