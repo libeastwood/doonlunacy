@@ -41,6 +41,7 @@ var instruments := Label.new()
 var selection_label := Label.new()
 var mode_button := Button.new()
 var build_panel := PanelContainer.new()
+var radar := preload("res://radar.gd").new()
 var build_title := Label.new()
 var build_scroll := ScrollContainer.new()
 var build_menu := VBoxContainer.new()
@@ -275,6 +276,17 @@ func build_hud() -> void:
     mode_button.focus_mode = Control.FOCUS_NONE
     mode_button.pressed.connect(on_mode_pressed)
     build_construction_panel(layer)
+    layer.add_child(radar)
+    radar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    radar.offset_left = 20
+    radar.offset_right = 172
+    radar.offset_top = -162
+    radar.offset_bottom = -50
+    radar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    radar.mouse_force_pass_scroll_events = false
+    radar.tooltip_text = "Click to center the map"
+    radar.actors = actors
+    radar.center_requested.connect(center_from_radar)
     layer.add_child(crosshair)
     crosshair.text = "+"
     crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -745,6 +757,12 @@ func zoom_map(step: float) -> void:
     view_size = clampf(view_size + step, 12, 75)
     update_camera()
 
+func center_from_radar(fraction: Vector2) -> void:
+    release_follow()
+    var ground := map_bounds.position + fraction * map_bounds.size
+    focus_point = Vector3(ground.x, 0, ground.y)
+    update_camera()
+
 func order_at(screen: Vector2, attack_ground: bool) -> void:
     if live and (not bridge.connected_to_battle or mission_result != "Ongoing"): return
     if live and not attack_ground:
@@ -992,6 +1010,12 @@ func update_camera() -> void:
     for id in actors:
         update_representation(actors[id])
     ring.visible = pilot<0 and actors.has(selected)
+    radar.visible = pilot < 0 and (not live or battle_tiles != null)
+    if radar.visible:
+        radar.world_bounds = map_bounds
+        radar.center = Vector2(focus_point.x, focus_point.z)
+        radar.selected = selected
+        radar.queue_redraw()
     if ring.visible:
         ring.position = actors[selected].body.position+Vector3.UP*.035
         ring.scale.x = actors[selected].size*.58
@@ -1178,8 +1202,10 @@ func apply_snapshot(data: Dictionary) -> void:
             if pilot >= 0: toggle_pilot()
             status.text = mission_result
             show_regions(data.get("regions", []))
-    for tile in data.get("tiles",[]):
+    var changed_tiles: Array = data.get("tiles", [])
+    for tile in changed_tiles:
         refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
+    if not changed_tiles.is_empty(): radar.refresh_terrain()
     if not data.has("objects"): return
     build_preview = data.get("build_preview", [])
     var present := {}
@@ -1250,6 +1276,7 @@ func build_battle_terrain(data: Dictionary) -> void:
     # masked separately and revealed by the simulation as player units move.
     var tiles: Array = data.map
     map_bounds = Rect2(-live_origin.x, -live_origin.z, str(tiles[0]).length() * TILE, tiles.size() * TILE)
+    radar.reset_terrain(Vector2i(str(tiles[0]).length(), tiles.size()))
     var instance_mesh := BoxMesh.new()
     instance_mesh.size = Vector3(TILE,.12,TILE)
     var mat := ShaderMaterial.new()
@@ -1268,6 +1295,7 @@ func build_battle_terrain(data: Dictionary) -> void:
             var code := line.unicode_at(x)-48
             refresh_tile(multi,index,x,y,code,int(data.texture_map[y][x]))
             index+=1
+    radar.refresh_terrain()
     battle_tiles = multi
     battle_width = str(tiles[0]).length()
     var land := MultiMeshInstance3D.new()
@@ -1276,6 +1304,7 @@ func build_battle_terrain(data: Dictionary) -> void:
     add_child(land)
 
 func refresh_tile(multi: MultiMesh, index: int, x: int, y: int, code: int, tile_index: int) -> void:
+    radar.set_tile(x, y, code)
     var pos := Vector3((x+.5)*TILE,-.055,(y+.5)*TILE)-live_origin
     var transform3 := Transform3D(Basis.IDENTITY,pos)
     if code==2:

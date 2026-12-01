@@ -9,7 +9,7 @@ func _initialize() -> void:
         return
     var pack := PCKPacker.new()
     var error := pack.pck_start(args[0])
-    var assets := PackedStringArray(["project.godot", "field.tscn", "field.gd", "battle_link.gd",
+    var assets := PackedStringArray(["project.godot", "field.tscn", "field.gd", "battle_link.gd", "radar.gd",
         "battle_tiles.gdshader", "sand.gdshader"])
     for kind in ["trike", "windtrap", "harvester", "refinery"]:
         assets.append("models/%s.glb" % kind)

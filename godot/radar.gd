@@ -1,0 +1,59 @@
+extends Control
+
+signal center_requested(fraction: Vector2)
+
+const TERRAIN_COLORS := [Color("#a57c52"), Color("#655a54"), Color("#464148"),
+    Color("#ab5e42"), Color("#7e382e"), Color("#232128")]
+
+var terrain := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+var terrain_texture: ImageTexture
+var world_bounds := Rect2()
+var actors: Dictionary
+var center := Vector2.ZERO
+var selected := -1
+
+func reset_terrain(dimensions: Vector2i) -> void:
+    terrain = Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
+    terrain_texture = null
+
+func set_tile(x: int, y: int, code: int) -> void:
+    terrain.set_pixel(x, y, TERRAIN_COLORS[code])
+
+func refresh_terrain() -> void:
+    if terrain_texture == null:
+        terrain_texture = ImageTexture.create_from_image(terrain)
+    else:
+        terrain_texture.update(terrain)
+
+func chart() -> Rect2:
+    var dimensions := world_bounds.size
+    var available := size - Vector2(8, 8)
+    if not world_bounds.has_area() or available.x <= 0 or available.y <= 0: return Rect2()
+    var fitted := dimensions * minf(available.x / dimensions.x, available.y / dimensions.y)
+    return Rect2((size - fitted) * .5, fitted)
+
+func _draw() -> void:
+    draw_rect(Rect2(Vector2.ZERO, size), Color("#1c1615"))
+    var area := chart()
+    if not area.has_area(): return
+    if terrain_texture != null:
+        draw_texture_rect(terrain_texture, area, false)
+    else:
+        draw_rect(area, TERRAIN_COLORS[0])
+    for actor in actors.values():
+        if actor.kind == "Projectile": continue
+        var position_3d: Vector3 = actor.body.position
+        var ground := Vector2(position_3d.x, position_3d.z)
+        if not world_bounds.has_point(ground): continue
+        var point := area.position + (ground - world_bounds.position) / world_bounds.size * area.size
+        draw_circle(point, 2.5 if actor.id == selected else 1.5,
+            Color("#ffffff") if actor.id == selected else Color("#95dfd0") if actor.owned else Color("#f99b82"))
+    var cursor := area.position + (center - world_bounds.position) / world_bounds.size * area.size
+    draw_arc(cursor, 5.0, 0.0, TAU, 16, Color("#ffe1a3"), 1.5, true)
+    draw_rect(area, Color("#dec2a0"), false)
+
+func _gui_input(event: InputEvent) -> void:
+    if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+        var area := chart()
+        if area.has_point(event.position):
+            center_requested.emit((event.position - area.position) / area.size)
