@@ -59,7 +59,7 @@ class MapWidget : public Widget {
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool issueUnitOrder(SPoint worldPosition);
-    void setOrdersEnabled(bool enabled);
+    void setOrdersEnabled(bool enabled, bool keepPilot = false);
     std::shared_ptr<BuilderClass> getSelectedBuilder();
     bool isLayingRoad() const { return m_buildingPlacement && m_buildingPlacement->road; }
     void beginBuildingPlacement(uint32_t builderId, std::size_t option);

@@ -186,10 +186,12 @@ bool MapWidget::handleKeyDown(KeyInput* key)
     if (!m_pilot.expired()) {
         if (key->sym == SDLK_P || key->sym == SDLK_ESCAPE)
             leaveCockpit();
-        else if (key->sym == SDLK_SPACE)
-            m_trigger = true;
-        else
-            m_scrollKeys |= scrollKey(key->sym);
+        else if (m_ordersEnabled) {
+            if (key->sym == SDLK_SPACE)
+                m_trigger = true;
+            else
+                m_scrollKeys |= scrollKey(key->sym);
+        }
         return true;
     }
     if (key->sym == SDLK_P)
@@ -465,11 +467,18 @@ std::shared_ptr<BuilderClass> MapWidget::getSelectedBuilder()
     return {};
 }
 
-void MapWidget::setOrdersEnabled(bool enabled)
+void MapWidget::setOrdersEnabled(bool enabled, bool keepPilot)
 {
     m_ordersEnabled = enabled;
     if (!enabled) {
-        leaveCockpit();
+        if (auto unit = m_pilot.lock(); keepPilot && unit) {
+            releaseKeyboard();
+            m_trigger = false;
+            m_dragX.reset();
+            unit->pilotInput(m_pilotHeading, 0, false);
+        } else {
+            leaveCockpit();
+        }
         m_buildingPlacement.reset();
     }
 }
@@ -514,7 +523,7 @@ bool MapWidget::handleButtonDown(uint8_t button, SPoint p)
         return false;
 
     if (!m_pilot.expired()) {
-        if (button == SDL_BUTTON_LEFT)
+        if (m_ordersEnabled && button == SDL_BUTTON_LEFT)
             m_dragX = p.x;
         return true;
     }
@@ -677,8 +686,9 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
 bool MapWidget::handleButtonUp(uint8_t button, SPoint p, uint8_t clicks)
 {
     if (!m_pilot.expired()) {
+        const bool wasDragging = button == SDL_BUTTON_LEFT && m_dragX.has_value();
         if (button == SDL_BUTTON_LEFT) m_dragX.reset();
-        return true;
+        return wasDragging || contains(p);
     }
     if (button == SDL_BUTTON_MIDDLE && m_panAnchor) {
         m_panAnchor.reset();
@@ -790,6 +800,8 @@ void MapWidget::updateCamera(float dt)
             leaveCockpit();
             return;
         }
+        if (!m_ordersEnabled)
+            return;
         const int steer = bool(m_scrollKeys & ScrollRight) - bool(m_scrollKeys & ScrollLeft);
         m_pilotHeading = std::remainder(m_pilotHeading + steer * std::min(dt,.1f) * 2.4f, 2.f * float(M_PI));
         const int throttle = bool(m_scrollKeys & ScrollUp) - bool(m_scrollKeys & ScrollDown);
@@ -932,7 +944,7 @@ void MapWidget::draw(Image& dest, SPoint off)
         return;
 
     if (auto unit = m_pilot.lock(); unit && unit->canPilot()) {
-        drawCockpit(dest, Rect(off + getPosition(), getSize()), *unit, m_pilotHeading);
+        drawCockpit(dest, Rect(off + getPosition(), getSize()), *unit, m_pilotHeading, !m_ordersEnabled);
         return;
     }
     pruneSelection();

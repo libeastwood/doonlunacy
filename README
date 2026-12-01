@@ -175,6 +175,8 @@ Double-click an owned unit for matching types on screen. Ctrl+double-click
 includes matching units outside the view.
 Press F6 or click Pause in the top bar to stop the battle while you inspect
 the map and select units. Press F6 or click Resume to continue issuing orders.
+Pausing in the cockpit keeps the driver in place. Use Return in the sidebar
+if you want to switch to the map while paused.
 Select your Barracks to train Infantry for 100 credits, or your Light Factory
 to build a Quad for 200 credits. The production control is in the right sidebar,
 and the top bar shows your balance. While the factory works, the sidebar shows

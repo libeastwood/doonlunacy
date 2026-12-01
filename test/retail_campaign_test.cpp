@@ -581,6 +581,21 @@ void checkCockpit()
     Image screen({320,200});
     view.draw(screen,{});
     require(screen.getPixel({155,86}) == COLOUR_WHITE, "missing cockpit reticle");
+    for (int frame = 0; frame < 120 && !unit->hasLoadedWeapon(); ++frame)
+        game.Update(.04f);
+    require(unit->hasLoadedWeapon(), "Trike weapon did not load for the pause check");
+    view.handleKeyDown(&forward);
+    view.handleKeyDown(&fire);
+    view.updateCamera(.04f);
+    view.setOrdersEnabled(false, true);
+    view.handleKeyDown(&forward);
+    view.handleKeyDown(&fire);
+    view.updateCamera(.04f);
+    require(view.inCockpit() && unit->hasLoadedWeapon(), "pause lost the Trike or fired");
+    view.setOrdersEnabled(true);
+    game.Update(.04f);
+    require(unit->getPosition() == start && unit->hasLoadedWeapon() && !unit->getStatus(STATUS_MOVING),
+            "resuming applied stale cockpit controls");
     view.handleKeyDown(&forward);
     view.handleKeyDown(&fire);
     bool sawProjectile = false;
@@ -601,6 +616,45 @@ void checkCockpit()
     require(unit->orderDestination()==prior, "focus loss did not release control");
     view.setOrdersEnabled(false);
     require(!view.handleKeyDown(&possess), "entered cockpit while orders disabled");
+
+    auto* app = Application::Instance();
+    auto* root = app->RootState();
+    root->PushState(new SkirmishGameState(HOUSE_ATREIDES, 1));
+    frame(0);
+    auto* widget = app->RootWidget();
+    const auto resolution = Settings::Instance()->GetResolution();
+    const auto* map = game.GetMap();
+    MapWidget battleView;
+    battleView.setSize(UPoint(std::min<int>(resolution.x - 144, map->w * BLOCKSIZE),
+                              std::min<int>(resolution.y - 56, map->h * BLOCKSIZE)));
+    battleView.setMapPosition(game.getTacticalPos());
+    battleView.updateCamera(0);
+    const auto viewport = battleView.visibleTiles();
+    ObjectPtr scout;
+    for (auto group = game.getObjectsBegin(); !scout && group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second) {
+            auto candidate = std::dynamic_pointer_cast<UnitClass>(object);
+            if (candidate && candidate->canPilot() && viewport.contains(candidate->getPosition())) {
+                scout = candidate;
+                break;
+            }
+        }
+    require(bool(scout), "battle viewport lacked a pilotable scout");
+    click((scout->getPosition() - viewport.getPosition()) * BLOCKSIZE + SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2));
+    require(widget->handleKeyDown(&possess), "battle P did not enter cockpit");
+    KeyInput pause{SDLK_F6, SDL_KMOD_NONE};
+    require(widget->handleKeyDown(&pause), "battle did not handle F6");
+    frame();
+    const SPoint reticle(battleView.w / 2 - 5, 56 + int(battleView.h * .43f));
+    require(app->Screen().getPixel(reticle) == COLOUR_WHITE, "F6 removed the cockpit view");
+    const int sidebarY = 56 + 118 +
+        DataCache::Instance()->getGameData("UI_RoundBall")->getImage(HOUSE_ATREIDES)->getSize().y;
+    click(SPoint(resolution.x - 72, sidebarY + 10));
+    frame();
+    require(!widget->handleKeyDown(&possess), "returning to the map resumed the battle");
+    require(widget->handleKeyDown(&pause) && widget->handleKeyDown(&possess),
+            "returning to the map lost the driver's selection");
+    root->PopState();
 }
 
 void playHouse(HOUSETYPE house)

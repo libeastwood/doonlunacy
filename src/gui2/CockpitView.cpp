@@ -174,7 +174,7 @@ void marker(CockpitFrame& frame, float x, float z, Vertex scale, Color color, fl
 }
 }
 
-void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, float heading)
+void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, float heading, bool paused)
 {
     if (viewport.w < 1 || viewport.h < 1) return;
     auto& game = *GameMan::Instance();
@@ -224,7 +224,8 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
         dest.fillRect(COLOUR_WHITE,Rect(cx+3,cy,3,1));
     }
     auto* font = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
-    const char* controls = "Arrows: drive   Space: fire   P: return";
+    const char* controls = paused ? "Paused   F6: resume   P: return" :
+                                    "Arrows: drive   Space: fire   P: return";
     uint16_t textWidth, textHeight;
     font->extents(controls, textWidth, textHeight);
     if (textWidth + 8 <= viewport.w && textHeight + 4 <= viewport.h) {
