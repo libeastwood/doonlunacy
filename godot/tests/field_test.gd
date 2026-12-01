@@ -650,13 +650,29 @@ func check_production(field) -> void:
     check(original_button.get_ref() == field.build_menu.get_child(0),
         "production availability rebuilt the panel")
     check(field.credits == funds - 100 and field.build_menu.get_child(0).disabled and
-        field.hint.text == "Producing Infantry", "queued infantry did not reserve its cost and barracks")
-    var deadline := Time.get_ticks_msec() + 10000
+        field.production_status.visible and field.production_status.text.begins_with("Producing Infantry"),
+        "queued infantry did not reserve its cost and barracks")
+    var deadline := Time.get_ticks_msec() + 2000
+    while barracks.production_percent < 20 and Time.get_ticks_msec() < deadline:
+        await process_frame
+    check(barracks.production_percent >= 20 and
+        field.production_status.text.ends_with("%d%%" % barracks.production_percent),
+        "sidebar did not show the native production progress")
+    press_key(KEY_F6)
+    deadline = Time.get_ticks_msec() + 2000
+    while field.bridge.waiting and Time.get_ticks_msec() < deadline:
+        await process_frame
+    var paused_percent: int = barracks.production_percent
+    for frame in 8: await physics_frame
+    check(field.paused and barracks.production_percent == paused_percent, "production advanced during pause")
+    press_key(KEY_F6)
+    deadline = Time.get_ticks_msec() + 10000
     while Time.get_ticks_msec() < deadline:
         for actor in field.actors.values():
             if actor.id in previous or not actor.owned or actor.kind != "Infantry": continue
             check(original_button.get_ref() == field.build_menu.get_child(0) and
-                not field.build_menu.get_child(0).disabled, "original production button failed to reopen")
+                not field.build_menu.get_child(0).disabled and not field.production_status.visible,
+                "original production button failed to reopen or kept stale progress")
             click_map(MOUSE_BUTTON_LEFT, field.camera.unproject_position(actor.body.position))
             check(field.selected == actor.id, "new infantry could not be selected")
             press_key(KEY_X)

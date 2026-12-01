@@ -294,6 +294,7 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 out << ']';
                 if (const auto* queued = builder->queuedUnit()) {
                     out << ",\"queued\":" << std::quoted(queued->unit)
+                        << ",\"production_percent\":" << builder->productionPercent()
                         << ",\"exit_blocked\":" << builder->isExitBlocked();
                 }
             }

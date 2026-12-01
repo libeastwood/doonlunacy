@@ -41,6 +41,7 @@ var build_panel := PanelContainer.new()
 var build_title := Label.new()
 var build_scroll := ScrollContainer.new()
 var build_menu := VBoxContainer.new()
+var production_status := Label.new()
 var cancel_build_button := Button.new()
 var menu_plans: Array = []
 var placing := -1
@@ -373,6 +374,8 @@ func build_construction_panel(layer: CanvasLayer) -> void:
     build_scroll.mouse_force_pass_scroll_events = false
     build_scroll.add_child(build_menu)
     build_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content.add_child(production_status)
+    production_status.hide()
     content.add_child(cancel_build_button)
     cancel_build_button.text = "Cancel placement   Esc"
     cancel_build_button.focus_mode = Control.FOCUS_NONE
@@ -403,7 +406,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
     visual.scale = Vector3.ONE*size
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
         "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"gun_ready_at":0.0,
-        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","exit_blocked":false}
+        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","production_percent":-1,"exit_blocked":false}
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
@@ -1010,9 +1013,6 @@ func update_hud() -> void:
         else:
             hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
-    if actors.has(selected) and not actors[selected].queued.is_empty():
-        var actor: Dictionary = actors[selected]
-        hint.text = ("Clear the exit for %s" if actor.exit_blocked else "Producing %s") % actor.queued
     if placement_pending:
         hint.text = "Checking placement… " + str(menu_plans[placing].name)
     elif placing >= 0:
@@ -1071,14 +1071,21 @@ func update_build_menu(orders_enabled: bool) -> void:
     build_menu.visible = build_panel.visible and placing < 0
     cancel_build_button.visible = placing >= 0
     cancel_build_button.disabled = placement_pending
+    var builder: Dictionary = actors.get(selected, {})
+    production_status.visible = build_panel.visible and placing < 0 and not builder.queued.is_empty()
     if build_panel.visible:
         if placing >= 0:
             build_title.text = "Place %s" % menu_plans[placing].name
         else:
-            build_title.text = "%s · %s" % [actors[selected].kind,
+            build_title.text = "%s · %s" % [builder.kind,
                 "Production" if menu_plans[0].has("available") else "Construction"]
+            if production_status.visible:
+                production_status.text = ("Clear the exit for %s" if builder.exit_blocked else "Producing %s") % builder.queued
+                if not builder.exit_blocked and builder.production_percent >= 0:
+                    production_status.text += " · %d%%" % builder.production_percent
+            var status_height := production_status.get_combined_minimum_size().y + 4 if production_status.visible else 0.0
             build_scroll.custom_minimum_size.y = minf(build_menu.get_combined_minimum_size().y,
-                maxf(32, get_viewport().get_visible_rect().size.y - 112))
+                maxf(32, get_viewport().get_visible_rect().size.y - 112 - status_height))
         build_panel.reset_size()
     mode_button.visible = menu_plans.is_empty()
 
@@ -1164,6 +1171,7 @@ func apply_snapshot(data: Dictionary) -> void:
                 a.building_size = Vector2.ZERO
             a.produces_units = not row[10].get("products", []).is_empty()
             a.queued = row[10].get("queued", "")
+            a.production_percent = int(row[10].get("production_percent", -1))
             a.exit_blocked = bool(row[10].get("exit_blocked", false))
         if id == following and not a.commandable: following = -1
         a["frame"] = int(row[9])
