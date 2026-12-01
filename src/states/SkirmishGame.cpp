@@ -337,8 +337,45 @@ void SkirmishGameState::cycleBuildChoice(bool backwards)
     }
 }
 
+void SkirmishGameState::updateBuildingShortcuts()
+{
+    if (!cityGame())
+        return;
+
+    m_buildingTargets.fill(std::nullopt);
+    if (m_outcome == SkirmishOutcome::Ongoing && !m_mapWidget->hasSelection() &&
+        !m_mapWidget->inCockpit() && !m_mapWidget->isPlacingBuilding()) {
+        auto& game = *GameMan::Instance();
+        bool factoryBusy = false;
+        for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group) {
+            if (!(group->first & OBJECT_STRUCTURE))
+                continue;
+            for (const auto& [id, object] : group->second) {
+                if (object->getOwner() != game.LocalPlayer() || object->getStatus(STATUS_DESTROYED))
+                    continue;
+                if (object->getObjectName() == "Airport" && !m_buildingTargets[Airport])
+                    m_buildingTargets[Airport] = id;
+                if (!object->hasAttribute(OBJECT_BUILDER))
+                    continue;
+                const auto& builder = static_cast<const BuilderClass&>(*object);
+                if (!builder.constructionOptions().empty() && !m_buildingTargets[Yard])
+                    m_buildingTargets[Yard] = id;
+                if (!builder.unitOptions().empty() &&
+                    (!m_buildingTargets[Factory] || (factoryBusy && !builder.isProducingUnit()))) {
+                    m_buildingTargets[Factory] = id;
+                    factoryBusy = builder.isProducingUnit();
+                }
+            }
+        }
+    }
+
+    for (std::size_t index = 0; index < m_buildingShortcuts.size(); ++index)
+        m_buildingShortcuts[index]->setVisible(m_buildingTargets[index].has_value());
+}
+
 void SkirmishGameState::updateProductionButton()
 {
+    updateBuildingShortcuts();
     if (m_overlayButton && m_overlayButton->getCaption() != m_mapWidget->cityOverlayName())
         m_overlayButton->setCaption(m_mapWidget->cityOverlayName());
     if (m_formationButton && m_formationButton->getCaption() != m_mapWidget->formationName())
@@ -486,6 +523,24 @@ void SkirmishGameState::draw()
     m_sideBarFrame->addChild(m_cancelBuildButton);
 
     if (cityGame()) {
+        const auto addShortcut = [this](BuildingShortcut type, const char* caption, SPoint position, int width) {
+            auto* button = new SkirmishButton(caption);
+            button->setPosition(position);
+            button->setSize(SPoint(width, 20));
+            button->setVisible(false);
+            button->onClick.connect([this, type] {
+                if (m_buildingTargets[type] && !m_mapWidget->hasSelection()) {
+                    m_mapWidget->selectLocalStructure(*m_buildingTargets[type]);
+                    updateProductionButton();
+                }
+            });
+            m_buildingShortcuts[type] = button;
+            m_sideBarFrame->addChild(button);
+        };
+        addShortcut(Yard, "Construction Yard", {8, 0}, 124);
+        addShortcut(Factory, "Factory", {8, 22}, 60);
+        addShortcut(Airport, "Airport", {72, 22}, 60);
+
         const auto taxButton = [this](const char* label, int x, int delta) {
             auto* button = new SkirmishButton(label);
             button->setSize(SPoint(58, 20));
