@@ -41,7 +41,8 @@ func hold_key(code: Key, down: bool) -> void:
 func check_pause(field) -> void:
     var id: int = field.pilot
     press_key(KEY_F6)
-    check(field.paused and field.pause_button.text.contains("Resume"), "F6 did not pause the cockpit")
+    check(field.paused and field.pause_button.text.contains("Resume") and not field.radar.visible,
+        "F6 did not pause the cockpit or the radar obscured it")
     # Drain any native tick sent before the pause, then count subsequent snapshots.
     var deadline := Time.get_ticks_msec() + 3000
     while field.live and field.bridge.waiting and Time.get_ticks_msec() < deadline:
@@ -336,6 +337,31 @@ func check_navigation(field) -> void:
     check(is_equal_approx(field.view_size, zoom) and field.selected == unit and field.paused,
         "Page Down did not restore the zoom while paused")
     var clock_before: float = field.sim_time
+    check(field.radar.visible, "map did not show the radar")
+    if field.live:
+        var terrain: Image = field.radar.terrain
+        var fog := Color("#232128")
+        check((Vector2(terrain.get_size()) * field.TILE).is_equal_approx(field.map_bounds.size),
+            "radar terrain dimensions did not match the native map")
+        var hidden := false
+        var explored := false
+        for y in terrain.get_height():
+            for x in terrain.get_width():
+                if terrain.get_pixel(x, y).is_equal_approx(fog): hidden = true
+                else: explored = true
+        check(hidden and explored, "native radar did not distinguish explored terrain from fog")
+    var area: Rect2 = field.radar.chart()
+    var fraction := Vector2(.72, .63)
+    var radar_point: Vector2 = field.radar.global_position + area.position + fraction * area.size
+    var ground: Vector2 = field.map_bounds.position + fraction * field.map_bounds.size
+    press_key(KEY_F1, true)
+    press_key(KEY_F)
+    click_map(MOUSE_BUTTON_LEFT, radar_point)
+    click_map(MOUSE_BUTTON_RIGHT, radar_point)
+    check(field.focus_point.is_equal_approx(Vector3(ground.x, 0, ground.y)) and field.following < 0 and
+        field.selected == unit and field.paused and field.sim_time == clock_before,
+        "radar click did not move only the paused camera and release follow")
+    press_key(KEY_F1)
     var pan := InputEventKey.new()
     pan.physical_keycode = KEY_D
     pan.pressed = true
