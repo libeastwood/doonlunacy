@@ -636,7 +636,7 @@ func _unhandled_input(event: InputEvent) -> void:
                 if event.button_index == MOUSE_BUTTON_RIGHT:
                     end_placement()
                 else:
-                    var tile = tile_at(event.position)
+                    var tile = placement_tile(event.position)
                     if tile != null:
                         placement_pending = true
                         bridge.order("build %d %d %d %d" % [selected,tile.x,tile.y,placing])
@@ -867,6 +867,15 @@ func tile_at(screen: Vector2):
     var map_pos: Vector3 = (point + live_origin) / TILE
     return Vector2i(floori(map_pos.x), floori(map_pos.z))
 
+func placement_tile(screen: Vector2):
+    for control in [build_panel, radar]:
+        if control.is_visible_in_tree() and control.get_global_rect().has_point(screen):
+            return null
+    var tile = tile_at(screen)
+    if tile == null: return null
+    var ground: Vector2 = (Vector2(tile) + Vector2(.5, .5)) * TILE - Vector2(live_origin.x, live_origin.z)
+    return tile if map_bounds.has_point(ground) else null
+
 func begin_placement(index: int) -> void:
     build_preview.clear()
     placing = index
@@ -911,7 +920,7 @@ func _physics_process(dt: float) -> void:
         if mission_result == "Ongoing" and live_clock >= .04 and bridge != null and bridge.connected_to_battle and not bridge.waiting:
             var preview: Array = []
             if placing >= 0 and not placement_pending:
-                var tile = tile_at(map_pointer)
+                var tile = placement_tile(map_pointer)
                 if tile != null: preview = [selected, placing, tile.x, tile.y]
             bridge.step(minf(live_clock,.1),heading,thrust,trigger and pilot>=0,preview)
             fire_pressed = false
@@ -1082,7 +1091,7 @@ func update_camera() -> void:
         ring.scale.x = actors[selected].size*.58
         ring.scale.z = ring.scale.x
     if placing >= 0:
-        var tile = tile_at(map_pointer)
+        var tile = placement_tile(map_pointer)
         footprint.visible = not paused and tile != null
         if tile != null:
             var color := PREVIEW_UNKNOWN
