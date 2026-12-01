@@ -434,6 +434,11 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
                 }
             };
             click(browse);
+            if (std::string_view(discoveryTest) == "late") {
+                browseFor(4300, false); // No host is advertising to the lobby yet.
+                check(!app->RootWidget()->handleButtonUp(SDL_BUTTON_LEFT, connect),
+                      "empty LAN browser stopped listening and enabled direct Join");
+            }
             browseFor(250, true);
             check(sawLegacy && sawVersus, "opening LAN search did not solicit a fresh host announcement");
             std::ofstream(firstListed) << alternate->port();

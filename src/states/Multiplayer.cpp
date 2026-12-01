@@ -141,7 +141,10 @@ class Lobby final : public MainMenuBaseState {
         findLan = add(new BoringButton("Find LAN game"));
         findLan->onClick.connect([this] {
             if (discovery) {
-                if (lanGames.empty()) return;
+                if (lanGames.empty()) {
+                    discovery->requestGames();
+                    return;
+                }
                 auto current = selectedHost();
                 if (current == lanGames.end() || ++current == lanGames.end())
                     current = lanGames.begin();
@@ -159,7 +162,6 @@ class Lobby final : public MainMenuBaseState {
             port->finishEditing();
             join->setEnabled(false);
             discovery->requestGames();
-            searchUntil = LanDiscovery::Clock::now() + std::chrono::seconds(4);
             findLan->setCaption("Searching LAN...");
         });
         auto *back = add(new BoringButton("Back"));
@@ -313,10 +315,7 @@ class Lobby final : public MainMenuBaseState {
                 }
             }
         }
-        if (lanGames.empty() && now >= searchUntil && !selectedLan) {
-            cancelSearch();
-            findLan->setCaption("No LAN game - retry");
-        } else if (changed) {
+        if (changed) {
             refreshSearch();
         }
     }
@@ -386,7 +385,6 @@ class Lobby final : public MainMenuBaseState {
     std::optional<LanDiscovery> discovery;
     std::vector<LanGame> lanGames;
     std::optional<LanDiscovery::Endpoint> selectedLan;
-    LanDiscovery::Clock::time_point searchUntil;
     ConnectionField *address, *port;
     std::unique_ptr<MatchSession> session;
 };
