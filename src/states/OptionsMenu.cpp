@@ -139,6 +139,18 @@ OptionsMenuState::OptionsMenuState(bool cityRules) : MainMenuBaseState()
             purchases->setCaption(purchaseCaption(enabled));
         });
         m_vbox->addChild(purchases);
+
+        const auto freeCaption = [](bool perAirport) { return perAirport ? "Free plane: per airport" : "Free plane: per house"; };
+        auto* freePlanes = new BoringButton(freeCaption(GameMan::Instance()->cityPlaneFreePerAirport()));
+        freePlanes->setSize(UPoint(bw, bh));
+        freePlanes->onClick.connect([this, freePlanes, freeCaption] {
+            auto& game = *GameMan::Instance();
+            const bool perAirport = !game.cityPlaneFreePerAirport();
+            game.setCityPlaneFreePerAirport(perAirport);
+            set->setCityPlaneFreePerAirport(perAirport);
+            freePlanes->setCaption(freeCaption(perAirport));
+        });
+        m_vbox->addChild(freePlanes);
     }
 
     m_butOk = new OptionsOkButton("Ok (Esc)");

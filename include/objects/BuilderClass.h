@@ -46,7 +46,10 @@ class BuilderClass : public StructureClass
 
     private:
         SPoint airportRunway() const;
-        bool launchCityAirplane();
+        bool launchCityAirplane(bool freePlane = false);
+        void updateFreeCityPlane(float dt);
+        float m_freePlaneInterval = 0;
+        float m_freePlaneWait = 0;
         std::vector<ConstructionOption> m_options;
         std::vector<UnitProduction> m_units;
         std::size_t m_queuedOption = 0;

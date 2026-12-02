@@ -17,6 +17,7 @@
 #include "ResMan.h"
 #include "Settings.h"
 #include "objects/BuilderClass.h"
+#include "objects/AirUnit.h"
 #include "objects/Harvester.h"
 #include "states/SingleMenu.h"
 #include "states/SkirmishGame.h"
@@ -258,7 +259,7 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (10 * 22 + 55)) + 55;
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (11 * 22 + 55)) + 55;
     const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
@@ -268,7 +269,7 @@ void checkCity()
     const int updatedSpeed = oldSpeed + (increaseSpeed ? 1 : -1);
     const int scaleLeft = screen.x / 2 - 90 - 15 + 9;
     click(SPoint(scaleLeft + (increaseSpeed ? 10 : 30), optionsRow + 6 * 22));
-    click(SPoint(screen.x / 2, optionsRow + 9 * 22)); // Ok.
+    click(SPoint(screen.x / 2, optionsRow + 10 * 22)); // Ok.
     require(settings->GetGameSpeed() == updatedSpeed, "game speed did not apply on return from Options");
     require(ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
             std::to_string(updatedSpeed) + ",") != std::string::npos, "game speed did not save");
@@ -467,7 +468,8 @@ void checkCity()
                     game.cityBriefing.find("2m 0s") != std::string::npos,
                     "Sihaya Basin did not scale enemy credits and grace together");
         if (mission == 4)
-            require(!game.cityPlaneBuildTime(), "the next city mission lost the saved plane build rule");
+            require(!game.cityPlaneBuildTime() && !game.cityPlaneFreePerAirport(),
+                    "the next city mission lost the saved airplane rules");
         if (mission == 3) {
             require(game.LocalPlayer().getCredits() == 14000 && game.GetPlayer(HOUSE_HARKONNEN).getCredits() == 23100 &&
                     game.GetPlayer(HOUSE_MERCENARY).getCredits() == 13200,
@@ -496,7 +498,7 @@ void checkCity()
             require(active("OptionsMenuState"), "city Options did not open");
             click(SPoint(screen.x / 2, optionsRow + 7 * 22)); // City planes: timed -> instant.
             click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Disable new purchases.
-            click(SPoint(screen.x / 2, optionsRow + 9 * 22)); // Save and return.
+            click(SPoint(screen.x / 2, optionsRow + 10 * 22)); // Save and return.
             frame(0);
             require(active("SkirmishGameState") && !game.cityPlaneBuildTime() && !game.cityPlanePurchase() &&
                     terminal->productionPercent() == 50,
@@ -542,7 +544,7 @@ void checkCity()
             click(SPoint(114, 12));
             frame(0);
             click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Re-enable purchases.
-            click(SPoint(screen.x / 2, optionsRow + 9 * 22));
+            click(SPoint(screen.x / 2, optionsRow + 10 * 22));
             frame(0);
             require(game.cityPlanePurchase() && terminal->canProduceUnit(),
                     "re-enabling purchases did not restore the Airport order");
@@ -698,6 +700,67 @@ void checkCity()
                 for (int x = 0; x < 4; ++x)
                     require(cityMap->getCell(site + SPoint(x, y))->getGroundObject() == newAirport,
                             "new Airport left a hole in its footprint");
+
+            const auto freePlanes = [&] {
+                std::vector<ObjectPtr> planes;
+                for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                    for (const auto& [id, object] : group->second)
+                        if (const auto aircraft = std::dynamic_pointer_cast<AirUnit>(object);
+                            aircraft && aircraft->getOwner() == commander && aircraft->isFreeCityPlane())
+                            planes.push_back(object);
+                return planes;
+            };
+            require(freePlanes().empty(), "starting Airport launched a free plane before five minutes");
+            keyPress(SDLK_F6);
+            frame(6);
+            require(freePlanes().empty(), "new Airport launched while paused");
+            keyPress(SDLK_F6);
+            frame(.04f);
+            const auto firstFree = freePlanes();
+            const auto freeRunway = newAirport->getPosition() + newAirport->getSize() / (2 * BLOCKSIZE) + SPoint(3, 0);
+            require(firstFree.size() == 1 && firstFree.front()->getPosition() == freeRunway &&
+                    commander.getCredits() == beforeAirport - airportPlan->cost,
+                    "newly placed Airport did not supply its free plane at the building price");
+            game.removeObject(firstFree.front()->getObjectID());
+            const auto builtTerminal = std::dynamic_pointer_cast<BuilderClass>(newAirport);
+            builtTerminal->update(299.f);
+            require(freePlanes().empty(), "new Airport replaced a lost plane before its clock expired");
+            const auto blocker = commander.placeUnit("Carryall", freeRunway);
+            require(bool(blocker), "could not occupy the new Airport runway");
+            builtTerminal->update(1.f);
+            require(freePlanes().empty(), "free plane launched onto an occupied runway");
+            game.removeObject(blocker->getObjectID());
+            builtTerminal->update(5.f);
+            require(freePlanes().size() == 1, "Airport did not replace a lost plane when the runway cleared");
+            for (int tick = 0; tick < 120 && cityMap->getCell(runway)->hasAirUnit(); ++tick)
+                frame();
+            require(!cityMap->getCell(runway)->hasAirUnit(), "paid airplane did not clear the starting runway");
+            terminal->update(300.f);
+            require(freePlanes().size() == 2, "starting Airport did not supply its plane after charging");
+            for (int tick = 0; tick < 120 && cityMap->getCell(freeRunway)->hasAirUnit(); ++tick)
+                frame();
+            require(!cityMap->getCell(freeRunway)->hasAirUnit(), "replacement airplane did not clear the runway");
+            builtTerminal->update(300.f);
+            require(freePlanes().size() == 2, "airports exceeded the house allowance for free planes");
+
+            click(SPoint(114, 12));
+            frame(0);
+            click(SPoint(screen.x / 2, optionsRow + 9 * 22)); // Share one free plane across the house.
+            click(SPoint(screen.x / 2, optionsRow + 10 * 22));
+            frame(0);
+            require(!game.cityPlaneFreePerAirport() && freePlanes().size() == 2,
+                    "switching to the shared allowance disturbed existing planes");
+            for (const auto& aircraft : freePlanes())
+                game.removeObject(aircraft->getObjectID());
+            builtTerminal->update(300.f);
+            require(freePlanes().size() == 1, "shared airport failed to launch its free plane");
+            game.removeObject(freePlanes().front()->getObjectID());
+            terminal->update(299.f);
+            require(freePlanes().empty(), "shared launch did not reset the starting Airport clock");
+            terminal->update(1.f);
+            require(freePlanes().size() == 1, "shared clock did not release a replacement");
+            builtTerminal->update(300.f);
+            require(freePlanes().size() == 1, "airports exceeded the shared house allowance");
 
             std::shared_ptr<BuilderClass> hangar;
             for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)

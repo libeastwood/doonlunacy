@@ -77,6 +77,7 @@ void Settings::load()
     config["game_speed"] = 4;
     config["city_plane_build_time"] = true;
     config["city_plane_purchase"] = true;
+    config["city_plane_free_per_airport"] = true;
     config["game_dir"] = defaultGameDir().string();
     config["play_intro"] = false;
 

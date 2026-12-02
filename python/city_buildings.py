@@ -34,6 +34,8 @@ class CityBuilding(Structure):
 
 
 class CityAirport(Builder):
+    free_plane_seconds = 300
+
     def __init__(self):
         super().__init__()
         sprite, width, _, health, power = buildings["Airport"]
