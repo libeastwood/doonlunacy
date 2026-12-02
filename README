@@ -362,11 +362,12 @@ To export the same models for Blender or Godot, run
 
     python3 tools/mentat_models.py --glb-dir models
 
-Godot uses the four 3D models nearby and uses cropped silhouettes from local Mentat
-plates for other retail units and structures and for distant views in the cockpit.
-Super-xBR scales Mentat art while keeping its cutout transparent. MMPX scales
-magnified map sprites when libeastwood provides the art scalers. Objects without
-a Mentat plate use their map sprites in the cockpit.
+Both cockpits use 3D geometry throughout. The four modeled objects retain
+their detailed meshes. Other actors use solid shapes extruded from their
+local Mentat cutouts or their overhead sprites. Projectiles use meshes
+derived from their sprites, aligned with their direction of flight and
+raised to the height of the weapon that fired them. The Godot strategy map
+still uses the native sprites with MMPX at higher zoom levels when available.
 
 To prepare reference plates for another unit or building from your game data:
 

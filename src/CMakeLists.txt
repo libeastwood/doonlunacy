@@ -21,6 +21,7 @@ SET( DOONLUNACY_BASE_SRCS
   gui2/MapWidget.cpp
   gui2/CockpitView.cpp
   MentatSilhouette.cpp
+  CockpitGeometry.cpp
   MapGenerator.cpp
   mmath.cpp
   MapSeed.cpp

@@ -3,6 +3,9 @@ extends Node3D
 const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
 var models: Dictionary = {}
+var cockpit_meshes: Dictionary = {}
+var silhouette_material := StandardMaterial3D.new()
+var projectile_material := StandardMaterial3D.new()
 const SAND = preload("res://sand.gdshader")
 const SPICE := Vector3(12, 0, -7)
 const DOCK := Vector3(-5.8, 0, 2.4)
@@ -167,6 +170,9 @@ func material(color: Color) -> StandardMaterial3D:
     return mat
 
 func build_environment() -> void:
+    silhouette_material.vertex_color_use_as_albedo = true
+    projectile_material.vertex_color_use_as_albedo = true
+    projectile_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     var sky_material := ProceduralSkyMaterial.new()
     sky_material.sky_top_color = Color("#487caa")
     sky_material.sky_horizon_color = Color("#ebce9e")
@@ -1417,7 +1423,12 @@ func apply_snapshot(data: Dictionary) -> void:
         var variants: Array = data.sheets[key]
         var row: Array = variants[0]
         var smooth: Texture2D = unpack_texture(variants[1]) if variants.size()>1 and variants[1]!=null else null
-        sheets[key] = [unpack_texture(row),maxi(1,int(row[0])/maxi(1,int(row[2]))),smooth, unpack_texture(variants[2]) if variants.size()>2 else null]
+        sheets[key] = [unpack_texture(row), maxi(1, int(row[0]) / maxi(1, int(row[2]))), smooth]
+        if variants.size() > 2 and variants[2] is Dictionary:
+            var geometry: Dictionary = variants[2]
+            var mesh := unpack_cockpit_mesh(str(geometry.triangles).hex_decode())
+            if mesh != null:
+                cockpit_meshes[key] = [mesh, Vector3(geometry.scale[0], geometry.scale[1], geometry.scale[2])]
     if data.has("map"):
         live_origin = Vector3(data.start[0],0,data.start[1])*TILE
         terrain.material_override.set_shader_parameter("has_spice",false)
@@ -1457,6 +1468,7 @@ func apply_snapshot(data: Dictionary) -> void:
         if not actors.has(id):
             a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
             attach_sprite(a,str(row[7]))
+            attach_cockpit_mesh(a, str(row[7]))
         else: a = actors[id]
         a.owned = bool(row[6])
         if row.size() > 10:
@@ -1489,8 +1501,10 @@ func apply_snapshot(data: Dictionary) -> void:
         if id == following and not a.commandable: following = -1
         a["frame"] = int(row[9])
         a.body.position = pos
-        a.heading = -float(row[4])*PI/4
+        a.heading = float(row[10].get("heading", -float(row[4])*PI/4)) if row.size() > 10 else -float(row[4])*PI/4
         a.body.rotation.y = -a.heading
+        if a.has("cockpit_mesh"):
+            a.visual.position.y = a.get("flight_height", 0.0)
     for id in actors.keys():
         if present.has(id): continue
         actors[id].body.queue_free()
@@ -1582,50 +1596,66 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     a["sprite"] = sprite
     a["sheet"] = sheet
 
+func unpack_cockpit_mesh(bytes: PackedByteArray) -> ArrayMesh:
+    # Three normalized XYZ vertices plus RGB make one 12-byte triangle.
+    if bytes.is_empty() or bytes.size() % 12 != 0: return null
+    var vertices := PackedVector3Array()
+    var normals := PackedVector3Array()
+    var colors := PackedColorArray()
+    vertices.resize(bytes.size() / 4)
+    normals.resize(vertices.size())
+    colors.resize(vertices.size())
+    for offset in range(0, bytes.size(), 12):
+        var index := offset / 4
+        for point in 3:
+            # Godot's front-face winding is clockwise.
+            var source := offset + (3 - point) % 3 * 3
+            vertices[index + point] = Vector3(bytes[source] / 255.0 - .5,
+                bytes[source + 1] / 255.0, bytes[source + 2] / 255.0 - .5)
+        var normal := (vertices[index + 2] - vertices[index]).cross(
+            vertices[index + 1] - vertices[index]).normalized()
+        var color := Color8(bytes[offset + 9], bytes[offset + 10], bytes[offset + 11])
+        for point in 3:
+            normals[index + point] = normal
+            colors[index + point] = color
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = vertices
+    arrays[Mesh.ARRAY_NORMAL] = normals
+    arrays[Mesh.ARRAY_COLOR] = colors
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    return mesh
+
+func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
+    if not cockpit_meshes.has(key): return
+    var shape: Array = cockpit_meshes[key]
+    var projectile: bool = a.kind == "Projectile"
+    var visual: MeshInstance3D = a.visual
+    visual.mesh = shape[0]
+    visual.scale = shape[1] * (TILE if projectile else a.size)
+    visual.material_override = projectile_material if projectile else silhouette_material
+    if projectile:
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    a.cockpit_mesh = true
+
 func update_representation(a: Dictionary) -> void:
     var visible_actor: bool = pilot != a.id
-    var cockpit := pilot >= 0
-    var has_mesh: bool = a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"]
-    var portrait: Texture2D = a.sheet[3] if a.has("sheet") and a.sheet.size() > 3 else null
-    var use_mesh := has_mesh and (view_size < 36.0 if not cockpit else
-        portrait == null or camera.position.distance_squared_to(a.body.position) <= 4.0 * TILE * TILE)
-    a.visual.visible = visible_actor and (use_mesh or not a.has("sprite"))
+    var has_model: bool = a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"]
+    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or (has_model and view_size < 36.0)
+    a.visual.visible = visible_actor and use_mesh
     if not a.has("sprite"): return
     var sprite: Sprite3D = a.sprite
     sprite.visible = visible_actor and not use_mesh
     if not sprite.visible: return
 
-    var lift: float = a.get("flight_height", 0.0)
-    if cockpit and portrait != null:
-        sprite.hframes = 1
-        sprite.texture = portrait
-        sprite.pixel_size = a.size / portrait.get_width()
-        sprite.position.y = lift + portrait.get_height() * sprite.pixel_size * .5
-        sprite.rotation = Vector3.ZERO
-        sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-        return
-    sprite.hframes = a.sheet[1]
-    var pixels_per_world_unit := get_viewport().get_visible_rect().size.y / maxf(view_size, .01)
-    if cockpit:
-        var depth: float = (camera.position - a.body.position).dot(camera.global_basis.z)
-        var view_height := 2.0 * maxf(depth, camera.near) * tan(deg_to_rad(camera.fov * .5))
-        pixels_per_world_unit = get_viewport().get_visible_rect().size.y / view_height
     var base_pixel_size: float = TILE / 16.0 if live else a.size * 1.6 / 64.0
-    var doubled: bool = a.sheet[2] != null and pixels_per_world_unit * base_pixel_size >= 1.5
+    var magnification := get_viewport().get_visible_rect().size.y / view_size * base_pixel_size
+    var doubled: bool = a.sheet[2] != null and magnification >= 1.5
     sprite.texture = a.sheet[2] if doubled else a.sheet[0]
     sprite.pixel_size = base_pixel_size * (.5 if doubled else 1.0)
-    if not cockpit:
-        sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-        sprite.position.y = .07
-        sprite.global_rotation = Vector3(-PI/2,0,0)
-        var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
-        sprite.frame = clampi(map_frame,0,sprite.hframes-1)
-    else:
-        sprite.rotation = Vector3.ZERO
-        sprite.position.y = lift + sprite.texture.get_height() * sprite.pixel_size * .5
-        sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-        var relative: Vector3 = camera.position-a.body.position
-        var side := roundi(atan2(relative.z,relative.x)/(PI/4))
-        var frame_index: int = a.get("frame",0)
-        if sprite.hframes==8: frame_index = posmod(frame_index+side,8)
-        sprite.frame = clampi(frame_index,0,sprite.hframes-1)
+    sprite.position.y = .07
+    # The SHP frame already contains its heading in map coordinates.
+    sprite.global_rotation = Vector3(-PI/2,0,0)
+    var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
+    sprite.frame = clampi(map_frame,0,sprite.hframes-1)

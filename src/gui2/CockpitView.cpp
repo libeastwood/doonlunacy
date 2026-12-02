@@ -1,7 +1,7 @@
 #include "gui2/CockpitView.h"
 
 #include "FontManager.h"
-#include "MentatSilhouette.h"
+#include "CockpitGeometry.h"
 #include "GameData.h"
 #include "GameMan.h"
 #include "Gfx.h"
@@ -16,9 +16,9 @@
 #include <vector>
 
 namespace {
-struct Vertex { float x, y, z; };
-struct Color { uint8_t r, g, b; };
-struct Triangle { Vertex points[3]; Color color; };
+using CockpitGeometry::Color;
+using CockpitGeometry::Triangle;
+using CockpitGeometry::Vertex;
 #include "MentatMeshes.inc"
 
 constexpr float groundEyeHeight = .29f; // Tile widths above the sand.
@@ -115,34 +115,6 @@ public:
             }
             for (int i=2; i<count; ++i)
                 raster(polygon[0], polygon[i-1], polygon[i], color);
-        }
-    }
-
-    void silhouette(const Image& art, float x, float z, float width, float lift)
-    {
-        silhouette(art, Rect(SPoint(0,0), art.getSize()), x, z, width, lift);
-    }
-
-    void silhouette(const Image& art, const Rect& crop, float x, float z, float width, float lift)
-    {
-        const float dx = x-originX, dz = z-originZ;
-        const float distance = dx*forwardX+dz*forwardZ;
-        if (distance <= nearPlane || distance > viewDistance) return;
-        const float center = w*.5f + (dz*forwardX-dx*forwardZ)*focal/distance;
-        const float base = horizon + (eyeHeight-lift)*focal/distance;
-        const float span = width*focal/distance;
-        const float height = span*crop.h/crop.w;
-        for (int py=std::max(0,int(std::floor(base-height))); py<h && py+.5f<base; ++py) {
-            for (int px=std::max(0,int(std::floor(center-span*.5f))); px<w && px+.5f<center+span*.5f; ++px) {
-                const float u = (px+.5f-center)/span+.5f, v = (py+.5f-base)/height+1;
-                if (u<0 || v<0 || depth[py*w+px]>=1/distance) continue;
-                const auto index = art.getPixel(UPoint(crop.x + std::clamp(int(u*crop.w),0,crop.w-1),
-                                                       crop.y + std::clamp(int(v*crop.h),0,crop.h-1)));
-                if (index) {
-                    depth[py*w+px] = 1/distance;
-                    pixels[py*w+px] = index;
-                }
-            }
         }
     }
 
@@ -257,21 +229,11 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
                 const std::span<const Triangle> mesh = name=="Windtrap" ?
                     std::span<const Triangle>(windtrap) : std::span<const Triangle>(refinery);
                 frame.model(mesh,x,z,{float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE,float(size.x)/BLOCKSIZE},0);
-            } else if (obj->hasAttribute(OBJECT_WEAPON))
-                marker(frame,x,z,{.10f,.08f,.10f},{245,190,80},groundEyeHeight);
-            else if (auto art = mentatSilhouette(name))
-                frame.silhouette(*art,x,z,float(obj->getSize().x)/BLOCKSIZE,
-                                 obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
-            else {
-                const auto& sheet = obj->baseSpriteSheet();
-                const auto size = sheet.getSize();
-                const int width = std::min<int>(size.x, obj->getSize().x);
-                if (width > 0 && size.y > 0) {
-                    const int index = std::clamp(obj->baseSpriteFrame(), 0, size.x / width - 1);
-                    frame.silhouette(sheet, Rect(index * width, 0, width, size.y), x, z,
-                                     float(obj->getSize().x)/BLOCKSIZE,
-                                     obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
-                }
+            } else {
+                const auto& shape = CockpitGeometry::silhouette(*obj);
+                const float size = obj->hasAttribute(OBJECT_WEAPON) ? 1.f : float(obj->getSize().x)/BLOCKSIZE;
+                frame.model(shape.triangles,x,z,{size*shape.scale.x,size*shape.scale.y,size*shape.scale.z},
+                            CockpitGeometry::heading(*obj),CockpitGeometry::lift(*obj));
             }
         }
     frame.present(dest,viewport);

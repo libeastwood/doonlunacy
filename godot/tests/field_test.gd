@@ -112,6 +112,10 @@ func check_trigger_tap(field) -> void:
             for actor in field.actors.values():
                 if actor.id not in previous and actor.owned and actor.kind == "Projectile":
                     shot = true
+                    check(actor.get("cockpit_mesh", false) and actor.visual.visible and
+                        actor.visual.mesh is ArrayMesh and not actor.sprite.visible,
+                        "possess mode did not use the projectile's 3D silhouette")
+                    check(actor.visual.position.y > 0.0, "projectile mesh was drawn at ground level")
                     break
         check(shot, "single tap with a loaded gun produced no native projectile")
     else:
@@ -732,8 +736,8 @@ func check_map_orders(field) -> void:
     check(field.pilot == soldier.id, "P did not take control of selected infantry")
     if field.pilot == soldier.id:
         var yard: Dictionary = field.actors.values().filter(func(a): return a.kind == "Const Yard")[0]
-        check(yard.sheet.size() > 3 and yard.sheet[3] != null and yard.sprite.texture == yard.sheet[3],
-            "cockpit did not display the construction yard's Mentat silhouette")
+        check(yard.get("cockpit_mesh", false) and yard.visual.visible and not yard.sprite.visible,
+            "cockpit did not display the construction yard's solid Mentat silhouette")
         await check_trigger_tap(field)
         press_key(KEY_ESCAPE)
     start_follow(field, soldier)
@@ -1234,19 +1238,19 @@ func run() -> void:
             if a.sheet[2] != null:
                 var use_mmpx: bool = root.get_visible_rect().size.y * field.TILE / (field.view_size * 16.0) >= 1.5
                 check(a.sprite.texture == a.sheet[2 if use_mmpx else 0], "strategic sprite used the wrong scaler")
-            var art: Texture2D = a.sheet[3] if a.sheet.size() > 3 else null
-            check(art != null, "the live Trike lacks its Mentat cutout")
-            if art != null:
-                var pixels := art.get_image()
-                check(pixels.get_used_rect().has_area() and pixels.get_pixel(0, 0).a == 0.0,
-                    "Mentat cutout lost its transparent background")
             press_key(KEY_P)
             check(not a.sprite.visible and not a.visual.visible, "the driver's own model obstructs the cockpit")
+            var generated := 0
             for other in field.actors.values():
-                if other.kind == "Const Yard" and other.owned:
-                    check(other.has("sprite") and other.sheet.size() > 3 and other.sprite.visible and
-                        other.sprite.texture == other.sheet[3], "the construction yard did not use its cockpit silhouette")
-                    break
+                if other.id == a.id: continue
+                check(other.visual.visible and not other.sprite.visible,
+                    "%s was drawn as a flat sprite in the cockpit" % other.kind)
+                if other.get("cockpit_mesh", false):
+                    generated += 1
+                    var bounds: Vector3 = other.visual.mesh.get_aabb().size
+                    check(bounds.x > 0.0 and bounds.y > 0.0 and bounds.z > 0.0,
+                        "%s silhouette has no 3D volume" % other.kind)
+            check(generated > 0, "the campaign did not load any generated cockpit meshes")
             await check_instruments(field)
             var initial: Vector3 = a.body.position
             hold_key(KEY_C, true)
