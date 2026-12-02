@@ -309,11 +309,14 @@ void BuilderClass::update(float dt)
     if (getStatus(STATUS_DESTROYED))
         return;
     if (m_producing) {
-        m_trainingTime = std::max(0.0f, m_trainingTime - dt);
+        const auto& unit = m_units[m_queuedOption].unit;
+        const bool airportPlane = unit == "City Airplane" && getObjectName() == "Airport";
+        float progress = dt;
+        if (GameMan::Instance()->isCityGame() && !airportPlane)
+            progress *= healthFraction();
+        m_trainingTime = std::max(0.0f, m_trainingTime - progress);
         if (m_trainingTime == 0) {
-            const auto& unit = m_units[m_queuedOption].unit;
-            const bool deployed = unit == "City Airplane" && getObjectName() == "Airport"
-                ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
+            const bool deployed = airportPlane ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
             if (deployed)
                 m_producing = false;
         }

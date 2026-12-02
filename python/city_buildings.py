@@ -79,24 +79,26 @@ nominal_power = {name: power for name, (price, power) in infrastructure.items()}
 # Factory, credit price, build time in Doon Lunacy seconds, minimum tech,
 # eligible houses (Atreides, Ordos, Harkonnen, Sardaukar, Fremen, Mercenary),
 # and any building required when ordering.
+# One configured DuneCity build-time unit takes 15 simulation cycles at 16 ms.
+build_time_seconds = 15 * 0.016
 all_houses = "AOHSFM"
 unit_plans = {
     "City Airplane": ("Airport", 1500, 57.6, 1, all_houses, ""),
-    "Soldier": ("Barracks", 60, 4, 1, all_houses, ""),
-    "Trooper": ("WOR", 100, 7, 1, all_houses, ""),
-    "Tank": ("Heavy Fctry", 300, 8, 1, all_houses, ""),
-    "Siege Tank": ("Heavy Fctry", 600, 12, 6, all_houses, ""),
-    "Launcher": ("Heavy Fctry", 450, 9, 5, all_houses, ""),
-    "Devastator": ("Heavy Fctry", 800, 13, 1, "HSFM", "IX"),
-    "Sonic Tank": ("Heavy Fctry", 600, 13, 1, "ASFM", "IX"),
-    "Deviator": ("Heavy Fctry", 750, 10, 1, "O", "IX"),
-    "Ornithopter": ("Hi-Tech", 600, 12, 7, "AOSFM", "IX"),
-    "Quad": ("Light Fctry", 200, 6, 3, all_houses, ""),
-    "Trike": ("Light Fctry", 150, 5, 1, "ASFM", ""),
-    "Raider Trike": ("Light Fctry", 150, 5, 1, "OSFM", ""),
-    "Harvester": ("Heavy Fctry", 300, 8, 1, all_houses, ""),
-    "MCV": ("Heavy Fctry", 900, 10, 4, all_houses, ""),
-    "Carryall": ("Hi-Tech", 800, 8, 1, all_houses, ""),
+    "Soldier": ("Barracks", 60, 32 * build_time_seconds, 1, all_houses, ""),
+    "Trooper": ("WOR", 100, 56 * build_time_seconds, 1, all_houses, ""),
+    "Tank": ("Heavy Fctry", 300, 64 * build_time_seconds, 1, all_houses, ""),
+    "Siege Tank": ("Heavy Fctry", 600, 96 * build_time_seconds, 6, all_houses, ""),
+    "Launcher": ("Heavy Fctry", 450, 72 * build_time_seconds, 5, all_houses, ""),
+    "Devastator": ("Heavy Fctry", 800, 104 * build_time_seconds, 1, "HSFM", "IX"),
+    "Sonic Tank": ("Heavy Fctry", 600, 104 * build_time_seconds, 1, "ASFM", "IX"),
+    "Deviator": ("Heavy Fctry", 750, 80 * build_time_seconds, 1, "O", "IX"),
+    "Ornithopter": ("Hi-Tech", 600, 96 * build_time_seconds, 7, "AOSFM", "IX"),
+    "Quad": ("Light Fctry", 200, 48 * build_time_seconds, 3, all_houses, ""),
+    "Trike": ("Light Fctry", 150, 40 * build_time_seconds, 1, "ASFM", ""),
+    "Raider Trike": ("Light Fctry", 150, 40 * build_time_seconds, 1, "OSFM", ""),
+    "Harvester": ("Heavy Fctry", 300, 64 * build_time_seconds, 1, all_houses, ""),
+    "MCV": ("Heavy Fctry", 900, 80 * build_time_seconds, 4, all_houses, ""),
+    "Carryall": ("Hi-Tech", 800, 64 * build_time_seconds, 1, all_houses, ""),
 }
 
 

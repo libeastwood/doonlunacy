@@ -1,6 +1,7 @@
 #ifndef DUNE_OBJECTS_OBJECTCLASS_H
 #define DUNE_OBJECTS_OBJECTCLASS_H
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,7 @@ class ObjectClass : protected Rect
 
     void handleDamage(int16_t damage, ObjectPtr damager = ObjectPtr());
     int maxHealth() const { return m_maxHealth; }
+    float healthFraction() const { return m_maxHealth > 0 ? std::clamp(m_health / m_maxHealth, 0.f, 1.f) : 1.f; }
     inline int16_t getHealth() const { return m_health; }
     void setStartingHealth(float fraction);
     void setVisible(bool status, int team = -1);
