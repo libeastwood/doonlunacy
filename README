@@ -118,7 +118,9 @@ The original Dune II PAKs supply the RTS units, sounds and interface.
 
 With an empty selection, the right sidebar offers shortcuts to your Construction Yard,
 Factory or Airport when you own one. Factory prefers a building with an empty queue.
-The shortcuts select a building without moving the camera.
+The shortcuts select a building without moving the camera. With a factory selected,
+right-click the map or radar to set its rally point. Newly trained units move toward
+the marked tile. Right-click the factory itself to clear its rally point.
 Select a Construction Yard. In the right sidebar, use Previous and Next or scroll
 over the plan controls to choose a plan. Click its name and price or press P, then
 click the map to build. With the yard selected, P again leaves placement. The

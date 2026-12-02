@@ -1,6 +1,7 @@
 #ifndef DUNE_BUILDERCLASS_H
 #define DUNE_BUILDERCLASS_H
 
+#include <optional>
 #include <string>
 
 #include "objects/StructureClass.h"
@@ -40,6 +41,8 @@ class BuilderClass : public StructureClass
         bool trainingHeld() const { return m_trainingHeld; }
         bool setTrainingHeld(PlayerClass& player, bool held);
         bool isProducingUnit() const { return m_producing; }
+        bool setRallyPoint(const PlayerClass& player, SPoint tile);
+        std::optional<SPoint> rallyPoint() const { return m_rallyPoint; }
         int productionPercent() const;
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
         const std::vector<ConstructionOption>& constructionOptions() const { return m_options; }
@@ -48,6 +51,8 @@ class BuilderClass : public StructureClass
         bool placeBuilding(PlayerClass& player, SPoint tile, std::size_t option) const;
 
     private:
+        std::optional<SPoint> m_rallyPoint;
+        bool deployTrainedUnit(const std::string& unit);
         SPoint airportRunway() const;
         bool launchCityAirplane(bool freePlane = false);
         void updateFreeCityPlane(float dt);
