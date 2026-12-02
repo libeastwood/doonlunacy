@@ -115,7 +115,9 @@ func check_trigger_tap(field) -> void:
                     check(actor.get("cockpit_mesh", false) and actor.visual.visible and
                         actor.visual.mesh is ArrayMesh and not actor.sprite.visible,
                         "possess mode did not use the projectile's 3D silhouette")
-                    check(actor.visual.position.y > 0.0, "projectile mesh was drawn at ground level")
+                    var shot_base: float = actor.visual.mesh.get_aabb().position.y
+                    check(is_zero_approx(shot_base) and actor.visual.position.y > 0.0,
+                        "projectile mesh extended below the height sent by the engine")
                     break
         check(shot, "single tap with a loaded gun produced no native projectile")
     else:
@@ -1298,9 +1300,12 @@ func run() -> void:
                     "%s was drawn as a flat sprite in the cockpit" % other.kind)
                 if other.get("cockpit_mesh", false):
                     generated += 1
-                    var bounds: Vector3 = other.visual.mesh.get_aabb().size
-                    check(bounds.x > 0.0 and bounds.y > 0.0 and bounds.z > 0.0,
+                    var bounds: AABB = other.visual.mesh.get_aabb()
+                    check(bounds.size.x > 0.0 and bounds.size.y > 0.0 and bounds.size.z > 0.0,
                         "%s silhouette has no 3D volume" % other.kind)
+                    check(is_zero_approx(bounds.position.y) and
+                        is_equal_approx(other.visual.position.y, other.flight_height),
+                        "%s silhouette base did not match the engine height" % other.kind)
             check(generated > 0, "the campaign did not load any generated cockpit meshes")
             await check_instruments(field)
             var initial: Vector3 = a.body.position
