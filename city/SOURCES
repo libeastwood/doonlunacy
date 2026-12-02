@@ -36,7 +36,8 @@ and house restrictions come from config/ObjectData.ini.default.
 City campaign difficulty and opening raid timing follow include/MissionObjectives.h,
 src/MissionBriefing.cpp and src/INIMap/INIMapLoader.cpp at that revision.
 
-The city sidebar building shortcuts follow the selection behavior in src/Game.cpp
+The city sidebar building shortcuts and the P placement toggle follow the selection
+and PlaceStructure actions in src/Game.cpp
 at that revision. Wheel navigation follows src/GUI/dune/BuilderList.cpp.
 
 The bundled ENet 1.3.13 sources under third_party/dunecity-enet come from

@@ -120,7 +120,8 @@ With an empty selection, the right sidebar offers shortcuts to your Construction
 Factory or Airport when you own one. Factory prefers a building with an empty queue.
 The shortcuts select a building without moving the camera.
 Select a Construction Yard. In the right sidebar, use Previous and Next or scroll
-over the plan controls to choose a plan. Click its name and price, then click the map to build. The
+over the plan controls to choose a plan. Click its name and price or press P, then
+click the map to build. With the yard selected, P again leaves placement. The
 outline is green on a valid site and red on a blocked site. Click Cancel placement,
 click the active plan again, right-click the map or press Escape to leave placement and keep the selected plan. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock

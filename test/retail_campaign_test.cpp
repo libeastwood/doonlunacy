@@ -383,9 +383,19 @@ void checkCity()
                     "clicking the active road plan left placement armed");
             keyPress(SDLK_G);
             frame();
-            click(planButton);
+            keyPress(SDLK_P);
+            expectOutline(tile, COLOUR_LIGHTGREEN);
+            keyPress(SDLK_P);
+            click(pixel);
+            require(map->getCell(tile)->roadOwner() < 0 && player.getCredits() == beforeRoad,
+                    "P did not cancel the active construction plan");
+            keyPress(SDLK_G);
+            frame();
+            keyPress(SDLK_P);
+            keyPress(SDLK_P, SDL_KMOD_CTRL);
             expectOutline(tile, COLOUR_LIGHTGREEN);
             keyPress(SDLK_F6);
+            keyPress(SDLK_P);
             widget->handleButtonDown(SDL_BUTTON_LEFT, pixel);
             widget->handleButtonUp(SDL_BUTTON_LEFT, pixel);
             widget->handleButtonDown(SDL_BUTTON_RIGHT, pixel);
@@ -737,7 +747,7 @@ void checkCity()
                     "new Airport did not advertise a four by four footprint");
             const int airportIndex = airportPlan - cityPlans.begin();
             scroll(planButton, -airportIndex);
-            click(planButton);
+            keyPress(SDLK_P);
             auto* cityMap = game.GetMap();
             MapWidget airportView;
             airportView.setSize(UPoint(screen.x - 144, screen.y - 56));
@@ -753,8 +763,8 @@ void checkCity()
             const int beforeAirport = commander.getCredits();
             const auto airportPoint = (site - airportTiles.getPosition()) * BLOCKSIZE +
                                       SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
-            require(widget->handleButtonDown(SDL_BUTTON_LEFT, airportPoint), "Airport placement click was unhandled");
-            widget->handleButtonUp(SDL_BUTTON_LEFT, airportPoint);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, airportPoint);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, airportPoint);
             const auto newAirport = cityMap->getCell(site)->getGroundObject();
             require(newAirport && newAirport->getObjectName() == "Airport" && newAirport != airport &&
                     newAirport->getSize() == SPoint(4, 4) * BLOCKSIZE &&
