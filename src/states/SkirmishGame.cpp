@@ -574,6 +574,13 @@ void SkirmishGameState::draw()
             m_pauseButton->onClick();
             return true;
         }
+        if (key == SDLK_P && cityGame() && !m_paused && m_outcome == SkirmishOutcome::Ongoing) {
+            const auto yard = m_mapWidget->getSelectedBuilder();
+            if (yard && !yard->constructionOptions().empty()) {
+                m_productionButton->onClick();
+                return true;
+            }
+        }
         if (key == SDLK_O && !m_demo) {
             m_optionsButton->onClick();
             return true;
