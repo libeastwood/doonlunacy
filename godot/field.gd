@@ -13,7 +13,7 @@ const FIELD_HALF := 24.0
 const TILE := 2.0
 const DEFAULT_MOUSE_TURN := .0025
 const DEFAULT_COCKPIT_FOV := 76.0
-const COCKPIT_KEYS := [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_D, KEY_RIGHT, KEY_A, KEY_LEFT, KEY_SPACE]
+const COCKPIT_KEYS := [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_D, KEY_RIGHT, KEY_A, KEY_LEFT, KEY_SPACE, KEY_Q, KEY_E, KEY_C]
 
 var camera := Camera3D.new()
 var actors: Dictionary = {}
@@ -569,7 +569,7 @@ func _notification(what: int) -> void:
         selection_start = null
         selection_box.hide()
         if pilot >= 0 and not paused:
-            toggle_pilot()
+            toggle_pause()
 
 func toggle_pause() -> void:
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
@@ -1190,8 +1190,8 @@ func update_camera() -> void:
         camera.position = eye
         var view_offset := look_offset
         if not paused:
-            var side := int(Input.is_physical_key_pressed(KEY_E)) - int(Input.is_physical_key_pressed(KEY_Q))
-            if Input.is_physical_key_pressed(KEY_C):
+            var side := int(control_held(KEY_E)) - int(control_held(KEY_Q))
+            if control_held(KEY_C):
                 view_offset = Vector2(PI, 0)
             elif side != 0:
                 view_offset = Vector2(side * PI / 2, 0)
