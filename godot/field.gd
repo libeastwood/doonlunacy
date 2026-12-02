@@ -33,8 +33,9 @@ var look_offset := Vector2.ZERO
 var delivered := 0
 var cargo := 0.0
 var fire_pressed := false
-var keys_held_at_resume: Array[Key] = []
-var trigger_held_at_resume := false
+var blocked_control_keys: Array[Key] = []
+var blocked_mouse_trigger := false
+var blocked_free_look := false
 var sim_time := 0.0
 var following := -1
 var map_views: Dictionary[int, Dictionary] = {}
@@ -543,26 +544,33 @@ func show_regions(regions: Array) -> void:
 
 func toggle_pilot() -> void:
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
-    look_offset = Vector2.ZERO
-    keys_held_at_resume.clear()
-    trigger_held_at_resume = false
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
         focus_point = actors[pilot].body.position if actors.has(pilot) else focus_point
         pilot = -1
-        fire_pressed = false
-        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif actors.has(selected) and pilotable(actors[selected]):
-        fire_pressed = false
         pilot = selected
         selection_start = null
         selection_box.hide()
         following = -1
         heading = actors[pilot].heading
         if live: bridge.order("pilot %d" % pilot)
-        if DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    else:
+        return
+    reset_pilot_input()
     update_camera()
     update_hud()
+
+func reset_pilot_input() -> void:
+    fire_pressed = false
+    look_offset = Vector2.ZERO
+    blocked_control_keys.clear()
+    for key in COCKPIT_KEYS:
+        if Input.is_physical_key_pressed(key): blocked_control_keys.append(key)
+    blocked_mouse_trigger = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    blocked_free_look = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+    if DisplayServer.get_name() != "headless":
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if pilot >= 0 and not paused else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -573,22 +581,13 @@ func _notification(what: int) -> void:
 
 func toggle_pause() -> void:
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
-    fire_pressed = false
-    look_offset = Vector2.ZERO
     paused = not paused
     selection_start = null
     selection_box.hide()
     if not paused: options_panel.hide()
     live_clock = 0
     if pilot >= 0:
-        if not paused:
-            # Wait for a fresh press of each control held when play resumes.
-            keys_held_at_resume.clear()
-            for key in COCKPIT_KEYS:
-                if Input.is_physical_key_pressed(key): keys_held_at_resume.append(key)
-            trigger_held_at_resume = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-        if DisplayServer.get_name() != "headless":
-            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+        reset_pilot_input()
     update_hud()
     update_camera()
 
@@ -617,9 +616,12 @@ func _input(event: InputEvent) -> void:
     if event is InputEventMouse:
         map_pointer = event.position
     if event is InputEventKey and not event.pressed:
-        keys_held_at_resume.erase(event.physical_keycode)
+        blocked_control_keys.erase(event.physical_keycode)
+    if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+        blocked_free_look = false
+        look_offset = Vector2.ZERO
     if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-        trigger_held_at_resume = false
+        blocked_mouse_trigger = false
         if selection_start != null:
             finish_map_selection(event.position)
             get_viewport().set_input_as_handled()
@@ -692,13 +694,12 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
     if pilot >= 0:
         if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-            fire_pressed = fire_pressed or not trigger_held_at_resume
+            fire_pressed = fire_pressed or not blocked_mouse_trigger
         elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-            fire_pressed = fire_pressed or not keys_held_at_resume.has(KEY_SPACE)
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
-            look_offset = Vector2.ZERO
+            fire_pressed = fire_pressed or not blocked_control_keys.has(KEY_SPACE)
         if event is InputEventMouseMotion:
             if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+                if blocked_free_look: return
                 look_offset.x = wrapf(look_offset.x + event.relative.x * mouse_turn, -PI, PI)
                 var pitch: float = event.relative.y * mouse_turn
                 if not invert_look_button.button_pressed:
@@ -1017,7 +1018,7 @@ func release_follow() -> void:
         update_hud()
 
 func control_held(key: Key) -> bool:
-    return Input.is_physical_key_pressed(key) and (pilot < 0 or not keys_held_at_resume.has(key))
+    return Input.is_physical_key_pressed(key) and not blocked_control_keys.has(key)
 
 func held(positive: Key, alternate: Key, negative: Key, alternate_negative: Key) -> int:
     return int(control_held(positive) or control_held(alternate)) - int(
@@ -1035,7 +1036,7 @@ func _physics_process(dt: float) -> void:
     if paused: return
     sim_time += dt
     var trigger := fire_pressed or control_held(KEY_SPACE) or (
-        not trigger_held_at_resume and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+        not blocked_mouse_trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
     if pilot >= 0: heading = wrapf(heading+steer*dt*1.9,-PI,PI)
     if live:
         live_clock += dt
@@ -1527,7 +1528,7 @@ func apply_snapshot(data: Dictionary) -> void:
         actors.erase(id)
         if id==pilot:
             pilot = -1
-            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+            reset_pilot_input()
         if id==following: following = -1
         if id == selected:
             selected = -1
