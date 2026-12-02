@@ -1118,10 +1118,30 @@ func run() -> void:
             check_shortcuts(field)
             var id: int = field.selected
             var a: Dictionary = field.actors[id]
-            field.view_size = 45
-            field.update_camera()
-            check(a.has("sprite") and a.sprite.visible,"strategic sprite is missing")
+            for step in 14:
+                if field.view_size < 36: break
+                press_key(KEY_PAGEUP)
+            check(a.visual.visible and not a.sprite.visible, "close map view lost the Trike mesh")
+            for step in 8:
+                if field.view_size >= 36: break
+                press_key(KEY_PAGEDOWN)
+            check(a.has("sprite") and a.sprite.visible, "zooming out did not show the strategic sprite")
+            if a.sheet[2] != null:
+                var use_mmpx: bool = root.get_visible_rect().size.y * field.TILE / (field.view_size * 16.0) >= 1.5
+                check(a.sprite.texture == a.sheet[2 if use_mmpx else 0], "strategic sprite used the wrong scaler")
+            var art: Texture2D = a.sheet[3] if a.sheet.size() > 3 else null
+            check(art != null, "the live Trike lacks its Mentat cutout")
+            if art != null:
+                var pixels := art.get_image()
+                check(pixels.get_used_rect().has_area() and pixels.get_pixel(0, 0).a == 0.0,
+                    "Mentat cutout lost its transparent background")
             press_key(KEY_P)
+            check(not a.sprite.visible and not a.visual.visible, "the driver's own model obstructs the cockpit")
+            for other in field.actors.values():
+                if other.kind == "Const Yard" and other.owned:
+                    check(other.has("sprite") and other.sheet.size() > 3 and other.sprite.visible and
+                        other.sprite.texture == other.sheet[3], "the construction yard did not use its cockpit silhouette")
+                    break
             await check_instruments(field)
             var initial: Vector3 = a.body.position
             hold_key(KEY_C, true)
