@@ -51,47 +51,6 @@ bool isExplored(MapClass& map, SPoint tile, const PlayerClass& player)
     return map.cellExists(tile) && map.getCell(tile)->isExplored(player.getPlayerNumber());
 }
 
-void moveGroup(MapClass& map, SPoint destination, std::vector<UnitClass*>& units)
-{
-    std::vector<SPoint> tiles;
-    tiles.reserve(map.w * map.h);
-    for (int y = 0; y < map.h; ++y)
-        for (int x = 0; x < map.w; ++x)
-            tiles.emplace_back(x, y);
-
-    std::stable_sort(tiles.begin(), tiles.end(), [destination](SPoint first, SPoint second) {
-        return tileDistanceSquared(first, destination) < tileDistanceSquared(second, destination);
-    });
-
-    for (const auto& tile : tiles) {
-        const bool passable = units.front()->canPass(tile);
-        auto* cell = map.getCell(tile);
-        if (cell->isMountain())
-            continue;
-        const auto occupant = passable ? ObjectPtr{} : cell->getGroundObject();
-        auto closest = units.end();
-        int distance = 0;
-        for (auto unit = units.begin(); unit != units.end(); ++unit) {
-            const bool canStay = occupant.get() == *unit && (*unit)->getPosition() == tile &&
-                                 !(*unit)->getStatus(STATUS_MOVING);
-            if (!passable && !canStay)
-                continue;
-            const int candidate = tileDistanceSquared((*unit)->getPosition(), tile);
-            if (closest == units.end() || candidate < distance) {
-                closest = unit;
-                distance = candidate;
-            }
-        }
-        if (closest == units.end())
-            continue;
-
-        (*closest)->setDestination(tile * BLOCKSIZE + BLOCKSIZE / 2, STATUS_DEFAULT);
-        units.erase(closest);
-        if (units.empty())
-            break;
-    }
-}
-
 }
 
 MapWidget::MapWidget(bool allowPilot) : m_allowPilot(allowPilot)
@@ -701,7 +660,7 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
     else if (!movers.empty() && game->isCityGame())
         moveInFormation(movers, tile, false);
     else if (!movers.empty())
-        moveGroup(*map, tile, movers);
+        moveUnitGroup(*map, tile, std::move(movers));
     return true;
 }
 

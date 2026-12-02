@@ -5,11 +5,57 @@
 #include "ResMan.h"
 #include "Settings.h"
 #include "objects/BuilderClass.h"
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <set>
+
+bool moveUnitGroup(MapClass& map, SPoint destination, std::vector<UnitClass*> units)
+{
+    if (units.empty() || !map.cellExists(destination))
+        return false;
+    const auto distanceSquared = [](SPoint first, SPoint second) {
+        const int dx = first.x - second.x;
+        const int dy = first.y - second.y;
+        return dx * dx + dy * dy;
+    };
+    bool accepted = false;
+    std::vector<SPoint> tiles;
+    tiles.reserve(map.w * map.h);
+    for (int y = 0; y < map.h; ++y)
+        for (int x = 0; x < map.w; ++x)
+            tiles.emplace_back(x, y);
+
+    std::stable_sort(tiles.begin(), tiles.end(), [destination, distanceSquared](SPoint first, SPoint second) {
+        return distanceSquared(first, destination) < distanceSquared(second, destination);
+    });
+
+    for (const auto& tile : tiles) {
+        auto closest = units.end();
+        int distance = 0;
+        for (auto unit = units.begin(); unit != units.end(); ++unit) {
+            const bool canStay = (*unit)->getPosition() == tile &&
+                                 !(*unit)->getStatus(STATUS_MOVING);
+            if (!canStay && !(*unit)->canPass(tile))
+                continue;
+            const int candidate = distanceSquared((*unit)->getPosition(), tile);
+            if (closest == units.end() || candidate < distance) {
+                closest = unit;
+                distance = candidate;
+            }
+        }
+        if (closest == units.end())
+            continue;
+
+        accepted |= (*closest)->setDestination(tile * BLOCKSIZE + BLOCKSIZE / 2, STATUS_DEFAULT);
+        units.erase(closest);
+        if (units.empty())
+            break;
+    }
+    return accepted;
+}
 
 bool applyPlayerOrder(GameMan &game, const PlayerOrder &order) {
     auto &player = game.LocalPlayer();
