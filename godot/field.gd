@@ -185,6 +185,7 @@ func build_environment() -> void:
     sun.light_color = Color("#fff0d1")
     sun.light_energy = 1.65
     sun.shadow_enabled = true
+    sun.shadow_opacity = .45
     sun.directional_shadow_max_distance = 85
     add_child(sun)
     var plane := PlaneMesh.new()
@@ -494,8 +495,8 @@ func build_field() -> void:
 
 func pilotable(a: Dictionary) -> bool:
     if not a.owned: return false
-    if live and a.has("pilotable"): return a.pilotable
-    return a.kind in ["Trike","Raider","Raider Trike"] or (not live and a.kind=="Harvester")
+    if live: return a.get("pilotable", false)
+    return a.kind in ["Trike", "Raider", "Raider Trike", "Harvester"]
 
 func on_mode_pressed() -> void:
     if live and mission_result != "Ongoing":
@@ -1068,7 +1069,8 @@ func update_camera() -> void:
                 view_offset = Vector2(PI, 0)
             elif side != 0:
                 view_offset = Vector2(side * PI / 2, 0)
-        crosshair.visible = not paused and view_offset.is_zero_approx()
+        var armed: bool = a.has("weapon_ready") if live else a.kind != "Harvester"
+        crosshair.visible = armed and not paused and view_offset.is_zero_approx()
         var yaw := heading + view_offset.x
         camera.look_at(eye + Vector3(cos(yaw), tan(view_offset.y - .028), sin(yaw)))
     else:
@@ -1448,46 +1450,49 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     a["sheet"] = sheet
 
 func update_representation(a: Dictionary) -> void:
-    var own_cockpit: bool = a.id==pilot
-    var high := pilot<0 and view_size>=36
-    var has_model: bool = a.kind in ["Trike","Raider","Raider Trike","Windtrap","Harvester","Refinery"]
-    var show_sprite: bool = a.has("sprite") and (high or not has_model)
-    a.visual.visible = not own_cockpit and not show_sprite
-    if a.has("sprite"):
-        var sprite: Sprite3D = a.sprite
-        sprite.visible = not own_cockpit and show_sprite
-        if not sprite.visible: return
-        var sheet: Array = a.sheet
-        var magnification := get_viewport().get_visible_rect().size.y * TILE / (view_size*16.0)
-        if pilot>=0:
-            magnification = get_viewport().get_visible_rect().size.y * TILE / (32.0 * tan(deg_to_rad(camera.fov*.5)) * maxf(.1,camera.position.distance_to(a.body.position)))
-        var lift: float = a.get("flight_height", 0.0)
-        var portrait: Texture2D = sheet[3] if pilot>=0 and sheet.size()>3 else null
-        if portrait:
-            sprite.hframes = 1
-            sprite.texture = portrait
-            sprite.pixel_size = a.size / portrait.get_width()
-            sprite.position.y = lift + portrait.get_height() * sprite.pixel_size * .5
-            sprite.rotation = Vector3.ZERO
-            sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-            return
-        sprite.hframes = sheet[1]
-        var doubled: bool = sheet[2]!=null and magnification>1.15
-        sprite.texture = sheet[2] if doubled else sheet[0]
-        sprite.pixel_size = TILE/(32.0 if doubled else 16.0) if live else a.size*1.6/64.0
-        if pilot<0:
-            sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-            sprite.position.y = .07
-            # The SHP frame already contains its heading in map coordinates.
-            sprite.global_rotation = Vector3(-PI/2,0,0)
-            var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
-            sprite.frame = clampi(map_frame,0,sprite.hframes-1)
-        else:
-            sprite.rotation = Vector3.ZERO
-            sprite.position.y = lift + sprite.texture.get_height() * sprite.pixel_size * .48
-            sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-            var relative: Vector3 = camera.position-a.body.position
-            var side := roundi(atan2(relative.z,relative.x)/(PI/4))
-            var frame_index: int = a.get("frame",0)
-            if sprite.hframes==8: frame_index = posmod(frame_index+side,8)
-            sprite.frame = clampi(frame_index,0,sprite.hframes-1)
+    var visible_actor: bool = pilot != a.id
+    var cockpit := pilot >= 0
+    var has_mesh: bool = a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"]
+    var portrait: Texture2D = a.sheet[3] if a.has("sheet") and a.sheet.size() > 3 else null
+    var use_mesh := has_mesh and (view_size < 36.0 if not cockpit else
+        portrait == null or camera.position.distance_squared_to(a.body.position) <= 4.0 * TILE * TILE)
+    a.visual.visible = visible_actor and (use_mesh or not a.has("sprite"))
+    if not a.has("sprite"): return
+    var sprite: Sprite3D = a.sprite
+    sprite.visible = visible_actor and not use_mesh
+    if not sprite.visible: return
+
+    var lift: float = a.get("flight_height", 0.0)
+    if cockpit and portrait != null:
+        sprite.hframes = 1
+        sprite.texture = portrait
+        sprite.pixel_size = a.size / portrait.get_width()
+        sprite.position.y = lift + portrait.get_height() * sprite.pixel_size * .5
+        sprite.rotation = Vector3.ZERO
+        sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+        return
+    sprite.hframes = a.sheet[1]
+    var pixels_per_world_unit := get_viewport().get_visible_rect().size.y / maxf(view_size, .01)
+    if cockpit:
+        var depth: float = (camera.position - a.body.position).dot(camera.global_basis.z)
+        var view_height := 2.0 * maxf(depth, camera.near) * tan(deg_to_rad(camera.fov * .5))
+        pixels_per_world_unit = get_viewport().get_visible_rect().size.y / view_height
+    var base_pixel_size: float = TILE / 16.0 if live else a.size * 1.6 / 64.0
+    var doubled: bool = a.sheet[2] != null and pixels_per_world_unit * base_pixel_size >= 1.5
+    sprite.texture = a.sheet[2] if doubled else a.sheet[0]
+    sprite.pixel_size = base_pixel_size * (.5 if doubled else 1.0)
+    if not cockpit:
+        sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+        sprite.position.y = .07
+        sprite.global_rotation = Vector3(-PI/2,0,0)
+        var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
+        sprite.frame = clampi(map_frame,0,sprite.hframes-1)
+    else:
+        sprite.rotation = Vector3.ZERO
+        sprite.position.y = lift + sprite.texture.get_height() * sprite.pixel_size * .5
+        sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+        var relative: Vector3 = camera.position-a.body.position
+        var side := roundi(atan2(relative.z,relative.x)/(PI/4))
+        var frame_index: int = a.get("frame",0)
+        if sprite.hframes==8: frame_index = posmod(frame_index+side,8)
+        sprite.frame = clampi(frame_index,0,sprite.hframes-1)

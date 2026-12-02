@@ -120,19 +120,24 @@ public:
 
     void silhouette(const Image& art, float x, float z, float width, float lift)
     {
+        silhouette(art, Rect(SPoint(0,0), art.getSize()), x, z, width, lift);
+    }
+
+    void silhouette(const Image& art, const Rect& crop, float x, float z, float width, float lift)
+    {
         const float dx = x-originX, dz = z-originZ;
         const float distance = dx*forwardX+dz*forwardZ;
         if (distance <= nearPlane || distance > viewDistance) return;
         const float center = w*.5f + (dz*forwardX-dx*forwardZ)*focal/distance;
         const float base = horizon + (eyeHeight-lift)*focal/distance;
-        const auto size = art.getSize();
         const float span = width*focal/distance;
-        const float height = span*size.y/size.x;
+        const float height = span*crop.h/crop.w;
         for (int py=std::max(0,int(std::floor(base-height))); py<h && py+.5f<base; ++py) {
             for (int px=std::max(0,int(std::floor(center-span*.5f))); px<w && px+.5f<center+span*.5f; ++px) {
                 const float u = (px+.5f-center)/span+.5f, v = (py+.5f-base)/height+1;
                 if (u<0 || v<0 || depth[py*w+px]>=1/distance) continue;
-                const auto index = art.getPixel({int(u*size.x),int(v*size.y)});
+                const auto index = art.getPixel(UPoint(crop.x + std::clamp(int(u*crop.w),0,crop.w-1),
+                                                       crop.y + std::clamp(int(v*crop.h),0,crop.h-1)));
                 if (index) {
                     depth[py*w+px] = 1/distance;
                     pixels[py*w+px] = index;
@@ -258,11 +263,15 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
                 frame.silhouette(*art,x,z,float(obj->getSize().x)/BLOCKSIZE,
                                  obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
             else {
-                const auto size = obj->getSize();
-                const bool building = obj->hasAttribute(OBJECT_STRUCTURE);
-                const auto house = SDL_GetSurfacePalette(dest.getSurface())->colors[houseColour[obj->getOwner().getColour()]];
-                marker(frame,x,z,{float(size.x)/BLOCKSIZE,building?.75f:.35f,float(size.y)/BLOCKSIZE},
-                       {house.r,house.g,house.b},obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
+                const auto& sheet = obj->baseSpriteSheet();
+                const auto size = sheet.getSize();
+                const int width = std::min<int>(size.x, obj->getSize().x);
+                if (width > 0 && size.y > 0) {
+                    const int index = std::clamp(obj->baseSpriteFrame(), 0, size.x / width - 1);
+                    frame.silhouette(sheet, Rect(index * width, 0, width, size.y), x, z,
+                                     float(obj->getSize().x)/BLOCKSIZE,
+                                     obj->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0);
+                }
             }
         }
     frame.present(dest,viewport);

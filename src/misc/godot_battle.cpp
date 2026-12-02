@@ -85,9 +85,29 @@ void emitPortrait(std::ostream& out, const Image& art)
 #ifdef HAVE_EASTWOOD_ART_SCALERS
     const auto size = art.getSize();
     eastwood::Surface source(size.x,size.y,8,art.getPalette());
-    for (int y=0; y<size.y; ++y)
-        for (int x=0; x<size.x; ++x)
-            static_cast<uint8_t*>(source)[y*source.pitch()+x] = art.getPixel({x,y});
+    for (int y=0; y<size.y; ++y) {
+        for (int x=0; x<size.x; ++x) {
+            auto index = art.getPixel(UPoint(x,y));
+            if (!index) {
+                // Fill the RGB just outside the edge before interpolation.
+                // The original cutout still supplies alpha below.
+                int nearest = 9;
+                for (int dy=-2; dy<=2; ++dy) {
+                    for (int dx=-2; dx<=2; ++dx) {
+                        const int distance = dx*dx + dy*dy;
+                        if (distance >= nearest || x+dx < 0 || x+dx >= size.x ||
+                            y+dy < 0 || y+dy >= size.y)
+                            continue;
+                        if (const auto neighbor = art.getPixel(UPoint(x+dx,y+dy))) {
+                            nearest = distance;
+                            index = neighbor;
+                        }
+                    }
+                }
+            }
+            static_cast<uint8_t*>(source)[y*source.pitch()+x] = index;
+        }
+    }
     auto rgb = source.getScaled(eastwood::SuperXbr2X);
     std::string bytes;
     bytes.reserve(rgb.width()*rgb.height()*8);
@@ -95,7 +115,7 @@ void emitPortrait(std::ostream& out, const Image& art)
         auto* row = static_cast<uint8_t*>(rgb)+y*rgb.pitch();
         for (int x=0; x<rgb.width(); ++x) {
             for (int c=0; c<3; ++c) hexByte(bytes,row[3*x+c]);
-            hexByte(bytes,art.getPixel({x/2,y/2}) ? 255 : 0);
+            hexByte(bytes,art.getPixel(UPoint(x/2,y/2)) ? 255 : 0);
         }
     }
     out << '[' << rgb.width() << ',' << rgb.height() << ',' << rgb.width() << ',' << std::quoted(bytes) << ']';

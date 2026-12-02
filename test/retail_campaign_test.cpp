@@ -946,7 +946,8 @@ void checkCockpit()
     sprite.blitTo(sand);
     require(sprite.getPixel({0,0}) == 0 && sand.getPixel({0,0}) == 105,
             "transparent corner painted over the terrain");
-    for (const char* name : {"Quad","Tank","Siege Tank","Devastator","Launcher","Deviator","Sonic Tank",
+    for (const char* name : {"Trike","Raider Trike","Harvester","Windtrap","Refinery","Slab1","Slab4",
+                             "Quad","Tank","Siege Tank","Devastator","Launcher","Deviator","Sonic Tank",
                              "MCV","Carryall","Frigate","Ornithopter","Soldier","Trooper","Fremen",
                              "Saboteur","Sardaukar","Sandworm","Barracks","Const Yard","Light Fctry",
                              "Heavy Fctry","Hi-Tech","Star Port","WOR","Palace","IX","Radar","Repair",
