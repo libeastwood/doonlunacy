@@ -1615,6 +1615,7 @@ func attach_sprite(a: Dictionary, key: String) -> void:
 
 func unpack_cockpit_mesh(bytes: PackedByteArray, uv_bytes: PackedByteArray) -> ArrayMesh:
     # Three normalized XYZ vertices plus RGB make one 12-byte triangle.
+    # The engine centers X and Z and measures Y upward from the base.
     if bytes.is_empty() or bytes.size() % 12 != 0: return null
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
