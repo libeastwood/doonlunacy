@@ -607,7 +607,11 @@ void checkCity()
                 ++selectedRecipe;
             require(selectedRecipe < catalog.size(), "test factory lacks a second available unit");
             const auto& recipe = catalog[selectedRecipe];
+            require(widget->handleButtonDown(SDL_BUTTON_LEFT, planButton), "could not press the first recipe");
             scroll(planButton, -static_cast<int>(selectedRecipe));
+            widget->handleButtonUp(SDL_BUTTON_LEFT, planButton);
+            require(!producer->queuedUnit() && commander.getCredits() == credits,
+                    "releasing a button ordered the replacement recipe");
             click(planButton);
             require(producer->queuedUnit() == &recipe && game.LocalPlayer().getCredits() == credits - recipe.cost &&
                     producer->productionPercent() == 0, "sidebar did not start the advertised production");
@@ -675,10 +679,14 @@ void checkCity()
                     "another factory inherited the first factory's plan");
             click(cancelTraining);
 
+            require(widget->handleButtonDown(SDL_BUTTON_LEFT, planButton), "could not press the other factory plan");
             for (int attempt = 0; attempt < 10 && !producer->getStatus(STATUS_SELECTED); ++attempt)
                 keyPress(SDLK_F);
+            widget->handleButtonUp(SDL_BUTTON_LEFT, planButton);
             frame(0);
             require(producer->getStatus(STATUS_SELECTED), "could not return to the original factory");
+            require(!otherFactory->queuedUnit() && !producer->queuedUnit(),
+                    "releasing a button ordered a unit after switching factories");
             click(planButton);
             require(producer->queuedUnit() == &recipe, "original factory forgot its selected plan");
             click(cancelTraining);

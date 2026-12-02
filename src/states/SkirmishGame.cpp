@@ -48,6 +48,53 @@ public:
     }
 };
 
+struct SidebarOrderTarget {
+    std::shared_ptr<BuilderClass> builder;
+    std::size_t plan;
+    const UnitProduction* training;
+    bool held;
+    bool placing;
+
+    bool operator==(const SidebarOrderTarget&) const = default;
+};
+
+class SidebarOrderButton : public SkirmishButton
+{
+public:
+    SidebarOrderButton(const char* caption, std::function<SidebarOrderTarget()> target)
+        : SkirmishButton(caption), target_(std::move(target)) {}
+
+    bool handleButtonDown(uint8_t button, SPoint point) override
+    {
+        if (!SkirmishButton::handleButtonDown(button, point))
+            return false;
+        pressedTarget_ = target_();
+        return true;
+    }
+
+    bool handleButtonUp(uint8_t button, SPoint point, uint8_t clicks) override
+    {
+        if (button != SDL_BUTTON_LEFT)
+            return false;
+        if (pressedTarget_ && *pressedTarget_ != target_()) {
+            cancelInput();
+            return true;
+        }
+        pressedTarget_.reset();
+        return SkirmishButton::handleButtonUp(button, point, clicks);
+    }
+
+    void cancelInput() override
+    {
+        pressedTarget_.reset();
+        SkirmishButton::cancelInput();
+    }
+
+private:
+    std::function<SidebarOrderTarget()> target_;
+    std::optional<SidebarOrderTarget> pressedTarget_;
+};
+
 class SkirmishMap : public MapWidget
 {
 public:
@@ -537,7 +584,13 @@ void SkirmishGameState::draw()
     });
     m_topFrame->addChild(m_pauseButton);
 
-    m_productionButton = new SkirmishButton("");
+    const auto orderTarget = [this] {
+        auto builder = m_mapWidget->getSelectedBuilder();
+        return SidebarOrderTarget{builder, builder ? buildChoice(*builder) : 0,
+            builder ? builder->queuedUnit() : nullptr, builder && builder->trainingHeld(),
+            m_mapWidget->isPlacingBuilding()};
+    };
+    m_productionButton = new SidebarOrderButton("", orderTarget);
     m_productionButton->setSize(SPoint(124, 20));
     m_productionButton->setPosition(SPoint(8, 0));
     m_productionButton->setVisible(false);
@@ -574,7 +627,7 @@ void SkirmishGameState::draw()
     buildScrollArea->setSize(SPoint(124, 42));
     m_sideBarFrame->addChild(buildScrollArea);
 
-    m_cancelBuildButton = new SkirmishButton("Cancel training");
+    m_cancelBuildButton = new SidebarOrderButton("Cancel training", orderTarget);
     m_cancelBuildButton->setSize(SPoint(124, 20));
     m_cancelBuildButton->setPosition(SPoint(8, 22));
     m_cancelBuildButton->setVisible(false);
@@ -590,7 +643,7 @@ void SkirmishGameState::draw()
     m_sideBarFrame->addChild(m_cancelBuildButton);
 
     if (cityGame()) {
-        m_holdTrainingButton = new SkirmishButton("Hold");
+        m_holdTrainingButton = new SidebarOrderButton("Hold", orderTarget);
         m_holdTrainingButton->setSize(SPoint(60, 20));
         m_holdTrainingButton->setPosition(SPoint(8, 22));
         m_holdTrainingButton->setVisible(false);
