@@ -70,6 +70,35 @@ func check_pause(field) -> void:
     for frame in 5: await physics_frame
     check(not field.paused and field.pilot == id and field.sim_time > clock_before, "Resume lost the driver")
 
+func check_focus_pause(field) -> void:
+    var driver: int = field.pilot
+    hold_key(KEY_W, true)
+    hold_key(KEY_C, true)
+    field.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+    check(field.paused and field.pilot == driver and field.instruments.visible and not field.fire_pressed,
+        "losing focus did not pause with the same driver")
+    var deadline := Time.get_ticks_msec() + 3000
+    while field.live and field.bridge.waiting and Time.get_ticks_msec() < deadline:
+        await process_frame
+    var clock: float = field.sim_time
+    var position: Vector3 = field.actors[driver].body.position
+    field.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+    for frame in 8: await physics_frame
+    check(field.paused and field.sim_time == clock and field.actors[driver].body.position == position,
+        "regaining focus resumed play before the player chose to")
+    press_key(KEY_F6)
+    for frame in 8: await physics_frame
+    hold_key(KEY_W, false)
+    hold_key(KEY_C, false)
+    check(not field.paused and field.pilot == driver and field.sim_time > clock and
+        field.actors[driver].body.position.is_equal_approx(position) and field.crosshair.visible,
+        "resuming after focus loss reapplied held throttle or rear view")
+    hold_key(KEY_C, true)
+    await physics_frame
+    await process_frame
+    check(not field.crosshair.visible, "fresh rear-view input was ignored")
+    hold_key(KEY_C, false)
+
 func check_options(field) -> void:
     var selected: int = field.selected
     var previous_turn: float = field.mouse_turn
@@ -218,6 +247,7 @@ func check_instruments(field) -> void:
     press_key(KEY_ESCAPE)
     press_key(KEY_F6)
     await check_pause(field)
+    await check_focus_pause(field)
     press_key(KEY_F6)
     await process_frame
     var return_button: Button = field.mode_button
