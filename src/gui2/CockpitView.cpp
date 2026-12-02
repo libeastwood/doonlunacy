@@ -18,6 +18,8 @@
 namespace {
 using CockpitGeometry::Color;
 using CockpitGeometry::Triangle;
+using CockpitGeometry::Skin;
+using CockpitGeometry::UV;
 using CockpitGeometry::Vertex;
 #include "MentatMeshes.inc"
 
@@ -25,10 +27,22 @@ constexpr float groundEyeHeight = .29f; // Tile widths above the sand.
 constexpr float nearPlane = .065f;
 constexpr float viewDistance = 24.f;
 
-Vertex mix(Vertex a, Vertex b, float t)
+struct RasterVertex { Vertex point; UV uv; };
+
+RasterVertex mix(RasterVertex a, RasterVertex b, float t)
 {
-    return {a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t};
+    return {{std::lerp(a.point.x,b.point.x,t), std::lerp(a.point.y,b.point.y,t),
+             std::lerp(a.point.z,b.point.z,t)},
+            {std::lerp(a.uv.u,b.uv.u,t), std::lerp(a.uv.v,b.uv.v,t)}};
 }
+
+using PaletteRow = std::array<int16_t,256>;
+struct FacePaint {
+    const Skin* skin;
+    PaletteRow* colors;
+    float light;
+    uint8_t flat;
+};
 
 class CockpitFrame {
 public:
@@ -73,7 +87,8 @@ public:
         }
     }
 
-    void model(std::span<const Triangle> mesh, float x, float z, Vertex scale, float yaw, float lift = 0)
+    void model(std::span<const Triangle> mesh, float x, float z, Vertex scale, float yaw,
+               float lift = 0, const Skin* skin = nullptr)
     {
         const float dx = x-originX, dz = z-originZ;
         const float distance = dx*forwardX+dz*forwardZ;
@@ -82,14 +97,19 @@ public:
             std::abs(dz*forwardX-dx*forwardZ) > distance*w/(2*focal)+radius*2)
             return;
         const float cs = std::cos(yaw), sn = std::sin(yaw);
+        constexpr int shadeLevels = 16;
+        std::array<PaletteRow,shadeLevels> shadedColors;
+        if (skin)
+            for (auto& level : shadedColors) level.fill(-1);
         for (const auto& face : mesh) {
-            Vertex view[3], world[3];
+            RasterVertex view[3];
+            Vertex world[3];
             for (int i=0; i<3; ++i) {
                 auto p = face.points[i];
                 const float px = p.x*scale.x, pz = p.z*scale.z;
                 world[i] = {dx+px*cs-pz*sn, p.y*scale.y+lift-eyeHeight, dz+px*sn+pz*cs};
                 auto q = world[i];
-                view[i] = {-q.x*forwardZ+q.z*forwardX, q.y, q.x*forwardX+q.z*forwardZ};
+                view[i] = {{-q.x*forwardZ+q.z*forwardX, q.y, q.x*forwardX+q.z*forwardZ},face.uv[i]};
             }
             const auto a = world[0], b = world[1], c = world[2];
             const float nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
@@ -97,24 +117,34 @@ public:
             const float nz=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
             if (nx*a.x+ny*a.y+nz*a.z >= 0) continue;
             const float len = std::sqrt(nx*nx+ny*ny+nz*nz);
-            const float light = .65f+.35f*std::max(0.f,(ny*.84f-nx*.48f-nz*.25f)/len);
-            const auto color = SDL_MapSurfaceRGB(palette, face.color.r*light, face.color.g*light, face.color.b*light);
-            Vertex polygon[4];
+            const float lighting = std::clamp((ny*.84f-nx*.48f-nz*.25f)/len,0.f,1.f);
+            FacePaint paint{skin,nullptr,.65f+.35f*lighting,0};
+            if (skin) {
+                const int shade = std::lround(lighting*(shadeLevels-1));
+                paint.colors = &shadedColors[shade];
+                paint.light = .65f+.35f*shade/(shadeLevels-1);
+            } else {
+                paint.flat = SDL_MapSurfaceRGB(palette, face.color.r*paint.light,
+                                                face.color.g*paint.light, face.color.b*paint.light);
+            }
+            RasterVertex polygon[4];
             int count = 0;
             for (int i=0; i<3; ++i) {
                 const auto p = view[(i+2)%3], q = view[i];
-                if ((p.z < nearPlane) != (q.z < nearPlane))
-                    polygon[count++] = mix(p,q,(nearPlane-p.z)/(q.z-p.z));
-                if (q.z >= nearPlane) polygon[count++] = q;
+                if ((p.point.z < nearPlane) != (q.point.z < nearPlane))
+                    polygon[count++] = mix(p,q,(nearPlane-p.point.z)/(q.point.z-p.point.z));
+                if (q.point.z >= nearPlane) polygon[count++] = q;
             }
             for (int i=0; i<count; ++i) {
-                auto& p = polygon[i];
+                auto& [p,uv] = polygon[i];
                 p.z = 1.f/p.z;
                 p.x = w*.5f + focal*p.x*p.z;
                 p.y = horizon - focal*p.y*p.z;
+                uv.u *= p.z;
+                uv.v *= p.z;
             }
             for (int i=2; i<count; ++i)
-                raster(polygon[0], polygon[i-1], polygon[i], color);
+                raster(polygon[0], polygon[i-1], polygon[i], paint);
         }
     }
 
@@ -159,8 +189,11 @@ private:
     std::vector<uint8_t> pixels;
     std::vector<float> depth;
 
-    void raster(Vertex a, Vertex b, Vertex c, uint8_t color)
+    void raster(RasterVertex first, RasterVertex second, RasterVertex third, FacePaint paint)
     {
+        const auto [a,uvA] = first;
+        const auto [b,uvB] = second;
+        const auto [c,uvC] = third;
         const auto edge = [](Vertex p, Vertex q, float x, float y) {
             return (q.x-p.x)*(y-p.y)-(q.y-p.y)*(x-p.x);
         };
@@ -176,7 +209,22 @@ private:
                 const float t = 1-u-v, reciprocal = u*a.z+v*b.z+t*c.z;
                 if (u>=0 && v>=0 && t>=0 && reciprocal>depth[y*w+x]) {
                     depth[y*w+x] = reciprocal;
-                    pixels[y*w+x] = color;
+                    if (!paint.skin) {
+                        pixels[y*w+x] = paint.flat;
+                        continue;
+                    }
+                    const auto& skin = *paint.skin;
+                    const float textureU = (u*uvA.u+v*uvB.u+t*uvC.u)/reciprocal;
+                    const float textureV = (u*uvA.v+v*uvB.v+t*uvC.v)/reciprocal;
+                    const int tx = std::clamp(int(textureU*skin.width),0,skin.width-1);
+                    const int ty = std::clamp(int(textureV*skin.height),0,skin.height-1);
+                    const auto index = skin.pixels[ty*skin.width+tx];
+                    auto& color = (*paint.colors)[index];
+                    if (color < 0) {
+                        const auto rgb = skin.palette[index];
+                        color = SDL_MapSurfaceRGB(palette,rgb.r*paint.light,rgb.g*paint.light,rgb.b*paint.light);
+                    }
+                    pixels[y*w+x] = uint8_t(color);
                 }
             }
     }
@@ -233,7 +281,7 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
                 const auto& shape = CockpitGeometry::silhouette(*obj);
                 const float size = obj->hasAttribute(OBJECT_WEAPON) ? 1.f : float(obj->getSize().x)/BLOCKSIZE;
                 frame.model(shape.triangles,x,z,{size*shape.scale.x,size*shape.scale.y,size*shape.scale.z},
-                            CockpitGeometry::heading(*obj),CockpitGeometry::lift(*obj));
+                            CockpitGeometry::heading(*obj),CockpitGeometry::lift(*obj),&shape.skin);
             }
         }
     frame.present(dest,viewport);

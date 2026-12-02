@@ -364,7 +364,9 @@ To export the same models for Blender or Godot, run
 
 Both cockpits use 3D geometry throughout. The four modeled objects retain
 their detailed meshes. Other actors use solid shapes extruded from their
-local Mentat cutouts or their overhead sprites. Projectiles use meshes
+local Mentat cutouts or their overhead sprites. The original crop becomes
+a UV texture on the faces. The exposed edges use adjacent colors from
+the same artwork. Projectiles use meshes
 derived from their sprites, aligned with their direction of flight and
 raised to the height of the weapon that fired them. The Godot strategy map
 still uses the native sprites with MMPX at higher zoom levels when available.

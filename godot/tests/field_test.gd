@@ -738,6 +738,13 @@ func check_map_orders(field) -> void:
         var yard: Dictionary = field.actors.values().filter(func(a): return a.kind == "Const Yard")[0]
         check(yard.get("cockpit_mesh", false) and yard.visual.visible and not yard.sprite.visible,
             "cockpit did not display the construction yard's solid Mentat silhouette")
+        var skin: Texture2D = yard.visual.material_override.albedo_texture
+        check(skin != null and skin.get_width() > 40 and skin.get_image().has_mipmaps(),
+            "construction yard did not load its full-resolution Mentat skin")
+        var surface: Array = yard.visual.mesh.surface_get_arrays(0)
+        var uv: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+        check(uv.size() == surface[Mesh.ARRAY_VERTEX].size() and not uv.is_empty() and uv.count(uv[0]) < uv.size(),
+            "Mentat skin is missing projected texture coordinates")
         await check_trigger_tap(field)
         press_key(KEY_ESCAPE)
     start_follow(field, soldier)

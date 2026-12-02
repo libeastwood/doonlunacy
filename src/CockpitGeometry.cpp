@@ -13,6 +13,45 @@ namespace CockpitGeometry {
 namespace {
 constexpr int resolution = 40;
 
+Skin makeSkin(const Image& art, int left, int top, int width, int height)
+{
+    Skin skin;
+    skin.width = width;
+    skin.height = height;
+    const auto palette = art.getPalette();
+    for (size_t i = 0; i < std::min(skin.palette.size(),static_cast<size_t>(palette.size())); ++i) {
+        const auto color = palette[i];
+        skin.palette[i] = {color.r,color.g,color.b};
+    }
+    skin.pixels.resize(width*height);
+    std::vector<int> frontier;
+    frontier.reserve(skin.pixels.size());
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const int offset = y*width+x;
+            if ((skin.pixels[offset] = art.getPixel(UPoint(left+x,top+y))) != 0)
+                frontier.push_back(offset);
+        }
+
+    // Extend colors into the mask without adding geometry. This keeps coarse
+    // silhouette edges and texture filtering from pulling in black pixels.
+    for (size_t i = 0; i < frontier.size(); ++i) {
+        const int offset = frontier[i];
+        const int x = offset%width, y = offset/width;
+        const auto fill = [&](int neighbor) {
+            if (skin.pixels[neighbor] == 0) {
+                skin.pixels[neighbor] = skin.pixels[offset];
+                frontier.push_back(neighbor);
+            }
+        };
+        if (x > 0) fill(offset-1);
+        if (x+1 < width) fill(offset+1);
+        if (y > 0) fill(offset-width);
+        if (y+1 < height) fill(offset+width);
+    }
+    return skin;
+}
+
 Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building, bool projectile)
 {
     Silhouette result;
@@ -31,6 +70,7 @@ Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building
     const int artWidth = right - left + 1;
     const int artHeight = bottom - top + 1;
     const int step = (std::max(artWidth,artHeight) + resolution - 1) / resolution;
+    result.skin = makeSkin(art,left,top,artWidth,artHeight);
     const int columns = (artWidth + step - 1) / step;
     const int rows = (artHeight + step - 1) / step;
     std::vector<uint8_t> mask(columns * rows);
@@ -51,22 +91,24 @@ Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building
                 }
         }
 
-    const auto palette = art.getPalette();
     const auto indexAt = [&](int x, int y) {
         return x >= 0 && x < columns && y >= 0 && y < rows ? mask[y*columns+x] : uint8_t{};
     };
-    const auto point = [&](int x, int y, float depth) {
-        const float u = float(std::min(x*step,artWidth)) / artWidth;
-        const float v = float(std::min(y*step,artHeight)) / artHeight;
-        // This rotation preserves the winding when mapping a side profile
-        // into an overhead sprite's horizontal plane.
-        return upright ? Vertex{u-.5f,1.f-v,depth-.5f} : Vertex{u-.5f,depth,v-.5f};
+    const auto uv = [&](int x, int y) -> UV {
+        return {float(std::min(x*step,artWidth))/artWidth,
+                float(std::min(y*step,artHeight))/artHeight};
     };
-    const auto quad = [&](Vertex a, Vertex b, Vertex c, Vertex d, uint8_t index) {
-        const auto rgb = palette[index];
-        const Color color{rgb.r,rgb.g,rgb.b};
-        result.triangles.push_back({{a,b,c},color});
-        result.triangles.push_back({{a,c,d},color});
+    struct Corner { Vertex point; UV uv; };
+    const auto corner = [&](int x, int y, float depth) -> Corner {
+        const auto [u,v] = uv(x,y);
+        // Rotate the side profile into the horizontal plane for overhead art.
+        const Vertex point = upright ? Vertex{u-.5f,1.f-v,depth-.5f} : Vertex{u-.5f,depth,v-.5f};
+        return {point,{u,v}};
+    };
+    const auto quad = [&](Corner a, Corner b, Corner c, Corner d, uint8_t index) {
+        const auto color = result.skin.palette[index];
+        result.triangles.push_back({{a.point,b.point,c.point},color,{a.uv,b.uv,c.uv}});
+        result.triangles.push_back({{a.point,c.point,d.point},color,{a.uv,c.uv,d.uv}});
     };
     for (int y = 0; y < rows; ++y)
         for (int x = 0; x < columns; ++x) {
@@ -75,17 +117,26 @@ Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building
             if (indexAt(x-1,y) != color) {
                 int end = x + 1;
                 while (indexAt(end,y) == color) ++end;
-                quad(point(x,y,0),point(end,y,0),point(end,y+1,0),point(x,y+1,0),color);
-                quad(point(x,y,1),point(x,y+1,1),point(end,y+1,1),point(end,y,1),color);
+                quad(corner(x,y,0),corner(end,y,0),corner(end,y+1,0),corner(x,y+1,0),color);
+                quad(corner(x,y,1),corner(x,y+1,1),corner(end,y+1,1),corner(end,y,1),color);
             }
-            const auto a = point(x,y,0), b = point(x+1,y,0);
-            const auto c = point(x+1,y+1,0), d = point(x,y+1,0);
-            const auto e = point(x,y,1), f = point(x+1,y,1);
-            const auto g = point(x+1,y+1,1), h = point(x,y+1,1);
-            if (!indexAt(x,y-1)) quad(a,e,f,b,color);
-            if (!indexAt(x+1,y)) quad(b,f,g,c,color);
-            if (!indexAt(x,y+1)) quad(c,g,h,d,color);
-            if (!indexAt(x-1,y)) quad(d,h,e,a,color);
+            const auto a = corner(x,y,0), b = corner(x+1,y,0);
+            const auto c = corner(x+1,y+1,0), d = corner(x,y+1,0);
+            const auto e = corner(x,y,1), f = corner(x+1,y,1);
+            const auto g = corner(x+1,y+1,1), h = corner(x,y+1,1);
+            const auto edge = [&](Corner a, Corner b, Corner c, Corner d, UV inset) {
+                a.uv.u += inset.u; a.uv.v += inset.v;
+                b.uv.u += inset.u; b.uv.v += inset.v;
+                c.uv.u += inset.u; c.uv.v += inset.v;
+                d.uv.u += inset.u; d.uv.v += inset.v;
+                quad(a,b,c,d,color);
+            };
+            const float insetU = (b.uv.u-a.uv.u)*.5f;
+            const float insetV = (d.uv.v-a.uv.v)*.5f;
+            if (!indexAt(x,y-1)) edge(a,e,f,b,{0,insetV});
+            if (!indexAt(x+1,y)) edge(b,f,g,c,{-insetU,0});
+            if (!indexAt(x,y+1)) edge(c,g,h,d,{0,-insetV});
+            if (!indexAt(x-1,y)) edge(d,h,e,a,{insetU,0});
         }
 
     const float ratio = float(artHeight) / artWidth;

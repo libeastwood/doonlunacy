@@ -1426,9 +1426,16 @@ func apply_snapshot(data: Dictionary) -> void:
         sheets[key] = [unpack_texture(row), maxi(1, int(row[0]) / maxi(1, int(row[2]))), smooth]
         if variants.size() > 2 and variants[2] is Dictionary:
             var geometry: Dictionary = variants[2]
-            var mesh := unpack_cockpit_mesh(str(geometry.triangles).hex_decode())
+            var mesh := unpack_cockpit_mesh(str(geometry.triangles).hex_decode(),
+                str(geometry.get("uvs", "")).hex_decode())
             if mesh != null:
-                cockpit_meshes[key] = [mesh, Vector3(geometry.scale[0], geometry.scale[1], geometry.scale[2])]
+                var skin: Texture2D = unpack_texture(geometry.skin, true) if geometry.has("skin") else null
+                cockpit_meshes[key] = {
+                    "mesh": mesh,
+                    "scale": Vector3(geometry.scale[0], geometry.scale[1], geometry.scale[2]),
+                    "skin": skin,
+                    "material": null,
+                }
     if data.has("map"):
         live_origin = Vector3(data.start[0],0,data.start[1])*TILE
         terrain.material_override.set_shader_parameter("has_spice",false)
@@ -1576,8 +1583,9 @@ func refresh_tile(multi: MultiMesh, index: int, x: int, y: int, code: int, tile_
     multi.set_instance_transform(index,transform3)
     multi.set_instance_custom_data(index,Color(float(tile_index)/1024.0,1.0 if code==5 else 0.0,0,0))
 
-func unpack_texture(row: Array) -> ImageTexture:
+func unpack_texture(row: Array, mipmaps := false) -> ImageTexture:
     var image := Image.create_from_data(int(row[0]),int(row[1]),false,Image.FORMAT_RGBA8,str(row[3]).hex_decode())
+    if mipmaps: image.generate_mipmaps()
     return ImageTexture.create_from_image(image)
 
 func attach_sprite(a: Dictionary, key: String) -> void:
@@ -1596,22 +1604,29 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     a["sprite"] = sprite
     a["sheet"] = sheet
 
-func unpack_cockpit_mesh(bytes: PackedByteArray) -> ArrayMesh:
+func unpack_cockpit_mesh(bytes: PackedByteArray, uv_bytes: PackedByteArray) -> ArrayMesh:
     # Three normalized XYZ vertices plus RGB make one 12-byte triangle.
     if bytes.is_empty() or bytes.size() % 12 != 0: return null
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
     var colors := PackedColorArray()
+    var uv := PackedVector2Array()
+    var textured := uv_bytes.size() == bytes.size()
     vertices.resize(bytes.size() / 4)
+    if textured: uv.resize(vertices.size())
     normals.resize(vertices.size())
     colors.resize(vertices.size())
     for offset in range(0, bytes.size(), 12):
         var index := offset / 4
         for point in 3:
             # Godot's front-face winding is clockwise.
-            var source := offset + (3 - point) % 3 * 3
+            var corner := (3 - point) % 3
+            var source := offset + corner * 3
             vertices[index + point] = Vector3(bytes[source] / 255.0 - .5,
                 bytes[source + 1] / 255.0, bytes[source + 2] / 255.0 - .5)
+            if textured:
+                var texel := offset + corner * 4
+                uv[index + point] = Vector2(uv_bytes.decode_u16(texel), uv_bytes.decode_u16(texel + 2)) / 65535.0
         var normal := (vertices[index + 2] - vertices[index]).cross(
             vertices[index + 1] - vertices[index]).normalized()
         var color := Color8(bytes[offset + 9], bytes[offset + 10], bytes[offset + 11])
@@ -1623,18 +1638,30 @@ func unpack_cockpit_mesh(bytes: PackedByteArray) -> ArrayMesh:
     arrays[Mesh.ARRAY_VERTEX] = vertices
     arrays[Mesh.ARRAY_NORMAL] = normals
     arrays[Mesh.ARRAY_COLOR] = colors
+    if textured: arrays[Mesh.ARRAY_TEX_UV] = uv
     var mesh := ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
     return mesh
 
 func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
     if not cockpit_meshes.has(key): return
-    var shape: Array = cockpit_meshes[key]
+    var shape: Dictionary = cockpit_meshes[key]
     var projectile: bool = a.kind == "Projectile"
     var visual: MeshInstance3D = a.visual
-    visual.mesh = shape[0]
-    visual.scale = shape[1] * (TILE if projectile else a.size)
-    visual.material_override = projectile_material if projectile else silhouette_material
+    visual.mesh = shape.mesh
+    visual.scale = shape.scale * (TILE if projectile else a.size)
+    if shape.material == null:
+        var base := projectile_material if projectile else silhouette_material
+        if shape.skin != null:
+            var skin_material := base.duplicate() as StandardMaterial3D
+            skin_material.albedo_texture = shape.skin
+            skin_material.vertex_color_use_as_albedo = false
+            skin_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+            skin_material.texture_repeat = false
+            shape.material = skin_material
+        else:
+            shape.material = base
+    visual.material_override = shape.material
     if projectile:
         visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     a.cockpit_mesh = true

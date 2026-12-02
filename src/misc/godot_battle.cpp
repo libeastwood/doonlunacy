@@ -83,9 +83,15 @@ void emitMmpx(std::ostream& out, const Image& sheet, int width)
 // vertex bytes. The map atlas and cockpit mesh are each sent once per sheet.
 void emitCockpitMesh(std::ostream& out, const CockpitGeometry::Silhouette& mesh)
 {
-    std::string bytes;
+    std::string bytes, uvs;
     bytes.reserve(mesh.triangles.size()*24);
+    uvs.reserve(mesh.triangles.size()*24);
     const auto coordinate = [](float v) { return uint8_t(std::lround(v*255.f)); };
+    const auto texCoord = [&](float v) {
+        const auto fixed = uint16_t(std::lround(v*65535.f));
+        hexByte(uvs,uint8_t(fixed));
+        hexByte(uvs,uint8_t(fixed >> 8));
+    };
     for (const auto& triangle : mesh.triangles) {
         for (const auto& point : triangle.points) {
             hexByte(bytes,coordinate(point.x+.5f));
@@ -95,9 +101,27 @@ void emitCockpitMesh(std::ostream& out, const CockpitGeometry::Silhouette& mesh)
         hexByte(bytes,triangle.color.r);
         hexByte(bytes,triangle.color.g);
         hexByte(bytes,triangle.color.b);
+        for (const auto& uv : triangle.uv) {
+            texCoord(uv.u);
+            texCoord(uv.v);
+        }
     }
     out << "{\"scale\":[" << mesh.scale.x << ',' << mesh.scale.y << ',' << mesh.scale.z
-        << "],\"triangles\":" << std::quoted(bytes) << '}';
+        << "],\"triangles\":" << std::quoted(bytes);
+    if (!mesh.skin.pixels.empty()) {
+        std::string pixels;
+        pixels.reserve(mesh.skin.pixels.size()*8);
+        for (const auto index : mesh.skin.pixels) {
+            const auto color = mesh.skin.palette[index];
+            hexByte(pixels,color.r);
+            hexByte(pixels,color.g);
+            hexByte(pixels,color.b);
+            hexByte(pixels,255);
+        }
+        out << ",\"uvs\":" << std::quoted(uvs) << ",\"skin\":[" << mesh.skin.width << ','
+            << mesh.skin.height << ',' << mesh.skin.width << ',' << std::quoted(pixels) << ']';
+    }
+    out << '}';
 }
 
 // Measure the two horizontal world axes independently from east- and
