@@ -132,6 +132,11 @@ class Settings: public Singleton<Settings>
         local["config"]["city_plane_purchase"] = enabled;
         m_updated = true;
     }
+    bool cityPlaneFreePerAirport() const { return python::extract<bool>(local["config"]["city_plane_free_per_airport"]); }
+    void setCityPlaneFreePerAirport(bool enabled) {
+        local["config"]["city_plane_free_per_airport"] = enabled;
+        m_updated = true;
+    }
     bool cityPlaneBuildTime() const { return python::extract<bool>(local["config"]["city_plane_build_time"]); }
     void setCityPlaneBuildTime(bool enabled) {
         local["config"]["city_plane_build_time"] = enabled;

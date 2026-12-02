@@ -140,6 +140,13 @@ build. For immediate delivery, open Options during a city game and switch City
 planes to instant. New orders then need a clear runway. Turn Plane purchases off to keep new airplane orders
 from being placed. Both choices carry over
 to your next single-player city game.
+Each powered airport also supplies a free plane. A newly built airport is ready
+at once, while an airport present at mission start waits five game minutes.
+A launch needs a clear runway. Each house can have one free plane per airport.
+A replacement becomes available five game minutes after the last free launch
+from that airport if the house has room. Choose "Free plane: per house" in
+Options to share one plane across the house. Each free launch then restarts
+the five-minute wait at every airport belonging to that house.
 
 The city clock has 48 days per 120-second year. Tax and expenses settle daily.
 The HUD shows population and the house tax rate. Tax - and Tax + adjust it

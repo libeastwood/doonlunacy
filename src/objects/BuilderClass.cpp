@@ -4,6 +4,7 @@
 #include "PythonObjects.h"
 #include <string_view>
 #include "objects/BuilderClass.h"
+#include "objects/AirUnit.h"
 #include "objects/RefineryClass.h"
 
 namespace {
@@ -39,6 +40,14 @@ BuilderClass::BuilderClass(const PlayerClass& newOwner, const std::string& struc
         for (const auto& row : getPyObjectVector<python::object>(plans))
             m_units.push_back({python::extract<std::string>(row[0]), python::extract<int>(row[1]),
                                python::extract<float>(row[2]), python::extract<std::string>(row[3])});
+        if (structureName == "Airport" && std::any_of(m_units.begin(), m_units.end(),
+                [](const auto& plan) { return plan.unit == "City Airplane"; })) {
+            const auto definition = DataCache::Instance()->getPyObject("objects", structureName);
+            if (PyObject_HasAttrString(definition.ptr(), "free_plane_seconds")) {
+                m_freePlaneInterval = python::extract<float>(definition.attr("free_plane_seconds"));
+                m_freePlaneWait = m_freePlaneInterval;
+            }
+        }
     } else if (const auto* recipe = productionFor(structureName))
         m_units.push_back(*recipe);
     if ((!mission && !city) || structureName != "Const Yard" || (!city && newOwner.getHouse() > HOUSE_HARKONNEN))
@@ -221,6 +230,8 @@ bool BuilderClass::placeBuilding(PlayerClass& player, SPoint tile, std::size_t o
         return false;
     player.spendCredits(plan.cost);
     static_cast<StructureClass&>(*structure).setJustPlaced();
+    if (auto* airport = dynamic_cast<BuilderClass*>(structure.get()); airport && airport->m_freePlaneInterval > 0)
+        airport->m_freePlaneWait = 0;
     if (auto* refinery = dynamic_cast<RefineryClass*>(structure.get()))
         refinery->requestHarvester();
     return true;
@@ -233,7 +244,7 @@ SPoint BuilderClass::airportRunway() const
     return getOwner().getMap()->cellExists(runway) ? runway : centre;
 }
 
-bool BuilderClass::launchCityAirplane()
+bool BuilderClass::launchCityAirplane(bool freePlane)
 {
     const auto runway = airportRunway();
     auto* map = getOwner().getMap();
@@ -242,27 +253,72 @@ bool BuilderClass::launchCityAirplane()
     auto plane = std::dynamic_pointer_cast<UnitClass>(getOwner().placeUnit("City Airplane", runway));
     if (!plane)
         return false;
+    if (freePlane) {
+        auto* aircraft = dynamic_cast<AirUnit*>(plane.get());
+        if (!aircraft) {
+            GameMan::Instance()->removeObject(plane->getObjectID());
+            return false;
+        }
+        aircraft->markFreeCityPlane();
+    }
     const bool westbound = runway.x > map->w - 20;
     plane->setAngle(westbound ? LEFT : RIGHT);
     plane->setDestination(SPoint(westbound ? 0 : map->w - 1, runway.y) * BLOCKSIZE + BLOCKSIZE / 2);
     return true;
 }
 
+void BuilderClass::updateFreeCityPlane(float dt)
+{
+    if (m_freePlaneInterval <= 0 || dt <= 0)
+        return;
+    m_freePlaneWait -= dt;
+    if (m_freePlaneWait > 0)
+        return;
+    m_freePlaneWait = 5; // Retry at the city aircraft tick when power, capacity or runway is unavailable.
+    auto& game = *GameMan::Instance();
+    if (!game.cityHasPower(getOwner().getHouse()))
+        return;
+    std::vector<BuilderClass*> airports;
+    int freePlanes = 0;
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group) {
+        if (!(group->first & (OBJECT_AIRUNIT | OBJECT_BUILDER)))
+            continue;
+        for (const auto& [id, object] : group->second) {
+            if (object->getOwner() != getOwner() || object->getStatus(STATUS_DESTROYED))
+                continue;
+            if (auto* airport = dynamic_cast<BuilderClass*>(object.get()); airport && airport->m_freePlaneInterval > 0)
+                airports.push_back(airport);
+            else if (const auto* plane = dynamic_cast<const AirUnit*>(object.get()); plane && plane->isFreeCityPlane())
+                ++freePlanes;
+        }
+    }
+    const bool perAirport = game.cityPlaneFreePerAirport();
+    const int allowance = perAirport ? static_cast<int>(airports.size()) : 1;
+    if (freePlanes >= allowance || !launchCityAirplane(true))
+        return;
+    if (perAirport)
+        m_freePlaneWait = m_freePlaneInterval;
+    else
+        for (auto* airport : airports)
+            airport->m_freePlaneWait = airport->m_freePlaneInterval;
+}
+
 void BuilderClass::update(float dt)
 {
     StructureClass::update(dt);
-    if (!m_producing || getStatus(STATUS_DESTROYED))
+    if (getStatus(STATUS_DESTROYED))
         return;
-
-    m_trainingTime = std::max(0.0f, m_trainingTime - dt);
-    if (m_trainingTime > 0)
-        return;
-
-    const auto& unit = m_units[m_queuedOption].unit;
-    const bool deployed = unit == "City Airplane" && getObjectName() == "Airport"
-        ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
-    if (deployed)
-        m_producing = false;
+    if (m_producing) {
+        m_trainingTime = std::max(0.0f, m_trainingTime - dt);
+        if (m_trainingTime == 0) {
+            const auto& unit = m_units[m_queuedOption].unit;
+            const bool deployed = unit == "City Airplane" && getObjectName() == "Airport"
+                ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
+            if (deployed)
+                m_producing = false;
+        }
+    }
+    updateFreeCityPlane(dt);
 }
 
 // vim:ts=8:sw=4:et

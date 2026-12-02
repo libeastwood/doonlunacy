@@ -121,6 +121,7 @@ void GameMan::Clear()
     m_cityPrices.clear();
     m_cityClock = 0;
     m_cityPlanePurchase = true;
+    m_cityPlaneFreePerAirport = true;
     m_cityPlaneBuildTime = true;
     m_cityRoads.clear();
     m_districts.clear();

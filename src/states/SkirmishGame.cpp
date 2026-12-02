@@ -217,6 +217,7 @@ bool SkirmishGameState::loadScenario()
     if (cityGame()) {
         game->setCityPlaneBuildTime(Settings::Instance()->cityPlaneBuildTime());
         game->setCityPlanePurchase(Settings::Instance()->cityPlanePurchase());
+        game->setCityPlaneFreePerAirport(Settings::Instance()->cityPlaneFreePerAirport());
     }
 
     // Maps with only one side can still serve as practice or editor maps.
