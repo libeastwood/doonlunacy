@@ -61,27 +61,34 @@ struct SidebarOrderTarget {
 class SidebarOrderButton : public SkirmishButton
 {
 public:
-    SidebarOrderButton(const char* caption, std::function<SidebarOrderTarget()> target)
-        : SkirmishButton(caption), target_(std::move(target)) {}
+    SidebarOrderButton(const char* caption, std::function<SidebarOrderTarget()> target,
+                       std::function<void()> rightClick = {})
+        : SkirmishButton(caption), target_(std::move(target)), rightClick_(std::move(rightClick)) {}
 
     bool handleButtonDown(uint8_t button, SPoint point) override
     {
-        if (!SkirmishButton::handleButtonDown(button, point))
+        if (button != SDL_BUTTON_LEFT && !(button == SDL_BUTTON_RIGHT && rightClick_))
             return false;
+        if (!BoringButton::handleButtonDown(button, point))
+            return false;
+        pressedButton_ = button;
         pressedTarget_ = target_();
         return true;
     }
 
     bool handleButtonUp(uint8_t button, SPoint point, uint8_t clicks) override
     {
-        if (button != SDL_BUTTON_LEFT)
+        if (!m_pressed || button != pressedButton_)
             return false;
-        if (pressedTarget_ && *pressedTarget_ != target_()) {
-            cancelInput();
-            return true;
+        const bool activate = visible() && enabled() && contains(point) && *pressedTarget_ == target_();
+        cancelInput();
+        if (activate) {
+            if (button == SDL_BUTTON_RIGHT)
+                rightClick_();
+            else
+                onClick();
         }
-        pressedTarget_.reset();
-        return SkirmishButton::handleButtonUp(button, point, clicks);
+        return contains(point);
     }
 
     void cancelInput() override
@@ -92,7 +99,9 @@ public:
 
 private:
     std::function<SidebarOrderTarget()> target_;
+    std::function<void()> rightClick_;
     std::optional<SidebarOrderTarget> pressedTarget_;
+    uint8_t pressedButton_ = 0;
 };
 
 class SkirmishMap : public MapWidget
@@ -527,7 +536,7 @@ void SkirmishGameState::updateProductionButton()
     bool available = false;
     if (construction) {
         const auto& plan = builder->constructionOptions()[choice];
-        available = builder->canBuild(choice) && !placing;
+        available = placing ? cityGame() : builder->canBuild(choice);
         if (m_mapWidget->isLayingRoad())
             caption = "Lay road";
         else if (placing)
@@ -537,8 +546,10 @@ void SkirmishGameState::updateProductionButton()
     }
     else if (builder->isExitBlocked())
         caption = "Exit blocked";
-    else if (const auto* queued = builder->queuedUnit())
+    else if (const auto* queued = builder->queuedUnit()) {
         caption = queued->unit + " " + std::to_string(builder->productionPercent()) + "%";
+        available = showHold;
+    }
     else if (const auto* reason = builder->airportOrderBlock())
         caption = reason;
     else if (!builder->hasPrerequisite(*recipe))
@@ -590,7 +601,19 @@ void SkirmishGameState::draw()
             builder ? builder->queuedUnit() : nullptr, builder && builder->trainingHeld(),
             m_mapWidget->isPlacingBuilding()};
     };
-    m_productionButton = new SidebarOrderButton("", orderTarget);
+    const auto rightClickOrder = [this] {
+        const auto builder = m_mapWidget->getSelectedBuilder();
+        if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder && builder->canHoldTraining()) {
+            auto& player = GameMan::Instance()->LocalPlayer();
+            if (builder->trainingHeld())
+                builder->cancelUnitProduction(player);
+            else
+                builder->setTrainingHeld(player, true);
+            updateProductionButton();
+        }
+    };
+    m_productionButton = cityGame() ? new SidebarOrderButton("", orderTarget, rightClickOrder)
+                                    : new SidebarOrderButton("", orderTarget);
     m_productionButton->setSize(SPoint(124, 20));
     m_productionButton->setPosition(SPoint(8, 0));
     m_productionButton->setVisible(false);
@@ -602,7 +625,11 @@ void SkirmishGameState::draw()
         const auto builder = m_mapWidget->getSelectedBuilder();
         if (!m_paused && m_outcome == SkirmishOutcome::Ongoing && builder) {
             const auto choice = buildChoice(*builder);
-            if (builder->canBuild(choice))
+            if (cityGame() && m_mapWidget->isPlacingBuilding())
+                m_mapWidget->cancelBuildingPlacement();
+            else if (cityGame() && builder->trainingHeld())
+                builder->setTrainingHeld(GameMan::Instance()->LocalPlayer(), false);
+            else if (builder->canBuild(choice))
                 m_mapWidget->beginBuildingPlacement(builder->getObjectID(), choice);
             else if (builder->constructionOptions().empty())
                 builder->queueUnit(GameMan::Instance()->LocalPlayer(), choice);
