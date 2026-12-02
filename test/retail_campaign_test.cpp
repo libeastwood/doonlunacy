@@ -47,6 +47,18 @@ void click(SPoint point)
             "unhandled campaign click at " + std::to_string(point.x) + "," + std::to_string(point.y));
 }
 
+void mouseButton(SDL_EventType type, uint8_t button, SPoint point)
+{
+    SDL_Event event{};
+    event.type = type;
+    event.button.button = button;
+    event.button.x = point.x;
+    event.button.y = point.y;
+    event.button.clicks = 1;
+    require(SDL_PushEvent(&event), "could not send mouse button input");
+    Application::Instance()->HandleEvents();
+}
+
 void scroll(SPoint point, int steps, SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_NORMAL)
 {
     SDL_Event event{};
@@ -361,7 +373,17 @@ void checkCity()
                     "sidebar cancellation left the road tool active");
             keyPress(SDLK_G);
             frame();
-            click(SPoint(screen.x - 72, sidebarY + 10));
+            click(planButton);
+            expectOutline(tile, COLOUR_LIGHTGREEN);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, planButton);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, planButton);
+            require(yard->getStatus(STATUS_SELECTED), "leaving placement deselected the yard");
+            click(pixel);
+            require(map->getCell(tile)->roadOwner() < 0 && player.getCredits() == beforeRoad,
+                    "clicking the active road plan left placement armed");
+            keyPress(SDLK_G);
+            frame();
+            click(planButton);
             expectOutline(tile, COLOUR_LIGHTGREEN);
             keyPress(SDLK_F6);
             widget->handleButtonDown(SDL_BUTTON_LEFT, pixel);
@@ -624,24 +646,33 @@ void checkCity()
             require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");
             const SPoint holdTraining(screen.x - 106, sidebarY + 32);
             const SPoint cancelTraining(screen.x - 42, sidebarY + 32);
-            click(holdTraining);
+            const auto clickOrder = [&](uint8_t button) {
+                mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, button, planButton);
+                mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, button, planButton);
+            };
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_RIGHT, planButton);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_RIGHT, holdTraining);
+            require(!producer->trainingHeld(), "releasing outside the order held production");
+            clickOrder(SDL_BUTTON_RIGHT);
             frame(recipe.seconds);
             require(producer->trainingHeld() && producer->productionPercent() == progressPercent,
                     "sidebar Hold did not keep the active order at the same progress");
-            click(holdTraining);
+            clickOrder(SDL_BUTTON_LEFT);
             frame(initialDuration * .25f);
             const int resumedPercent = producer->productionPercent();
             require(!producer->trainingHeld() && resumedPercent >= 74 && resumedPercent <= 75,
                     "sidebar Resume did not continue the same production order");
             click(holdTraining);
             keyPress(SDLK_F6);
+            clickOrder(SDL_BUTTON_RIGHT);
+            clickOrder(SDL_BUTTON_LEFT);
             frame(recipe.seconds);
             require(producer->trainingHeld() && producer->productionPercent() == resumedPercent,
                     "pausing the game disturbed the held order");
             keyPress(SDLK_F6);
             const int beforeCancel = commander.getCredits();
             const int spiceBeforeCancel = commander.getStoredSpice();
-            click(cancelTraining); // Cancel the held order.
+            clickOrder(SDL_BUTTON_RIGHT); // Cancel the held order.
             require(!producer->isProducingUnit() && !producer->trainingHeld() &&
                     commander.getCredits() == beforeCancel + recipe.cost &&
                     commander.getStoredSpice() == spiceBeforeCancel + spentSpice,
@@ -650,6 +681,10 @@ void checkCity()
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->queuedUnit() == &recipe && commander.getCredits() == beforeCancel,
                     "producer did not reopen after cancellation");
+            click(holdTraining);
+            require(producer->trainingHeld(), "dedicated Hold button did not suspend production");
+            click(holdTraining);
+            require(!producer->trainingHeld(), "dedicated Resume button did not resume production");
             frame(initialDuration * .25f);
             require(std::abs(producer->productionPercent() - 25) <= 1, "factory missed its first quarter");
             producer->handleDamage(producer->getHealth() / 2);

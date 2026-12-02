@@ -122,7 +122,7 @@ The shortcuts select a building without moving the camera.
 Select a Construction Yard. In the right sidebar, use Previous and Next or scroll
 over the plan controls to choose a plan. Click its name and price, then click the map to build. The
 outline is green on a valid site and red on a blocked site. Click Cancel placement,
-right-click the map or press Escape to leave placement and keep the selected plan. A zone costs 100
+click the active plan again, right-click the map or press Escape to leave placement and keep the selected plan. A zone costs 100
 credits and occupies a two-by-two plot. It can extend onto sand if some rock
 anchors it. Roads cost 10 credits, extend your construction reach, and allow
 vehicles through. With a yard selected, Shift+R activates the road tool. Drag
@@ -134,7 +134,9 @@ industry. Parks raise local land value. Police funding affects both coverage
 and expenses.
 In city games, a factory at half health trains units at half speed. Damage
 during production slows the remaining work. Click Hold in the sidebar to
-suspend the order and Resume to continue from the same progress. At full
+suspend the order and Resume to continue from the same progress. You can also
+right-click the unit being trained to hold it. Left-click the held unit to resume
+or right-click it again to cancel and recover its cost. At full
 health, a Trike takes 9.6 game seconds and a Tank takes 15.36.
 New airports occupy four by four tiles. Airports already laid out in Doon
 Lunacy scenarios keep their original footprint. Select a powered Airport and click
