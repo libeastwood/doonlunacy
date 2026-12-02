@@ -387,7 +387,8 @@ Zoom around the pointer with the wheel, or around the map center
 with Page Up and Page Down. Press Home
 to center the map on the selected unit or building. Click a vehicle or press
 Tab to select, or Shift+Tab to cycle back. Drag a box with the left mouse
-button to select several friendly units, then right-click the map or radar
+button to select several friendly units. Shift-drag adds to the selection,
+and Shift-click adds or removes one unit. Right-click the map or radar
 to give the group an order. X stops the group and Escape clears the selection.
 Click one unit before entering its cockpit. Ctrl+0–9 assigns the selected
 unit or building to a digit for this mission. Press the digit to select it,
