@@ -40,7 +40,7 @@ class DeviatorRocket(Weapon):
         self.speed = 4.0
         self.numDeathFrames = 5
         self.deathAnim = ObjPic_Hit_Gas()
-        self.deathSound = Sound_Hit_ExplosionGas()
+        self.deathSound = Sound_ExplosionGas()
         self.numFrames = 16
         self.graphic = ObjPic_Bullet_MediumRocket()
 

@@ -14,6 +14,8 @@ class WeaponClass : public ObjectClass
 	virtual bool setDestination(ConstSPoint realDestination, uint32_t status = 0);
         int16_t getRange() const { return m_range; }
         int getImpactRadius() const;
+        float travelHeading() const;
+        float flightHeight() const;
         void tickReload() { if (m_reloadTimer > 0) --m_reloadTimer; }
         bool loaded() const { return m_reloadTimer == 0; }
         void beginReload() { m_reloadTimer = m_reloadTime; }

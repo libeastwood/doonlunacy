@@ -1,6 +1,6 @@
 #include "Application.h"
 #include "Campaign.h"
-#include "MentatSilhouette.h"
+#include "CockpitGeometry.h"
 #include "CampaignCheckpoint.h"
 #include "CampaignRegions.h"
 #include <charconv>
@@ -79,49 +79,49 @@ void emitMmpx(std::ostream& out, const Image& sheet, int width)
 }
 #endif
 
-// Preserve the cutout mask independently of the color interpolation.
-void emitPortrait(std::ostream& out, const Image& art)
+// Coordinates are normalized; three RGB bytes follow each triangle's nine
+// vertex bytes. The map atlas and cockpit mesh are each sent once per sheet.
+void emitCockpitMesh(std::ostream& out, const CockpitGeometry::Silhouette& mesh)
 {
-#ifdef HAVE_EASTWOOD_ART_SCALERS
-    const auto size = art.getSize();
-    eastwood::Surface source(size.x,size.y,8,art.getPalette());
-    for (int y=0; y<size.y; ++y) {
-        for (int x=0; x<size.x; ++x) {
-            auto index = art.getPixel(UPoint(x,y));
-            if (!index) {
-                // Fill the RGB just outside the edge before interpolation.
-                // The original cutout still supplies alpha below.
-                int nearest = 9;
-                for (int dy=-2; dy<=2; ++dy) {
-                    for (int dx=-2; dx<=2; ++dx) {
-                        const int distance = dx*dx + dy*dy;
-                        if (distance >= nearest || x+dx < 0 || x+dx >= size.x ||
-                            y+dy < 0 || y+dy >= size.y)
-                            continue;
-                        if (const auto neighbor = art.getPixel(UPoint(x+dx,y+dy))) {
-                            nearest = distance;
-                            index = neighbor;
-                        }
-                    }
-                }
-            }
-            static_cast<uint8_t*>(source)[y*source.pitch()+x] = index;
+    std::string bytes, uvs;
+    bytes.reserve(mesh.triangles.size()*24);
+    uvs.reserve(mesh.triangles.size()*24);
+    const auto coordinate = [](float v) { return uint8_t(std::lround(v*255.f)); };
+    const auto texCoord = [&](float v) {
+        const auto fixed = uint16_t(std::lround(v*65535.f));
+        hexByte(uvs,uint8_t(fixed));
+        hexByte(uvs,uint8_t(fixed >> 8));
+    };
+    for (const auto& triangle : mesh.triangles) {
+        for (const auto& point : triangle.points) {
+            hexByte(bytes,coordinate(point.x+.5f));
+            hexByte(bytes,coordinate(point.y));
+            hexByte(bytes,coordinate(point.z+.5f));
+        }
+        hexByte(bytes,triangle.color.r);
+        hexByte(bytes,triangle.color.g);
+        hexByte(bytes,triangle.color.b);
+        for (const auto& uv : triangle.uv) {
+            texCoord(uv.u);
+            texCoord(uv.v);
         }
     }
-    auto rgb = source.getScaled(eastwood::SuperXbr2X);
-    std::string bytes;
-    bytes.reserve(rgb.width()*rgb.height()*8);
-    for (int y=0; y<rgb.height(); ++y) {
-        auto* row = static_cast<uint8_t*>(rgb)+y*rgb.pitch();
-        for (int x=0; x<rgb.width(); ++x) {
-            for (int c=0; c<3; ++c) hexByte(bytes,row[3*x+c]);
-            hexByte(bytes,art.getPixel(UPoint(x/2,y/2)) ? 255 : 0);
+    out << "{\"scale\":[" << mesh.scale.x << ',' << mesh.scale.y << ',' << mesh.scale.z
+        << "],\"triangles\":" << std::quoted(bytes);
+    if (!mesh.skin.pixels.empty()) {
+        std::string pixels;
+        pixels.reserve(mesh.skin.pixels.size()*8);
+        for (const auto index : mesh.skin.pixels) {
+            const auto color = mesh.skin.palette[index];
+            hexByte(pixels,color.r);
+            hexByte(pixels,color.g);
+            hexByte(pixels,color.b);
+            hexByte(pixels,255);
         }
+        out << ",\"uvs\":" << std::quoted(uvs) << ",\"skin\":[" << mesh.skin.width << ','
+            << mesh.skin.height << ',' << mesh.skin.width << ',' << std::quoted(pixels) << ']';
     }
-    out << '[' << rgb.width() << ',' << rgb.height() << ',' << rgb.width() << ',' << std::quoted(bytes) << ']';
-#else
-    emitTexture(out,art,art.getSize().x,true);
-#endif
+    out << '}';
 }
 
 // Measure the two horizontal world axes independently from east- and
@@ -287,23 +287,23 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
             const auto p = shot ? obj->getRealPosition() : obj->getCombatPosition();
             const int house = obj->getOwner().getHouse();
             const auto key = sheetKey(obj->getObjectName(),house);
-            if (!shot && view.sheets.insert(key).second) {
+            if (view.sheets.insert(key).second) {
                 if (sheetComma) sheets << ',';
                 sheetComma = true;
                 sheets << std::quoted(key) << ':';
-                const bool largeUnit = obj->getObjectName()=="Harvester" || obj->getObjectName()=="MCV";
-                const int frameWidth = largeUnit ? obj->baseSpriteSheet().getSize().x/8 : obj->getSize().x;
+                const int frameWidth = CockpitGeometry::spriteFrameWidth(*obj);
                 sheets << '[';
                 emitTexture(sheets,obj->baseSpriteSheet(),frameWidth,true);
-#ifdef HAVE_EASTWOOD_ART_SCALERS
                 sheets << ',';
-                emitMmpx(sheets,obj->baseSpriteSheet(),frameWidth);
+#ifdef HAVE_EASTWOOD_ART_SCALERS
+                if (!shot) emitMmpx(sheets,obj->baseSpriteSheet(),frameWidth);
+                else sheets << "null";
 #else
                 sheets << "null";
 #endif
-                if (auto art = mentatSilhouette(obj->getObjectName())) {
+                if (!CockpitGeometry::hasAuthoredModel(*obj)) {
                     sheets << ',';
-                    emitPortrait(sheets,*art);
+                    emitCockpitMesh(sheets,CockpitGeometry::silhouette(*obj));
                 }
                 sheets << ']';
             }
@@ -312,7 +312,8 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 << ',' << (shot ? 2 : obj->getSize().x) << ',' << (obj->getOwner()==player) << ',' << std::quoted(key) << ',' << obj->getSize().y
                 << ',' << obj->baseSpriteFrame() << ",{\"unit\":" << obj->hasAttribute(OBJECT_UNIT)
                 << ",\"structure\":" << obj->hasAttribute(OBJECT_STRUCTURE)
-                << ",\"flight_height\":" << (obj->hasAttribute(OBJECT_AIRUNIT) && !shot ? AircraftHeightInTiles : 0.f)
+                << ",\"flight_height\":" << CockpitGeometry::lift(*obj)
+                << ",\"heading\":" << CockpitGeometry::heading(*obj)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
             if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE)) {

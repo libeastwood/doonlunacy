@@ -68,6 +68,17 @@ bool WeaponClass::setDestination(ConstSPoint realDestination, uint32_t status)
     return true;
 }
 
+float WeaponClass::travelHeading() const
+{
+    return std::atan2(m_direction.y,m_direction.x);
+}
+
+float WeaponClass::flightHeight() const
+{
+    constexpr float muzzleHeight = .34f;
+    return muzzleHeight + (m_shooter && m_shooter->hasAttribute(OBJECT_AIRUNIT) ? AircraftHeightInTiles : 0.f);
+}
+
 int WeaponClass::getImpactRadius() const
 {
     return std::max({0, static_cast<int>(m_damageRadius), (m_explosionSize - 1) * BLOCKSIZE / 2});

@@ -8,6 +8,7 @@
 
 #include "Application.h"
 #include "MentatSilhouette.h"
+#include "CockpitGeometry.h"
 #include "CampaignCheckpoint.h"
 #include "Colours.h"
 #include "DataCache.h"
@@ -19,6 +20,7 @@
 #include "objects/BuilderClass.h"
 #include "objects/AirUnit.h"
 #include "objects/Harvester.h"
+#include "objects/WeaponClass.h"
 #include "states/SingleMenu.h"
 #include "states/SkirmishGame.h"
 
@@ -1043,6 +1045,39 @@ void checkCockpit()
                 opaque += art->getPixel({x,y}) != 0;
         require(opaque > 0 && opaque < size.x*size.y, "invalid Mentat cutout");
     }
+    const auto requireVolume = [](const ObjectClass& object) {
+        const auto& shape = CockpitGeometry::silhouette(object);
+        require(shape.skin.width > 0 && shape.skin.height > 0 &&
+                shape.skin.pixels.size() == size_t(shape.skin.width * shape.skin.height) &&
+                std::none_of(shape.skin.pixels.begin(),shape.skin.pixels.end(),[](uint8_t x) { return x == 0; }),
+                "missing skin or black pixels outside the texture cutout");
+        if (const auto art = mentatSilhouette(object.getObjectName())) {
+            const auto bounds = art->getSize();
+            require(shape.skin.width <= bounds.x && shape.skin.height <= bounds.y &&
+                    std::max(shape.skin.width,shape.skin.height) > 40, "Mentat skin was downsampled");
+        }
+        float volume = 0;
+        for (const auto& triangle : shape.triangles) {
+            for (const auto& uv : triangle.uv)
+                require(uv.u >= 0.f && uv.u <= 1.f && uv.v >= 0.f && uv.v <= 1.f,
+                        "skin texture coordinates outside the image");
+            const auto [a,b,c] = triangle.points;
+            volume += a.x*(b.y*c.z-b.z*c.y) + a.y*(b.z*c.x-b.x*c.z) + a.z*(b.x*c.y-b.y*c.x);
+        }
+        require(volume > 0.f && shape.scale.x > 0.f && shape.scale.y > 0.f && shape.scale.z > 0.f,
+                "missing outward-facing 3D silhouette");
+    };
+    for (const auto* name : {"InfantryGun","RegularGun","DeviatorRocket","SmallRocket","SmallRocketHeavy",
+                            "MediumRocket","LargeRocket","Shell","Sonic"}) {
+        WeaponClass shot(unit->getOwner(),name);
+        shot.setShooter(unit);
+        requireVolume(shot);
+        require(CockpitGeometry::lift(shot) > 0.f, "projectile geometry intersects the ground");
+    }
+    for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+        for (const auto& [id, object] : group->second)
+            if (!CockpitGeometry::hasAuthoredModel(*object))
+                requireVolume(*object);
     const auto start = unit->getPosition();
     unit->setAngle(octant);
     const auto prior = game.getTacticalPos()*BLOCKSIZE + BLOCKSIZE/2;
