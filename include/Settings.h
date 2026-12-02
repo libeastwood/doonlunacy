@@ -127,6 +127,11 @@ class Settings: public Singleton<Settings>
 
 	inline int GetGameSpeed() { return m_networkGameSpeed.value_or(m_gameSpeed); }
 	void SetGameSpeed(int speed);
+    bool cityPlanePurchase() const { return python::extract<bool>(local["config"]["city_plane_purchase"]); }
+    void setCityPlanePurchase(bool enabled) {
+        local["config"]["city_plane_purchase"] = enabled;
+        m_updated = true;
+    }
     bool cityPlaneBuildTime() const { return python::extract<bool>(local["config"]["city_plane_build_time"]); }
     void setCityPlaneBuildTime(bool enabled) {
         local["config"]["city_plane_build_time"] = enabled;

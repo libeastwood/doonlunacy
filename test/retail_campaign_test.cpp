@@ -258,7 +258,7 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (9 * 22 + 55)) + 55;
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (10 * 22 + 55)) + 55;
     const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
@@ -268,7 +268,7 @@ void checkCity()
     const int updatedSpeed = oldSpeed + (increaseSpeed ? 1 : -1);
     const int scaleLeft = screen.x / 2 - 90 - 15 + 9;
     click(SPoint(scaleLeft + (increaseSpeed ? 10 : 30), optionsRow + 6 * 22));
-    click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Ok.
+    click(SPoint(screen.x / 2, optionsRow + 9 * 22)); // Ok.
     require(settings->GetGameSpeed() == updatedSpeed, "game speed did not apply on return from Options");
     require(ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
             std::to_string(updatedSpeed) + ",") != std::string::npos, "game speed did not save");
@@ -495,12 +495,16 @@ void checkCity()
             frame(0);
             require(active("OptionsMenuState"), "city Options did not open");
             click(SPoint(screen.x / 2, optionsRow + 7 * 22)); // City planes: timed -> instant.
-            click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Save and return.
+            click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Disable new purchases.
+            click(SPoint(screen.x / 2, optionsRow + 9 * 22)); // Save and return.
             frame(0);
-            require(active("SkirmishGameState") && !game.cityPlaneBuildTime() && terminal->productionPercent() == 50,
+            require(active("SkirmishGameState") && !game.cityPlaneBuildTime() && !game.cityPlanePurchase() &&
+                    terminal->productionPercent() == 50,
                     "changing future orders disturbed the paid airplane");
             require(ResMan::Instance()->readText("CONFIG:config.py").find("'city_plane_build_time' : False") !=
                     std::string::npos, "city plane build time did not save");
+            require(ResMan::Instance()->readText("CONFIG:config.py").find("'city_plane_purchase' : False") !=
+                    std::string::npos, "city plane purchase rule did not save");
             frame(28.8f);
             const auto runway = airport->getPosition() + airport->getSize() / (2 * BLOCKSIZE) + SPoint(3, 0);
             require(!terminal->isProducingUnit() && game.GetMap()->getCell(runway)->hasAirUnit(),
@@ -527,6 +531,22 @@ void checkCity()
                 require(visible, "airplane has an empty heading");
             }
 
+            auto* widgets = Application::Instance()->RootWidget();
+            frame(0);
+            const int disabledBalance = game.LocalPlayer().getCredits();
+            widgets->handleButtonDown(SDL_BUTTON_LEFT, planButton);
+            widgets->handleButtonUp(SDL_BUTTON_LEFT, planButton);
+            require(!terminal->canProduceUnit() && !terminal->queuedUnit() &&
+                    !game.GetMap()->getCell(runway)->hasAirUnit() && game.LocalPlayer().getCredits() == disabledBalance,
+                    "disabled airplane purchase charged credits or launched a plane");
+            click(SPoint(114, 12));
+            frame(0);
+            click(SPoint(screen.x / 2, optionsRow + 8 * 22)); // Re-enable purchases.
+            click(SPoint(screen.x / 2, optionsRow + 9 * 22));
+            frame(0);
+            require(game.cityPlanePurchase() && terminal->canProduceUnit(),
+                    "re-enabling purchases did not restore the Airport order");
+
             // Fill the remaining nine slots, then try buying an eleventh plane through the panel.
             std::vector<uint32_t> fleet;
             for (unsigned x = 0; x < 9; ++x) {
@@ -536,7 +556,6 @@ void checkCity()
             }
             frame(0);
             const int cappedBalance = game.LocalPlayer().getCredits();
-            auto* widgets = Application::Instance()->RootWidget();
             widgets->handleButtonDown(SDL_BUTTON_LEFT, planButton);
             widgets->handleButtonUp(SDL_BUTTON_LEFT, planButton);
             require(!terminal->queuedUnit() && game.LocalPlayer().getCredits() == cappedBalance &&

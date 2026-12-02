@@ -137,7 +137,8 @@ Lunacy scenarios keep their original footprint. Select a powered Airport and cli
 City Airplane in the sidebar to buy one for 1500 credits. Each house can have ten
 planes, including orders in progress. A plane normally takes 57.6 game seconds to
 build. For immediate delivery, open Options during a city game and switch City
-planes to instant. New orders then need a clear runway. The setting carries over
+planes to instant. New orders then need a clear runway. Turn Plane purchases off to keep new airplane orders
+from being placed. Both choices carry over
 to your next single-player city game.
 
 The city clock has 48 days per 120-second year. Tax and expenses settle daily.
