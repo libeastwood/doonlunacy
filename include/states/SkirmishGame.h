@@ -54,6 +54,7 @@ class SkirmishGameState : public GameMenuState {
         BoringButton* m_nextBuildButton = nullptr;
         BoringButton* m_productionButton = nullptr;
         BoringButton* m_cancelBuildButton = nullptr;
+        BoringButton* m_holdTrainingButton = nullptr;
         enum BuildingShortcut { Yard, Factory, Airport, BuildingShortcutCount };
         std::array<BoringButton*, BuildingShortcutCount> m_buildingShortcuts{};
         std::array<std::optional<uint32_t>, BuildingShortcutCount> m_buildingTargets{};

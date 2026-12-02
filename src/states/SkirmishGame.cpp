@@ -425,6 +425,8 @@ void SkirmishGameState::updateProductionButton()
         m_formationButton->setCaption(m_mapWidget->formationName());
     if (m_mapWidget->inCockpit() || m_mapWidget->canToggleCockpit()) {
         m_cancelBuildButton->setVisible(false);
+        if (m_holdTrainingButton)
+            m_holdTrainingButton->setVisible(false);
         m_previousBuildButton->setVisible(false);
         m_nextBuildButton->setVisible(false);
         const char* caption = m_mapWidget->inCockpit() ? "Return (P)" : "Pilot (P)";
@@ -442,7 +444,23 @@ void SkirmishGameState::updateProductionButton()
     const bool ongoing = m_outcome == SkirmishOutcome::Ongoing;
     const bool producing = builder && !construction && builder->isProducingUnit();
     const bool placing = m_mapWidget->isPlacingBuilding();
-    const char* cancelCaption = placing ? "Cancel placement" : "Cancel training";
+    const bool showHold = m_holdTrainingButton && producing && ongoing && builder->canHoldTraining();
+    const int cancelWidth = showHold ? 60 : 124;
+    if (m_cancelBuildButton->w != cancelWidth) {
+        m_cancelBuildButton->cancelInput();
+        m_cancelBuildButton->setPosition(SPoint(showHold ? 72 : 8, 22));
+        m_cancelBuildButton->setSize(SPoint(cancelWidth, 20));
+    }
+    if (m_holdTrainingButton) {
+        m_holdTrainingButton->setVisible(showHold);
+        m_holdTrainingButton->setEnabled(!m_paused);
+        if (showHold) {
+            const char* caption = builder->trainingHeld() ? "Resume" : "Hold";
+            if (m_holdTrainingButton->getCaption() != caption)
+                m_holdTrainingButton->setCaption(caption);
+        }
+    }
+    const char* cancelCaption = showHold ? "Cancel" : placing ? "Cancel placement" : "Cancel training";
     if (m_cancelBuildButton->getCaption() != cancelCaption)
         m_cancelBuildButton->setCaption(cancelCaption);
     m_cancelBuildButton->setVisible((placing || producing) && ongoing);
@@ -572,6 +590,19 @@ void SkirmishGameState::draw()
     m_sideBarFrame->addChild(m_cancelBuildButton);
 
     if (cityGame()) {
+        m_holdTrainingButton = new SkirmishButton("Hold");
+        m_holdTrainingButton->setSize(SPoint(60, 20));
+        m_holdTrainingButton->setPosition(SPoint(8, 22));
+        m_holdTrainingButton->setVisible(false);
+        m_holdTrainingButton->onClick.connect([this] {
+            if (m_paused || m_outcome != SkirmishOutcome::Ongoing)
+                return;
+            if (const auto builder = m_mapWidget->getSelectedBuilder())
+                builder->setTrainingHeld(GameMan::Instance()->LocalPlayer(), !builder->trainingHeld());
+            updateProductionButton();
+        });
+        m_sideBarFrame->addChild(m_holdTrainingButton);
+
         const auto addShortcut = [this](BuildingShortcut type, const char* caption, SPoint position, int width) {
             auto* button = new SkirmishButton(caption);
             button->setPosition(position);

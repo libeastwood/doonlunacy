@@ -618,14 +618,28 @@ void checkCity()
             frame(initialDuration * .5f);
             const auto progressPercent = producer->productionPercent();
             require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");
+            const SPoint holdTraining(screen.x - 106, sidebarY + 32);
+            const SPoint cancelTraining(screen.x - 42, sidebarY + 32);
+            click(holdTraining);
+            frame(recipe.seconds);
+            require(producer->trainingHeld() && producer->productionPercent() == progressPercent,
+                    "sidebar Hold did not keep the active order at the same progress");
+            click(holdTraining);
+            frame(initialDuration * .25f);
+            const int resumedPercent = producer->productionPercent();
+            require(!producer->trainingHeld() && resumedPercent >= 74 && resumedPercent <= 75,
+                    "sidebar Resume did not continue the same production order");
+            click(holdTraining);
             keyPress(SDLK_F6);
             frame(recipe.seconds);
-            require(producer->productionPercent() == progressPercent, "paused production advanced");
+            require(producer->trainingHeld() && producer->productionPercent() == resumedPercent,
+                    "pausing the game disturbed the held order");
             keyPress(SDLK_F6);
             const int beforeCancel = commander.getCredits();
             const int spiceBeforeCancel = commander.getStoredSpice();
-            click(SPoint(screen.x - 72, sidebarY + 32)); // Cancel training.
-            require(!producer->isProducingUnit() && commander.getCredits() == beforeCancel + recipe.cost &&
+            click(cancelTraining); // Cancel the held order.
+            require(!producer->isProducingUnit() && !producer->trainingHeld() &&
+                    commander.getCredits() == beforeCancel + recipe.cost &&
                     commander.getStoredSpice() == spiceBeforeCancel + spentSpice,
                     "cancel did not restore the paid credits and spice");
             require(!producer->cancelUnitProduction(commander), "idle producer refunded a second time");
@@ -659,7 +673,7 @@ void checkCity()
             click(planButton);
             require(otherFactory->queuedUnit() == otherFactory->getUnitProduction(),
                     "another factory inherited the first factory's plan");
-            click(SPoint(screen.x - 72, sidebarY + 32));
+            click(cancelTraining);
 
             for (int attempt = 0; attempt < 10 && !producer->getStatus(STATUS_SELECTED); ++attempt)
                 keyPress(SDLK_F);
@@ -667,7 +681,7 @@ void checkCity()
             require(producer->getStatus(STATUS_SELECTED), "could not return to the original factory");
             click(planButton);
             require(producer->queuedUnit() == &recipe, "original factory forgot its selected plan");
-            click(SPoint(screen.x - 72, sidebarY + 32));
+            click(cancelTraining);
 
             const auto cityYard = localYard(game);
             keyPress(SDLK_G);

@@ -139,6 +139,7 @@ bool BuilderClass::queueUnit(PlayerClass& player, std::size_t option)
     m_queuedOption = option;
     m_trainingTime = recipe.seconds;
     m_producing = true;
+    m_trainingHeld = false;
     return true;
 }
 
@@ -149,8 +150,23 @@ bool BuilderClass::cancelUnitProduction(PlayerClass& player)
         return false;
     player.refundCredits(recipe->cost, m_reservedSpice);
     m_producing = false;
+    m_trainingHeld = false;
     m_trainingTime = 0;
     m_reservedSpice = 0;
+    return true;
+}
+
+bool BuilderClass::canHoldTraining() const
+{
+    return m_producing && m_trainingTime > 0 && !getStatus(STATUS_DESTROYED) &&
+           getObjectName() != "Airport" && GameMan::Instance()->isCityGame();
+}
+
+bool BuilderClass::setTrainingHeld(PlayerClass& player, bool held)
+{
+    if (player != getOwner() || !canHoldTraining())
+        return false;
+    m_trainingHeld = held;
     return true;
 }
 
@@ -308,7 +324,7 @@ void BuilderClass::update(float dt)
     StructureClass::update(dt);
     if (getStatus(STATUS_DESTROYED))
         return;
-    if (m_producing) {
+    if (m_producing && !m_trainingHeld) {
         const auto& unit = m_units[m_queuedOption].unit;
         const bool airportPlane = unit == "City Airplane" && getObjectName() == "Airport";
         float progress = dt;
