@@ -688,6 +688,12 @@ void checkCity()
                     commander.getStoredSpice() == spiceBeforeCancel + spentSpice,
                     "cancel did not restore the paid credits and spice");
             require(!producer->cancelUnitProduction(commander), "idle producer refunded a second time");
+            // Ash Quarter has a square map and a 100-pixel square inside the radar.
+            const SPoint radarCenter(screen.x - 72, 56 + 10 + 50);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_RIGHT, radarCenter);
+            mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_RIGHT, radarCenter);
+            const SPoint groundRally((51 * game.GetMap()->w - 1) / 100, (51 * game.GetMap()->h - 1) / 100);
+            require(producer->rallyPoint() == groundRally, "radar did not set the selected factory destination");
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->queuedUnit() == &recipe && commander.getCredits() == beforeCancel,
                     "producer did not reopen after cancellation");
@@ -703,6 +709,13 @@ void checkCity()
                     "half-health factory did not slow down the active order");
             frame(initialDuration + .1f);
             require(!producer->isProducingUnit(), "damaged factory did not deploy the reordered unit");
+            bool unitDispatched = false;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, unit] : group->second)
+                    if (unit->getOwner() == commander && unit->getObjectName() == recipe.unit &&
+                        unit->orderDestination() == groundRally * BLOCKSIZE + BLOCKSIZE / 2)
+                        unitDispatched = true;
+            require(unitDispatched, "trained unit did not receive the radar rally order");
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->isProducingUnit(), "could not queue a unit for the factory shortcut test");
             click(emptyPoint);
@@ -853,6 +866,20 @@ void checkCity()
             });
             require(carryall != aircraftPlans.end(), "high-tech factory lacked its Carryall plan");
             const auto base = hangar->getPosition();
+            airportView.centerMapOn(base);
+            const auto hangarOrigin = airportView.visibleTiles().getPosition();
+            const auto rightClickTile = [&](SPoint tile) {
+                const auto point = (tile - hangarOrigin) * BLOCKSIZE + SPoint(BLOCKSIZE / 2, 56 + BLOCKSIZE / 2);
+                mouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_RIGHT, point);
+                mouseButton(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_RIGHT, point);
+            };
+            const SPoint rally = base + SPoint(4, 2);
+            rightClickTile(rally);
+            require(hangar->rallyPoint() == rally && producer->rallyPoint() == groundRally, "map order did not set a per-factory rally");
+            keyPress(SDLK_F6);
+            rightClickTile(base);
+            require(hangar->rallyPoint() == rally, "paused factory accepted a rally order");
+            keyPress(SDLK_F6);
             const auto dimensions = hangar->getSize() / BLOCKSIZE;
             std::vector<SPoint> perimeter;
             for (int y = -1; y <= dimensions.y; ++y)
@@ -887,6 +914,18 @@ void checkCity()
                     std::any_of(perimeter.begin(), perimeter.end(), [&](SPoint tile) {
                         return cityMap->getCell(tile)->hasAirUnit();
                     }), "produced Carryall did not launch over blocked ground");
+            ObjectPtr dispatched;
+            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
+                for (const auto& [id, unit] : group->second)
+                    if (unit->getOwner() == commander && unit->getObjectName() == "Carryall" &&
+                        unit->orderDestination() == rally * BLOCKSIZE + BLOCKSIZE / 2)
+                        dispatched = unit;
+            require(bool(dispatched), "trained Carryall did not receive the factory destination");
+            rightClickTile(base + SPoint(1, 1));
+            require(!hangar->rallyPoint(), "right-click on the factory footprint did not clear the rally point");
+            for (int tick = 0; tick < 1000 && dispatched->getPosition() != rally; ++tick)
+                frame(.04f);
+            require(dispatched->getPosition() == rally, "deployed Carryall did not reach its original rally point");
         }
         for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
             if (group->first & OBJECT_STRUCTURE)

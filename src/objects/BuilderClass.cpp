@@ -319,6 +319,26 @@ void BuilderClass::updateFreeCityPlane(float dt)
             airport->m_freePlaneWait = airport->m_freePlaneInterval;
 }
 
+bool BuilderClass::setRallyPoint(const PlayerClass& player, SPoint tile)
+{
+    if (player != getOwner() || !GameMan::Instance()->isCityGame() || m_units.empty() ||
+        getObjectName() == "Airport" || getStatus(STATUS_DESTROYED) || !player.getMap()->cellExists(tile))
+        return false;
+    if (player.getMap()->getCell(tile)->getGroundObject().get() == this)
+        m_rallyPoint.reset();
+    else
+        m_rallyPoint = tile;
+    return true;
+}
+
+bool BuilderClass::deployTrainedUnit(const std::string& unit)
+{
+    const auto deployed = deployUnitNearby(unit.c_str());
+    if (deployed && m_rallyPoint)
+        deployed->setDestination(*m_rallyPoint * BLOCKSIZE + BLOCKSIZE / 2);
+    return bool(deployed);
+}
+
 void BuilderClass::update(float dt)
 {
     StructureClass::update(dt);
@@ -332,7 +352,7 @@ void BuilderClass::update(float dt)
             progress *= healthFraction();
         m_trainingTime = std::max(0.0f, m_trainingTime - progress);
         if (m_trainingTime == 0) {
-            const bool deployed = airportPlane ? launchCityAirplane() : bool(deployUnitNearby(unit.c_str()));
+            const bool deployed = airportPlane ? launchCityAirplane() : deployTrainedUnit(unit);
             if (deployed)
                 m_producing = false;
         }

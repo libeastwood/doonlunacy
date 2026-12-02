@@ -632,6 +632,11 @@ bool MapWidget::issueUnitOrder(SPoint worldPosition)
 
     pruneSelection();
     const auto& player = game->LocalPlayer();
+    if (!sendOrder && game->isCityGame()) {
+        const auto factory = getSelectedBuilder();
+        if (factory && factory->setRallyPoint(player, tile))
+            return true;
+    }
     auto* cell = map->getCell(tile);
     const auto target = cell->getObject();
     const bool forceAttack = m_modPressed & KeyModCtrl;
@@ -978,6 +983,18 @@ void MapWidget::draw(Image& dest, SPoint off)
         if ((*iter).second->isOnScreen(Rect(m_view.x*BLOCKSIZE, m_view.y*BLOCKSIZE, w, h)))
 	    (*iter).second->drawSelectionBox(dest);
 
+    if (m_selectedList.size() == 1) {
+        const auto* factory = dynamic_cast<const BuilderClass*>(m_selectedList.begin()->second.get());
+        if (factory && factory->getOwner() == player && factory->rallyPoint()) {
+            const SPoint tile = *factory->rallyPoint() - m_view;
+            if (tile.x >= 0 && tile.y >= 0 && tile.x < columns && tile.y < rows) {
+                const SPoint center = off + getPosition() + tile * BLOCKSIZE + BLOCKSIZE / 2;
+                Rect marker(center - SPoint(3, 3), UPoint(7, 7));
+                if (center.x + 3 < off.x + x + w && center.y + 3 < off.y + y + h)
+                    dest.drawRect(marker, COLOUR_YELLOW);
+            }
+        }
+    }
     drawPlacementFootprint(dest, off + getPosition());
 
     if (m_mouseButtonDown && m_selectEnd != m_selectStart)
