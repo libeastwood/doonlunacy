@@ -392,15 +392,15 @@ Right-click the radar to move the selected unit or attack a visible enemy marker
 Ctrl+right-click orders an attack on the ground.
 Zoom around the pointer with the wheel, or around the map center
 with Page Up and Page Down. Press Home
-to center the map on the selected unit or building. Click a vehicle or press
+to center the map on the selected unit, building or group. Click a vehicle or press
 Tab to select, or Shift+Tab to cycle back. Drag a box with the left mouse
 button to select several friendly units. Shift-drag adds to the selection,
 and Shift-click adds or removes one unit. Right-click the map or radar
 to give the group an order. X stops the group and Escape clears the selection.
 Click one unit before entering its cockpit. Ctrl+0–9 assigns the selected
-unit or building to a digit for this mission. Press the digit to select it,
-then press it again to center the map. The map shows the selected name,
-assigned shortcuts and health. Press Escape or click empty terrain to clear the
+unit, building or group to a digit for this mission. Press the digit to recall
+the selection. Press it again to center the map on it. Lost units drop out of
+saved groups. The map shows the selection and its assigned shortcuts. Press Escape or click empty terrain to clear the
 selection and release the follow camera. Saved unit shortcuts still work. Click an owned building, including a refinery or
 windtrap, to inspect its condition. X stops the selected vehicle. In the
 field trial, right-click a destination to send it moving again. Double-click a unit or press F to follow the selected unit as it moves.
