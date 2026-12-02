@@ -609,6 +609,71 @@ func radar_point_at(field, ground: Vector3) -> Vector2:
     var fraction: Vector2 = (Vector2(ground.x, ground.z) - field.map_bounds.position) / field.map_bounds.size
     return field.radar.global_position + area.position + fraction * area.size
 
+func check_group_orders(field) -> void:
+    var troops: Array = field.actors.values().filter(func(a): return a.owned and a.commandable)
+    check(troops.size() >= 2, "scenario needs two owned units to test box selection")
+    if troops.size() < 2: return
+    var first: Dictionary = troops[0]
+    var second: Dictionary = troops[1]
+    field.release_follow()
+    field.focus_point = (first.body.position + second.body.position) * .5
+    field.update_camera()
+    var area := Rect2(field.camera.unproject_position(first.body.position), Vector2.ZERO)
+    area = area.expand(field.camera.unproject_position(second.body.position)).grow(7)
+    var down := InputEventMouseButton.new()
+    down.button_index = MOUSE_BUTTON_LEFT
+    down.position = area.end
+    down.pressed = true
+    root.push_input(down, true)
+    var motion := InputEventMouseMotion.new()
+    motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+    motion.position = area.position
+    motion.relative = area.position - area.end
+    root.push_input(motion, true)
+    check(field.selection_box.visible, "drag did not display a selection box")
+    var up := InputEventMouseButton.new()
+    up.button_index = MOUSE_BUTTON_LEFT
+    up.position = area.position
+    root.push_input(up, true)
+    var group: Array = field.group_selection.duplicate()
+    check(first.id in group and second.id in group and not field.selection_box.visible,
+        "drag from bottom right did not select both units")
+    check(group.size() == field.group_rings.size() and field.radar.group_selected == group and
+        field.selection_label.text.contains("units selected"), "selected units were not marked")
+    if group.size() < 2: return
+    for id in group:
+        check(field.actors[id].commandable and field.actors[id].owned, "box included a building or enemy")
+    press_key(KEY_P)
+    check(field.pilot < 0 and field.group_selection == group, "group possess chose a driver")
+    var start_first: Vector3 = first.body.position
+    var start_second: Vector3 = second.body.position
+    var destination: Vector3 = field.focus_point + Vector3(6, 0, 5)
+    if field.live:
+        destination.x = clampf(destination.x, field.map_bounds.position.x + 1, field.map_bounds.end.x - 1)
+        destination.z = clampf(destination.z, field.map_bounds.position.y + 1, field.map_bounds.end.y - 1)
+    click_map(MOUSE_BUTTON_RIGHT, field.camera.unproject_position(destination))
+    if field.live:
+        await await_feedback(field, "Group Move Accepted")
+        var deadline := Time.get_ticks_msec() + 6500
+        while (first.body.position.distance_to(start_first) < .1 or second.body.position.distance_to(start_second) < .1) and Time.get_ticks_msec() < deadline:
+            await physics_frame
+        check(first.body.position.distance_to(start_first) >= .1 and second.body.position.distance_to(start_second) >= .1,
+            "two selected native units did not move")
+    else:
+        check(first.order != null and second.order != null and first.order != second.order,
+            "group move did not give both field units distinct destinations")
+    if field.live:
+        click_map(MOUSE_BUTTON_RIGHT, radar_point_at(field, destination))
+        check(field.bridge.has_pending_order("move_group"), "radar did not send the group move")
+    press_key(KEY_X)
+    if field.live:
+        for id in group: check(field.bridge.has_pending_order("stop %d" % id), "group stop missed unit %d" % id)
+        await await_feedback(field, "Stop Accepted")
+    else:
+        for id in group: check(field.actors[id].stopped, "group stop missed field unit %d" % id)
+    press_key(KEY_ESCAPE)
+    check(field.group_selection.is_empty() and field.group_rings.is_empty(), "Escape did not clear the group")
+
 func check_map_orders(field) -> void:
     var soldier: Dictionary = {}
     var enemy: Dictionary = {}
@@ -1211,6 +1276,8 @@ func run() -> void:
                         if field == null:
                             quit(1)
                             return
+        if field.mission_result == "Ongoing":
+            await check_group_orders(field)
         field.bridge.close()
     else:
         press_key(KEY_F6)
@@ -1282,6 +1349,7 @@ func run() -> void:
             field._process(1.0/60)
             if field.delivered>=3: break
         check(field.delivered>=3,"automatic spice delivery did not complete the quota")
+        await check_group_orders(field)
     field.queue_free()
     await process_frame
     print("Godot field checks ", "failed" if failed else "passed")

@@ -15,6 +15,11 @@ const COCKPIT_KEYS := [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_D, KEY_RIGHT, KEY_A, 
 var camera := Camera3D.new()
 var actors: Dictionary = {}
 var selected := -1
+var group_selection: Array[int] = []
+var group_rings: Dictionary[int, MeshInstance3D] = {}
+var selection_start: Variant = null
+var selection_double_click := false
+var selection_box := ReferenceRect.new()
 var auto_select_pending := true
 var shortcuts: Dictionary[int, int] = {}
 var pilot := -1
@@ -270,6 +275,11 @@ func build_hud() -> void:
         house_menu.add_child(start)
     column.add_child(region_menu)
     region_menu.hide()
+    layer.add_child(selection_box)
+    selection_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    selection_box.editor_only = false
+    selection_box.border_color = Color("#8ff8b7")
+    selection_box.hide()
     layer.add_child(hint)
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
     hint.offset_left = 20
@@ -537,6 +547,8 @@ func toggle_pilot() -> void:
     elif actors.has(selected) and pilotable(actors[selected]):
         fire_pressed = false
         pilot = selected
+        selection_start = null
+        selection_box.hide()
         following = -1
         heading = actors[pilot].heading
         if live: bridge.order("pilot %d" % pilot)
@@ -545,14 +557,19 @@ func toggle_pilot() -> void:
     update_hud()
 
 func _notification(what: int) -> void:
-    if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pilot >= 0 and not paused:
-        toggle_pilot()
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        selection_start = null
+        selection_box.hide()
+        if pilot >= 0 and not paused:
+            toggle_pilot()
 
 func toggle_pause() -> void:
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
     fire_pressed = false
     look_offset = Vector2.ZERO
     paused = not paused
+    selection_start = null
+    selection_box.hide()
     if not paused: options_panel.hide()
     live_clock = 0
     if pilot >= 0:
@@ -595,6 +612,14 @@ func _input(event: InputEvent) -> void:
         keys_held_at_resume.erase(event.physical_keycode)
     if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
         trigger_held_at_resume = false
+        if selection_start != null:
+            finish_map_selection(event.position)
+            get_viewport().set_input_as_handled()
+    elif event is InputEventMouseMotion and selection_start != null:
+        var area := Rect2(selection_start, event.position - selection_start).abs()
+        selection_box.position = area.position
+        selection_box.size = area.size
+        selection_box.visible = area.size.length() >= 8.0
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
@@ -647,13 +672,16 @@ func _unhandled_input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
         return
     if event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode == KEY_X and pilot < 0 and actors.has(selected) and actors[selected].commandable:
-            if not live:
-                actors[selected].order = null
-                actors[selected].stopped = true
-            elif bridge.connected_to_battle and mission_result == "Ongoing":
-                bridge.order("stop %d" % selected)
-            get_viewport().set_input_as_handled()
+        if event.keycode == KEY_X and pilot < 0:
+            var units := order_selection()
+            for id in units:
+                if not live:
+                    actors[id].order = null
+                    actors[id].stopped = true
+                elif bridge.connected_to_battle and mission_result == "Ongoing":
+                    bridge.order("stop %d" % id)
+            if not units.is_empty():
+                get_viewport().set_input_as_handled()
     if pilot >= 0:
         if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
             fire_pressed = fire_pressed or not trigger_held_at_resume
@@ -678,6 +706,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func select_from_keyboard(event: InputEventKey) -> bool:
     if event.keycode == KEY_ESCAPE:
+        group_selection.clear()
         selected = -1
         following = -1
         auto_select_pending = false
@@ -701,6 +730,7 @@ func select_from_keyboard(event: InputEventKey) -> bool:
             if selected == target:
                 focus_point = actors[target].body.position
             else:
+                group_selection.clear()
                 following = -1
                 selected = target
             update_camera()
@@ -713,6 +743,7 @@ func select_from_keyboard(event: InputEventKey) -> bool:
         elif event.keycode == KEY_V:
             options = options.filter(func(id): return pilotable(actors[id]))
         if not options.is_empty():
+            group_selection.clear()
             following = -1
             var step := -1 if event.shift_pressed else 1
             var current := options.find(selected)
@@ -751,14 +782,36 @@ func select_builder_shortcut(key: Key) -> void:
     update_hud()
     update_camera()
 
+func finish_map_selection(point: Vector2) -> void:
+    var area := Rect2(selection_start, point - selection_start).abs()
+    selection_start = null
+    selection_box.hide()
+    auto_select_pending = false
+    group_selection.clear()
+    if area.size.length() < 8.0:
+        var hit := actor_at(point)
+        if hit != selected: following = -1
+        selected = hit
+        if hit >= 0 and selection_double_click and actors[hit].commandable:
+            following = hit
+    else:
+        selected = -1
+        following = -1
+        for id in actors:
+            var unit: Dictionary = actors[id]
+            if not unit.owned or not unit.commandable: continue
+            var center: Vector3 = unit.body.position + Vector3.UP * unit.get("flight_height", 0.0)
+            if not camera.is_position_behind(center) and area.has_point(camera.unproject_position(center)):
+                group_selection.append(id)
+        if group_selection.size() == 1:
+            selected = group_selection.pop_back()
+    update_hud()
+    update_camera()
+
 func navigate_map(event: InputEvent) -> bool:
     if placing < 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-        var hit := actor_at(event.position)
-        auto_select_pending = false
-        if selected != hit: following = -1
-        selected = hit
-        if hit >= 0 and event.double_click and actors[hit].commandable: following = hit
-        update_hud()
+        selection_start = event.position
+        selection_double_click = event.double_click
     elif placing < 0 and event is InputEventKey and event.pressed and not event.echo and select_from_keyboard(event):
         return true
     elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
@@ -814,20 +867,40 @@ func order_at(screen: Vector2, attack_ground: bool) -> void:
     var target := actor_at(screen, true) if live and not attack_ground else -1
     issue_map_order(ground_at(screen), attack_ground, target)
 
+func order_selection() -> Array[int]:
+    if not group_selection.is_empty():
+        return group_selection
+    if actors.has(selected) and actors[selected].commandable:
+        return [selected]
+    return []
+
 func issue_map_order(point: Variant, attack_ground: bool, target: int) -> void:
-    if paused or pilot >= 0 or placing >= 0 or not actors.has(selected) or not actors[selected].commandable: return
+    if paused or pilot >= 0 or placing >= 0: return
+    var units := order_selection()
+    if units.is_empty(): return
     if live:
         if not bridge.connected_to_battle or mission_result != "Ongoing": return
         if target >= 0:
-            bridge.order("attack %d %d" % [selected,target])
+            for id in units:
+                bridge.order("attack %d %d" % [id, target])
             return
         if point == null: return
         var world: Vector3 = (point + live_origin) * (16.0 / TILE)
-        var command := "attack_ground" if attack_ground else "move"
-        bridge.order("%s %d %d %d" % [command,selected,roundi(world.x),roundi(world.z)])
+        if attack_ground:
+            for id in units:
+                bridge.order("attack_ground %d %d %d" % [id, roundi(world.x), roundi(world.z)])
+        elif units.size() > 1:
+            var ids := PackedStringArray()
+            for id in units: ids.append(str(id))
+            bridge.order("move_group %d %d %s" % [roundi(world.x), roundi(world.z), " ".join(ids)])
+        else:
+            bridge.order("move %d %d %d" % [units.front(), roundi(world.x), roundi(world.z)])
     elif point != null:
-        actors[selected].stopped = false
-        actors[selected].order = Vector3(clampf(point.x,-FIELD_HALF,FIELD_HALF),0,clampf(point.z,-FIELD_HALF,FIELD_HALF))
+        for id in units:
+            var offset: Vector3 = actors[id].body.position - actors[units.front()].body.position if units.size() > 1 else Vector3.ZERO
+            actors[id].stopped = false
+            actors[id].order = Vector3(clampf(point.x + offset.x, -FIELD_HALF, FIELD_HALF), 0,
+                clampf(point.z + offset.z, -FIELD_HALF, FIELD_HALF))
 
 func selectable(id: int) -> bool:
     if not actors.has(id): return false
@@ -1012,8 +1085,11 @@ func health_percent(actor: Dictionary) -> int:
     return clampi(roundi(100.0 * actor.health / actor.max_health), 0, 100)
 
 func update_selection_label() -> void:
-    selection_label.visible = pilot < 0 and selectable(selected)
+    selection_label.visible = pilot < 0 and (selectable(selected) or not group_selection.is_empty())
     if not selection_label.visible: return
+    if not group_selection.is_empty():
+        selection_label.text = "%d units selected" % group_selection.size()
+        return
     var actor: Dictionary = actors[selected]
     var parts := PackedStringArray([str(actor.kind)])
     if actor.max_health > 0:
@@ -1093,11 +1169,26 @@ func update_camera() -> void:
         radar.center = Vector2(focus_point.x, focus_point.z)
         radar.view_ground = radar_view_ground()
         radar.selected = selected
+        radar.group_selected = group_selection
         radar.queue_redraw()
     if ring.visible:
         ring.position = actors[selected].body.position+Vector3.UP*.035
         ring.scale.x = actors[selected].size*.58
         ring.scale.z = ring.scale.x
+    for id in group_rings.keys():
+        if id not in group_selection:
+            group_rings[id].queue_free()
+            group_rings.erase(id)
+    for id in group_selection:
+        if not group_rings.has(id):
+            var marker := ring.duplicate() as MeshInstance3D
+            marker.show()
+            add_child(marker)
+            group_rings[id] = marker
+        var marker := group_rings[id]
+        marker.position = actors[id].body.position + Vector3.UP * .035
+        marker.scale.x = actors[id].size * .58
+        marker.scale.z = marker.scale.x
     if placing >= 0:
         var tile = placement_tile(map_pointer)
         footprint.visible = not paused and tile != null
@@ -1140,8 +1231,10 @@ func update_hud() -> void:
     if live and pilot < 0:
         hint.text = "Click / Tab  Select     Right click  Move / attack     Ctrl+right click  Attack ground     X  Stop     P  Possess unit"
     if pilot < 0 and placing < 0:
-        if selected < 0:
-            hint.text = "Click / Tab  Select     V  Find vehicle     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
+        if not group_selection.is_empty():
+            hint.text = "Right click  Order group     X  Stop     Esc  Clear selection"
+        elif selected < 0:
+            hint.text = "Click / drag  Select     V  Find vehicle     WASD  Pan     Wheel / PgUp / PgDn  Zoom"
         elif following >= 0:
             hint.text = "Following %s     F / WASD  Release camera     Wheel / PgUp / PgDn  Zoom     Right click  Order" % actors[following].kind
         elif actors.has(selected) and not actors[selected].commandable:
@@ -1151,7 +1244,7 @@ func update_hud() -> void:
         else:
             hint.text += "     F / Double-click  Follow"
     update_build_menu(orders_enabled)
-    var show_shortcuts := orders_enabled and selected < 0 and pilot < 0 and placing < 0 and \
+    var show_shortcuts := orders_enabled and selected < 0 and group_selection.is_empty() and pilot < 0 and placing < 0 and \
         not options_panel.visible and not house_menu.visible
     yard_shortcut.text = "Select construction yard" if live else "Select refinery"
     yard_shortcut.visible = show_shortcuts and builder_shortcut_target(KEY_G) >= 0
@@ -1374,6 +1467,9 @@ func apply_snapshot(data: Dictionary) -> void:
         if id == selected:
             selected = -1
             auto_select_pending = true
+    group_selection.assign(group_selection.filter(func(id): return actors.has(id) and actors[id].commandable))
+    if group_selection.size() == 1:
+        selected = group_selection.pop_back()
     for digit in shortcuts.keys():
         if not selectable(shortcuts[digit]):
             shortcuts.erase(digit)

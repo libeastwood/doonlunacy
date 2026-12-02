@@ -426,6 +426,21 @@ int main(int argc,char** argv) try
             const auto builder = std::dynamic_pointer_cast<BuilderClass>(game.getObject(id));
             view.orderFeedback = builder && builder->cancelUnitProduction(game.LocalPlayer()) ?
                                  "training cancelled" : "training already ended";
+        } else if (!pilot && op == "move_group") {
+            int x, y;
+            if (!(in >> x >> y)) continue;
+            auto* map = game.GetMap();
+            if (x < 0 || y < 0 || x >= map->w * BLOCKSIZE || y >= map->h * BLOCKSIZE) continue;
+            std::vector<UnitClass*> units;
+            std::set<uint32_t> requested;
+            while (in >> id) {
+                if (!requested.insert(id).second) continue;
+                const auto unit = std::dynamic_pointer_cast<UnitClass>(game.getObject(id));
+                if (unit && unit->canPilot())
+                    units.push_back(unit.get());
+            }
+            view.orderFeedback = moveUnitGroup(*map, SPoint(x / BLOCKSIZE, y / BLOCKSIZE), std::move(units))
+                ? "group move accepted" : "group move declined";
         } else if (!pilot && (op=="move" || op=="attack_ground" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
             PlayerOrder order{OrderKind::Stop, id};
             if (op=="move" || op=="attack_ground") {

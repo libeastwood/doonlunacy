@@ -12,6 +12,7 @@ var world_bounds := Rect2()
 var actors: Dictionary
 var center := Vector2.ZERO
 var selected := -1
+var group_selected: Array[int] = []
 var view_ground := PackedVector2Array()
 var dragging := false
 
@@ -60,8 +61,9 @@ func _draw() -> void:
         if actor.kind == "Projectile": continue
         var point := area.position + marker_fraction(actor) * area.size
         if not area.has_point(point): continue
-        draw_circle(point, 2.5 if actor.id == selected else 1.5,
-            Color("#ffffff") if actor.id == selected else Color("#95dfd0") if actor.owned else Color("#f99b82"))
+        var marked: bool = actor.id == selected or actor.id in group_selected
+        draw_circle(point, 2.5 if marked else 1.5,
+            Color("#ffffff") if marked else Color("#95dfd0") if actor.owned else Color("#f99b82"))
     draw_rect(area, Color("#dec2a0"), false)
     for polygon in view_outline(area):
         polygon.append(polygon[0])
