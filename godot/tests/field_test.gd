@@ -629,6 +629,48 @@ func drag_selection_box(field, area: Rect2, shift := false) -> void:
     up.shift_pressed = shift
     root.push_input(up, true)
 
+func check_type_selection(field) -> void:
+    var troops: Array = field.actors.values().filter(func(a): return a.owned and a.commandable)
+    var matches := troops.filter(func(a): return a.kind == "Trike")
+    var others := troops.filter(func(a): return a.kind != "Trike")
+    check(matches.size() >= 2 and not others.is_empty(), "type selection needs two Trikes and a different unit")
+    if matches.size() < 2 or others.is_empty(): return
+    var first: Dictionary = matches.front()
+    var other: Dictionary = others.front()
+    field.release_follow()
+    var old_view: float = field.view_size
+    field.view_size = 46.0
+    field.focus_point = (first.body.position + other.body.position) * .5
+    field.update_camera()
+    var trike_point: Vector2 = field.camera.unproject_position(first.body.position + Vector3.UP * first.size * .22)
+    var other_point: Vector2 = field.camera.unproject_position(other.body.position + Vector3.UP * other.size * .22)
+    click_map(MOUSE_BUTTON_LEFT, trike_point, true)
+    check(field.group_selection.size() == matches.size() and field.following < 0 and
+        matches.all(func(a): return a.id in field.group_selection),
+        "Ctrl-click did not select the visible Trikes exclusively")
+    click_map(MOUSE_BUTTON_LEFT, other_point)
+    check(field.selected == other.id and field.group_selection.is_empty(),
+        "plain click did not return to a single selection")
+    click_map(MOUSE_BUTTON_LEFT, trike_point, true, false, true)
+    check(field.group_selection.size() == matches.size() + 1 and other.id in field.group_selection and
+        matches.all(func(a): return a.id in field.group_selection),
+        "Ctrl+Shift-click did not add the visible Trikes")
+    if not field.live:
+        var second: Dictionary = matches[1]
+        var direction: Vector3 = (second.body.position - first.body.position).normalized()
+        field.view_size = 12.0
+        field.focus_point = first.body.position - direction * 8.0
+        field.update_camera()
+        trike_point = field.camera.unproject_position(first.body.position + Vector3.UP * first.size * .22)
+        check(not root.get_visible_rect().has_point(field.camera.unproject_position(second.body.position)),
+            "tight camera view did not put the second Trike off screen")
+        click_map(MOUSE_BUTTON_LEFT, trike_point, true)
+        check(field.selected == first.id and field.group_selection.is_empty(),
+            "Ctrl-click included a Trike outside the map view")
+    press_key(KEY_ESCAPE)
+    field.view_size = old_view
+    field.update_camera()
+
 func check_group_orders(field) -> void:
     var troops: Array = field.actors.values().filter(func(a): return a.owned and a.commandable)
     check(troops.size() >= 2, "scenario needs two owned units to test box selection")
@@ -1218,6 +1260,8 @@ func run() -> void:
             for sheet in field.sheets.values():
                 if sheet[2] != null:
                     check(sheet[2].get_size() == 2*sheet[0].get_size(), "Incorrect MMPX sprite size")
+            check_type_selection(field)
+            press_key(KEY_V)
             await check_options(field)
             await check_navigation(field)
             check_shortcuts(field)
@@ -1320,6 +1364,8 @@ func run() -> void:
             await check_group_orders(field)
         field.bridge.close()
     else:
+        check_type_selection(field)
+        press_key(KEY_V)
         press_key(KEY_F6)
         check(not field.checkpoint_controls.visible and not field.campaign_button.visible and not field.house_menu.visible, "standalone pause offered a native campaign")
         press_key(KEY_F6)

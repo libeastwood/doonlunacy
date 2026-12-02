@@ -20,6 +20,7 @@ var group_rings: Dictionary[int, MeshInstance3D] = {}
 var selection_start: Variant = null
 var selection_double_click := false
 var selection_additive := false
+var selection_by_type := false
 var selection_box := ReferenceRect.new()
 var auto_select_pending := true
 var shortcuts: Dictionary[int, Array] = {}
@@ -812,7 +813,10 @@ func finish_map_selection(point: Vector2) -> void:
         units.assign(order_selection())
     if area.size.length() < 8.0:
         var hit := actor_at(point)
-        if not selection_additive:
+        if selection_by_type and hit >= 0 and actors[hit].commandable:
+            add_units_in_area(units, get_viewport().get_visible_rect(), actors[hit].kind)
+            select_units(units)
+        elif not selection_additive:
             group_selection.clear()
             if hit != selected: following = -1
             selected = hit
@@ -823,15 +827,19 @@ func finish_map_selection(point: Vector2) -> void:
             else: units.append(hit)
             select_units(units)
     else:
-        for id in actors:
-            var unit: Dictionary = actors[id]
-            if not unit.owned or not unit.commandable or id in units: continue
-            var center: Vector3 = unit.body.position + Vector3.UP * unit.get("flight_height", 0.0)
-            if not camera.is_position_behind(center) and area.has_point(camera.unproject_position(center)):
-                units.append(id)
+        add_units_in_area(units, area)
         select_units(units)
     update_hud()
     update_camera()
+
+func add_units_in_area(units: Array[int], area: Rect2, kind := "") -> void:
+    for id in actors:
+        var unit: Dictionary = actors[id]
+        if not unit.owned or not unit.commandable or id in units: continue
+        if not kind.is_empty() and unit.kind != kind: continue
+        var center: Vector3 = unit.body.position + Vector3.UP * unit.get("flight_height", 0.0)
+        if not camera.is_position_behind(center) and area.has_point(camera.unproject_position(center)):
+            units.append(id)
 
 func select_units(units: Array[int]) -> void:
     following = -1
@@ -845,6 +853,7 @@ func navigate_map(event: InputEvent) -> bool:
         selection_start = event.position
         selection_double_click = event.double_click
         selection_additive = event.shift_pressed
+        selection_by_type = event.ctrl_pressed
     elif placing < 0 and event is InputEventKey and event.pressed and not event.echo and select_from_keyboard(event):
         return true
     elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:
