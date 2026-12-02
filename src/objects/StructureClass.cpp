@@ -1,3 +1,7 @@
+#include <algorithm>
+#include <vector>
+
+#include "mmath.h"
 #include "DataCache.h"
 #include "DuneConstants.h"
 #include "GameData.h"
@@ -8,7 +12,7 @@
 #include "PythonObjects.h"
 #include "objects/StructureClass.h"
 
-ObjectPtr StructureClass::deployUnitNearby(const char* unit)
+ObjectPtr StructureClass::deployUnitNearby(const char* unit, std::optional<SPoint> rallyPoint)
 {
     bool airborne;
     try {
@@ -25,6 +29,7 @@ ObjectPtr StructureClass::deployUnitNearby(const char* unit)
     const auto position = getPosition();
     const int right = position.x + (w + BLOCKSIZE - 1) / BLOCKSIZE;
     const int bottom = position.y + (h + BLOCKSIZE - 1) / BLOCKSIZE;
+    std::vector<SPoint> exits;
     for (int row = position.y - 1; row <= bottom; ++row)
         for (int column = position.x - 1; column <= right; ++column) {
             if (column >= position.x && column < right && row >= position.y && row < bottom)
@@ -34,9 +39,19 @@ ObjectPtr StructureClass::deployUnitNearby(const char* unit)
                 continue;
             if (!map->getCell(tile)->allowsUnit(airborne))
                 continue;
-            if (auto deployed = owner.placeUnit(unit, tile))
+            if (rallyPoint && !airborne)
+                exits.push_back(tile);
+            else if (auto deployed = owner.placeUnit(unit, tile))
                 return deployed;
         }
+    if (!exits.empty()) {
+        std::stable_sort(exits.begin(), exits.end(), [&](SPoint a, SPoint b) {
+            return blockDistance(a, *rallyPoint) < blockDistance(b, *rallyPoint);
+        });
+        for (const auto tile : exits)
+            if (auto deployed = owner.placeUnit(unit, tile))
+                return deployed;
+    }
     return {};
 }
 

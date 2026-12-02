@@ -333,7 +333,7 @@ bool BuilderClass::setRallyPoint(const PlayerClass& player, SPoint tile)
 
 bool BuilderClass::deployTrainedUnit(const std::string& unit)
 {
-    const auto deployed = deployUnitNearby(unit.c_str());
+    const auto deployed = deployUnitNearby(unit.c_str(), m_rallyPoint);
     if (deployed && m_rallyPoint)
         deployed->setDestination(*m_rallyPoint * BLOCKSIZE + BLOCKSIZE / 2);
     return bool(deployed);
