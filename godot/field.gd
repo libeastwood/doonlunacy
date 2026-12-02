@@ -22,7 +22,7 @@ var selection_double_click := false
 var selection_additive := false
 var selection_box := ReferenceRect.new()
 var auto_select_pending := true
-var shortcuts: Dictionary[int, int] = {}
+var shortcuts: Dictionary[int, Array] = {}
 var pilot := -1
 var heading := 0.0
 var look_offset := Vector2.ZERO
@@ -717,25 +717,13 @@ func select_from_keyboard(event: InputEventKey) -> bool:
         following = -1 if following == selected else selected
         update_camera()
         update_hud()
-    elif event.keycode == KEY_HOME and actors.has(selected):
-        focus_point = actors[selected].body.position
+    elif event.keycode == KEY_HOME:
+        var units := shortcut_selection()
+        if units.is_empty(): return false
+        center_on_selection(units)
         update_camera()
     elif event.keycode >= KEY_0 and event.keycode <= KEY_9:
-        var digit: int = event.keycode - KEY_0
-        if event.ctrl_pressed:
-            if selectable(selected):
-                shortcuts[digit] = selected
-                update_selection_label()
-        elif shortcuts.has(digit) and selectable(shortcuts[digit]):
-            var target := shortcuts[digit]
-            if selected == target:
-                focus_point = actors[target].body.position
-            else:
-                group_selection.clear()
-                following = -1
-                selected = target
-            update_camera()
-            update_hud()
+        use_shortcut(event.keycode - KEY_0, event.ctrl_pressed)
     elif event.keycode in [KEY_TAB, KEY_G, KEY_B, KEY_V]:
         var options := actors.keys().filter(selectable)
         if event.keycode != KEY_TAB and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed): return false
@@ -758,6 +746,37 @@ func select_from_keyboard(event: InputEventKey) -> bool:
     else:
         return false
     return true
+
+func shortcut_selection() -> Array[int]:
+    if selectable(selected):
+        return [selected]
+    return group_selection
+
+func use_shortcut(digit: int, assign_selection: bool) -> void:
+    var current := shortcut_selection()
+    if assign_selection:
+        if not current.is_empty():
+            shortcuts[digit] = current.duplicate()
+            update_selection_label()
+        return
+    if not shortcuts.has(digit): return
+    var target: Array[int] = shortcuts[digit]
+    if same_selection(current, target):
+        center_on_selection(target)
+    else:
+        auto_select_pending = false
+        select_units(target)
+    update_camera()
+    update_hud()
+
+func center_on_selection(units: Array[int]) -> void:
+    var center := Vector3.ZERO
+    for id in units:
+        center += actors[id].body.position
+    focus_point = center / units.size()
+
+func same_selection(current: Array[int], target: Array[int]) -> bool:
+    return current.size() == target.size() and current.all(func(id): return id in target)
 
 func matches_builder_shortcut(actor: Dictionary, key: Key) -> bool:
     if key == KEY_G:
@@ -1101,20 +1120,22 @@ func health_percent(actor: Dictionary) -> int:
 func update_selection_label() -> void:
     selection_label.visible = pilot < 0 and (selectable(selected) or not group_selection.is_empty())
     if not selection_label.visible: return
+    var parts := PackedStringArray()
     if not group_selection.is_empty():
-        selection_label.text = "%d units selected" % group_selection.size()
-        return
-    var actor: Dictionary = actors[selected]
-    var parts := PackedStringArray([str(actor.kind)])
-    if actor.max_health > 0:
-        parts.append("Health %d%%" % health_percent(actor))
-    if actor.has("cargo_capacity"):
-        parts.append("Cargo %d / %d" % [actor.cargo, actor.cargo_capacity])
-    elif not live and actor.id == 12:
-        parts.append("Cargo %d%%" % roundi(cargo))
+        parts.append("%d units selected" % group_selection.size())
+    else:
+        var actor: Dictionary = actors[selected]
+        parts.append(str(actor.kind))
+        if actor.max_health > 0:
+            parts.append("Health %d%%" % health_percent(actor))
+        if actor.has("cargo_capacity"):
+            parts.append("Cargo %d / %d" % [actor.cargo, actor.cargo_capacity])
+        elif not live and actor.id == 12:
+            parts.append("Cargo %d%%" % roundi(cargo))
+    var current := shortcut_selection()
     var digits := PackedStringArray()
     for digit in range(10):
-        if shortcuts.get(digit, -1) == selected:
+        if shortcuts.has(digit) and same_selection(current, shortcuts[digit]):
             digits.append(str(digit))
     if not digits.is_empty():
         parts.append("Shortcut " + ", ".join(digits))
@@ -1485,7 +1506,9 @@ func apply_snapshot(data: Dictionary) -> void:
     if group_selection.size() == 1:
         selected = group_selection.pop_back()
     for digit in shortcuts.keys():
-        if not selectable(shortcuts[digit]):
+        var saved: Array[int] = shortcuts[digit]
+        saved.assign(saved.filter(selectable))
+        if saved.is_empty():
             shortcuts.erase(digit)
     if selected < 0 and auto_select_pending:
         for id in actors:

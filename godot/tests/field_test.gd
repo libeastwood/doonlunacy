@@ -662,6 +662,27 @@ func check_group_orders(field) -> void:
     check(second.id in field.group_selection and first.id in field.group_selection,
         "Shift-drag did not add to the existing selection")
     group = field.group_selection.duplicate()
+    press_key(KEY_4, true)
+    check(field.selection_label.text.ends_with("Shortcut 4"), "group did not display its shortcut")
+    click_map(MOUSE_BUTTON_LEFT, second_point, false, false, true)
+    check(second.id not in field.order_selection() and not field.selection_label.text.ends_with("Shortcut 4"),
+        "changing the selection did not clear the group shortcut label")
+    press_key(KEY_F6)
+    press_key(KEY_ESCAPE)
+    click_map(MOUSE_BUTTON_LEFT, radar_point_at(field, field.focus_point + Vector3(2, 0, 2)))
+    var inspected: Vector3 = field.focus_point
+    press_key(KEY_4)
+    check(field.paused and field.group_selection == group and field.focus_point.is_equal_approx(inspected) and
+        field.selection_label.text.ends_with("Shortcut 4"), "shortcut did not recall the group in place while paused")
+    var center := Vector3.ZERO
+    for id in group:
+        center += field.actors[id].body.position
+    press_key(KEY_4)
+    check(field.focus_point.is_equal_approx(center / group.size()), "second press did not center the group")
+    click_map(MOUSE_BUTTON_LEFT, radar_point_at(field, inspected))
+    press_key(KEY_HOME)
+    check(field.focus_point.is_equal_approx(center / group.size()), "Home did not center the group")
+    press_key(KEY_F6)
     press_key(KEY_P)
     check(field.pilot < 0 and field.group_selection == group, "group possess chose a driver")
     var start_first: Vector3 = first.body.position
