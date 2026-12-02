@@ -437,7 +437,8 @@ return to the pause controls, then press F6 or click Resume to continue.
 Click Return to map or press P or Escape to leave the cockpit while the battle stays paused.
 Switching away from the game window in the cockpit pauses play and keeps
 your driver. Resume when you return. Release any held driving, firing or glance
-controls before using them again.
+controls before using them again. The same applies when taking over a
+vehicle or returning to the map.
 The cockpit shows the compass bearing and
 remaining hull strength. The Trike gun reloads with the trigger released.
 When the cockpit reads Gun ready, a tap on Space or the left mouse button fires. The other units continue their routes.
