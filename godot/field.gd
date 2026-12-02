@@ -19,6 +19,7 @@ var group_selection: Array[int] = []
 var group_rings: Dictionary[int, MeshInstance3D] = {}
 var selection_start: Variant = null
 var selection_double_click := false
+var selection_additive := false
 var selection_box := ReferenceRect.new()
 var auto_select_pending := true
 var shortcuts: Dictionary[int, int] = {}
@@ -787,31 +788,44 @@ func finish_map_selection(point: Vector2) -> void:
     selection_start = null
     selection_box.hide()
     auto_select_pending = false
-    group_selection.clear()
+    var units: Array[int] = []
+    if selection_additive:
+        units.assign(order_selection())
     if area.size.length() < 8.0:
         var hit := actor_at(point)
-        if hit != selected: following = -1
-        selected = hit
-        if hit >= 0 and selection_double_click and actors[hit].commandable:
-            following = hit
+        if not selection_additive:
+            group_selection.clear()
+            if hit != selected: following = -1
+            selected = hit
+            if hit >= 0 and selection_double_click and actors[hit].commandable:
+                following = hit
+        elif hit >= 0 and actors[hit].commandable:
+            if hit in units: units.erase(hit)
+            else: units.append(hit)
+            select_units(units)
     else:
-        selected = -1
-        following = -1
         for id in actors:
             var unit: Dictionary = actors[id]
-            if not unit.owned or not unit.commandable: continue
+            if not unit.owned or not unit.commandable or id in units: continue
             var center: Vector3 = unit.body.position + Vector3.UP * unit.get("flight_height", 0.0)
             if not camera.is_position_behind(center) and area.has_point(camera.unproject_position(center)):
-                group_selection.append(id)
-        if group_selection.size() == 1:
-            selected = group_selection.pop_back()
+                units.append(id)
+        select_units(units)
     update_hud()
     update_camera()
+
+func select_units(units: Array[int]) -> void:
+    following = -1
+    group_selection.clear()
+    selected = units.front() if units.size() == 1 else -1
+    if units.size() > 1:
+        group_selection.assign(units)
 
 func navigate_map(event: InputEvent) -> bool:
     if placing < 0 and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
         selection_start = event.position
         selection_double_click = event.double_click
+        selection_additive = event.shift_pressed
     elif placing < 0 and event is InputEventKey and event.pressed and not event.echo and select_from_keyboard(event):
         return true
     elif event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_F1 and event.keycode <= KEY_F4:

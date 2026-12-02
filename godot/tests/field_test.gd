@@ -10,9 +10,10 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
     run.call_deferred()
 
-func click_map(button: MouseButton, point: Vector2, ctrl := false, twice := false) -> void:
+func click_map(button: MouseButton, point: Vector2, ctrl := false, twice := false, shift := false) -> void:
     var event := InputEventMouseButton.new()
     event.ctrl_pressed = ctrl
+    event.shift_pressed = shift
     event.double_click = twice
     event.button_index = button
     event.position = point
@@ -609,6 +610,25 @@ func radar_point_at(field, ground: Vector3) -> Vector2:
     var fraction: Vector2 = (Vector2(ground.x, ground.z) - field.map_bounds.position) / field.map_bounds.size
     return field.radar.global_position + area.position + fraction * area.size
 
+func drag_selection_box(field, area: Rect2, shift := false) -> void:
+    var down := InputEventMouseButton.new()
+    down.button_index = MOUSE_BUTTON_LEFT
+    down.position = area.end
+    down.pressed = true
+    down.shift_pressed = shift
+    root.push_input(down, true)
+    var motion := InputEventMouseMotion.new()
+    motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+    motion.position = area.position
+    motion.relative = area.position - area.end
+    root.push_input(motion, true)
+    check(field.selection_box.visible, "drag did not display a selection box")
+    var up := InputEventMouseButton.new()
+    up.button_index = MOUSE_BUTTON_LEFT
+    up.position = area.position
+    up.shift_pressed = shift
+    root.push_input(up, true)
+
 func check_group_orders(field) -> void:
     var troops: Array = field.actors.values().filter(func(a): return a.owned and a.commandable)
     check(troops.size() >= 2, "scenario needs two owned units to test box selection")
@@ -620,21 +640,7 @@ func check_group_orders(field) -> void:
     field.update_camera()
     var area := Rect2(field.camera.unproject_position(first.body.position), Vector2.ZERO)
     area = area.expand(field.camera.unproject_position(second.body.position)).grow(7)
-    var down := InputEventMouseButton.new()
-    down.button_index = MOUSE_BUTTON_LEFT
-    down.position = area.end
-    down.pressed = true
-    root.push_input(down, true)
-    var motion := InputEventMouseMotion.new()
-    motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-    motion.position = area.position
-    motion.relative = area.position - area.end
-    root.push_input(motion, true)
-    check(field.selection_box.visible, "drag did not display a selection box")
-    var up := InputEventMouseButton.new()
-    up.button_index = MOUSE_BUTTON_LEFT
-    up.position = area.position
-    root.push_input(up, true)
+    drag_selection_box(field, area)
     var group: Array = field.group_selection.duplicate()
     check(first.id in group and second.id in group and not field.selection_box.visible,
         "drag from bottom right did not select both units")
@@ -643,6 +649,19 @@ func check_group_orders(field) -> void:
     if group.size() < 2: return
     for id in group:
         check(field.actors[id].commandable and field.actors[id].owned, "box included a building or enemy")
+    var second_point: Vector2 = field.camera.unproject_position(second.body.position + Vector3.UP * second.size * .22)
+    click_map(MOUSE_BUTTON_LEFT, second_point, false, false, true)
+    check(second.id not in field.order_selection() and first.id in field.order_selection(),
+        "Shift-click did not remove the chosen unit")
+    click_map(MOUSE_BUTTON_LEFT, second_point, false, false, true)
+    check(second.id in field.group_selection and first.id in field.group_selection,
+        "Shift-click did not put the unit back")
+    click_map(MOUSE_BUTTON_LEFT, second_point, false, false, true)
+    var second_ground: Vector2 = field.camera.unproject_position(second.body.position)
+    drag_selection_box(field, Rect2(second_ground, Vector2.ZERO).grow(6), true)
+    check(second.id in field.group_selection and first.id in field.group_selection,
+        "Shift-drag did not add to the existing selection")
+    group = field.group_selection.duplicate()
     press_key(KEY_P)
     check(field.pilot < 0 and field.group_selection == group, "group possess chose a driver")
     var start_first: Vector3 = first.body.position
