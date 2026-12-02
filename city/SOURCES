@@ -13,7 +13,8 @@ City population tiers, tax weights, building parameters and the city calendar
 in python/city.py are adapted from DuneCity's include/dunecity/ and
 config/ObjectData.ini.default. See COPYING-DuneCity for the upstream code license.
 City factory production times use the unit BuildTime entries in ObjectData.ini.default,
-the 16 ms default game cycle, and the health-dependent rate from BuilderBase.cpp.
+the 16 ms default game cycle, and the health-dependent rate from BuilderBase.cpp. The hold and resume behavior
+follows BuilderBase.cpp and BuilderList.cpp.
 New airports use the 4x4 footprint documented in that revision's Airport.cpp.
 Free city aircraft follow the per-airport and shared-house clock rules in Airport.cpp.
 City airplane purchases follow Airport.cpp and CityAircraftPolicy.h at that revision.

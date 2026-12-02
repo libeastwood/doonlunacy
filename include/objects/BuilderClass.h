@@ -36,6 +36,9 @@ class BuilderClass : public StructureClass
         bool canProduceUnit(std::size_t option = 0) const;
         bool queueUnit(PlayerClass& player, std::size_t option = 0);
         bool cancelUnitProduction(PlayerClass& player);
+        bool canHoldTraining() const;
+        bool trainingHeld() const { return m_trainingHeld; }
+        bool setTrainingHeld(PlayerClass& player, bool held);
         bool isProducingUnit() const { return m_producing; }
         int productionPercent() const;
         bool isExitBlocked() const { return m_producing && m_trainingTime == 0; }
@@ -56,6 +59,7 @@ class BuilderClass : public StructureClass
         float m_trainingTime = 0;
         int m_reservedSpice = 0;
         bool m_producing = false;
+        bool m_trainingHeld = false;
 };
 
 #endif // DUNE_BUILDERCLASS_H
