@@ -8,6 +8,7 @@
 
 #include "Application.h"
 #include "MentatSilhouette.h"
+#include "mmath.h"
 #include "CockpitGeometry.h"
 #include "CampaignCheckpoint.h"
 #include "Colours.h"
@@ -707,15 +708,36 @@ void checkCity()
             frame(initialDuration * .5f);
             require(producer->queuedUnit() == &recipe && std::abs(producer->productionPercent() - 50) <= 1,
                     "half-health factory did not slow down the active order");
+            // Block the ground exits until the order is ready, then reopen them.
+            const auto factoryTile = producer->getPosition();
+            const auto factorySize = producer->getSize() / BLOCKSIZE;
+            std::vector<std::pair<SPoint, int>> exits;
+            for (int y = -1; y <= factorySize.y; ++y)
+                for (int x = -1; x <= factorySize.x; ++x) {
+                    const auto tile = factoryTile + SPoint(x, y);
+                    if (!game.GetMap()->cellExists(tile))
+                        continue;
+                    auto* cell = game.GetMap()->getCell(tile);
+                    if (cell->allowsUnit(false)) {
+                        exits.emplace_back(tile, cell->getType());
+                        cell->setType(Terrain_Mountain);
+                    }
+                }
+            require(exits.size() >= 2, "factory needs multiple exits to check rally direction");
             frame(initialDuration + .1f);
+            require(producer->isExitBlocked() && producer->queuedUnit() == &recipe,
+                    "factory lost its completed order while all ground exits were blocked");
+            for (const auto& [tile, terrain] : exits)
+                game.GetMap()->getCell(tile)->setType(terrain);
+            const auto nearest = std::min_element(exits.begin(), exits.end(), [&](const auto& a, const auto& b) {
+                return blockDistance(a.first, groundRally) < blockDistance(b.first, groundRally);
+            });
+            frame(0);
+            const auto trained = game.GetMap()->getCell(nearest->first)->getGroundObject();
+            require(trained && trained->getObjectName() == recipe.unit, "ground unit missed the rally-facing exit");
             require(!producer->isProducingUnit(), "damaged factory did not deploy the reordered unit");
-            bool unitDispatched = false;
-            for (auto group = game.getObjectsBegin(); group != game.getObjectsEnd(); ++group)
-                for (const auto& [id, unit] : group->second)
-                    if (unit->getOwner() == commander && unit->getObjectName() == recipe.unit &&
-                        unit->orderDestination() == groundRally * BLOCKSIZE + BLOCKSIZE / 2)
-                        unitDispatched = true;
-            require(unitDispatched, "trained unit did not receive the radar rally order");
+            require(trained->getOwner() == commander && trained->orderDestination() == groundRally * BLOCKSIZE + BLOCKSIZE / 2,
+                    "trained unit did not receive the radar rally order");
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->isProducingUnit(), "could not queue a unit for the factory shortcut test");
             click(emptyPoint);

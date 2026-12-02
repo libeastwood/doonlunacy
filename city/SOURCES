@@ -17,6 +17,7 @@ the 16 ms default game cycle, and the health-dependent rate from BuilderBase.cpp
 BuilderBase.cpp. The mouse controls for active factory orders and placement plans follow
 src/GUI/dune/BuilderList.cpp.
 Factory rally points follow StructureBase::handleActionClick and the unit deployment in BuilderBase.cpp.
+Ground factories rank their available perimeter exits using the gather-point distance from Map::findDeploySpot.
 New airports use the 4x4 footprint documented in that revision's Airport.cpp.
 Free city aircraft follow the per-airport and shared-house clock rules in Airport.cpp.
 City airplane purchases follow Airport.cpp and CityAircraftPolicy.h at that revision.

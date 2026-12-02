@@ -4,6 +4,8 @@
 #define ANIMATIONTIMER 25
 #define ANIMMOVETIMER 50
 
+#include <optional>
+
 #include "objects/ObjectClass.h"
 #include "PlayerClass.h"
 /*! 
@@ -27,7 +29,7 @@ class StructureClass : public ObjectClass
     void setCityFrame(int frame) { m_curAnimFrame = m_firstAnimFrame = m_lastAnimFrame = frame; }
 
   protected:
-    ObjectPtr deployUnitNearby(const char* unit);
+    ObjectPtr deployUnitNearby(const char* unit, std::optional<SPoint> rallyPoint = {});
     void updateSelectionBox();
 
     int m_powerRequirement,
