@@ -82,6 +82,8 @@ const char* BuilderClass::airportOrderBlock() const
     auto& game = *GameMan::Instance();
     if (getObjectName() != "Airport" || !game.isCityGame())
         return nullptr;
+    if (!game.cityPlanePurchase())
+        return "Plane purchases off";
     if (!game.cityHasPower(getOwner().getHouse()))
         return "Need power";
     int planes = 0;

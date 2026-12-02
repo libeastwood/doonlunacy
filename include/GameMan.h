@@ -53,6 +53,8 @@ class GameMan : public Singleton<GameMan>
     void changePoliceFunding(int delta);
     int policeFunding() const;
     bool cityHasPower(int house) const;
+    bool cityPlanePurchase() const { return m_cityPlanePurchase; }
+    void setCityPlanePurchase(bool enabled) { m_cityPlanePurchase = enabled; }
     bool cityPlaneBuildTime() const { return m_cityPlaneBuildTime; }
     void setCityPlaneBuildTime(bool enabled) { m_cityPlaneBuildTime = enabled; }
     SkirmishOutcome getSkirmishOutcome() const;
@@ -125,6 +127,7 @@ class GameMan : public Singleton<GameMan>
     std::vector<SPoint> m_cityRoads;
     python::object m_city;
     int m_cityTech = 8;
+    bool m_cityPlanePurchase = true;
     bool m_cityPlaneBuildTime = true;
     double m_cityClock = 0;
     double m_cityDayLength = 2.5;

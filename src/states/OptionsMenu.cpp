@@ -127,6 +127,18 @@ OptionsMenuState::OptionsMenuState(bool cityRules) : MainMenuBaseState()
             planes->setCaption(caption(timed));
         });
         m_vbox->addChild(planes);
+
+        const auto purchaseCaption = [](bool enabled) { return enabled ? "Plane purchases: on" : "Plane purchases: off"; };
+        auto* purchases = new BoringButton(purchaseCaption(GameMan::Instance()->cityPlanePurchase()));
+        purchases->setSize(UPoint(bw, bh));
+        purchases->onClick.connect([this, purchases, purchaseCaption] {
+            auto& game = *GameMan::Instance();
+            const bool enabled = !game.cityPlanePurchase();
+            game.setCityPlanePurchase(enabled);
+            set->setCityPlanePurchase(enabled);
+            purchases->setCaption(purchaseCaption(enabled));
+        });
+        m_vbox->addChild(purchases);
     }
 
     m_butOk = new OptionsOkButton("Ok (Esc)");
