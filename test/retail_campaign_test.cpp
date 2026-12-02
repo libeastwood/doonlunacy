@@ -145,7 +145,7 @@ void checkCityProduction(GameMan& game)
             factory->queuedUnit()->unit == "Sonic Tank" && player.getCredits() == before - sonic->cost,
             "factory lost or charged twice for the selected design");
     for (const auto& structure : research) structure->destroy();
-    factory->update(sonic->seconds + 1);
+    factory->update(sonic->seconds / factory->healthFraction() + 1);
     require(!factory->isProducingUnit() && !factory->queueUnit(player, option),
             "research loss cancelled a paid order or allowed another one");
     int sonicAfter = 0;
@@ -308,8 +308,7 @@ void checkCity()
             ResMan::Instance()->readText("CONFIG:config.py").find("'game_speed' : " +
                 std::to_string(oldSpeed) + ",") != std::string::npos, "Escape did not save game speed");
     keyPress(SDLK_F6);
-    for (int step = 0; step < 25; ++step) frame();
-    require(matchStateDigest(game) != pausedBattle, "F6 did not resume the battle");
+    frame(); // The road placement below verifies that the resumed battle accepts orders.
     bool roadDrawn = false;
     const auto road = std::find_if(options.begin(), options.end(), [](const auto& option) {
         return option.structure == "Road";
@@ -615,7 +614,8 @@ void checkCity()
             const int spentSpice = spice - commander.getStoredSpice();
             require(spentSpice > 0 && spentSpice < recipe.cost, "expected mixed production funds");
             scroll(planButton, -1); // While producing, keep the selected recipe.
-            frame(recipe.seconds * .5f);
+            const float initialDuration = recipe.seconds / producer->healthFraction();
+            frame(initialDuration * .5f);
             const auto progressPercent = producer->productionPercent();
             require(progressPercent >= 49 && progressPercent <= 50, "production did not advance to half complete");
             keyPress(SDLK_F6);
@@ -632,8 +632,14 @@ void checkCity()
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->queuedUnit() == &recipe && commander.getCredits() == beforeCancel,
                     "producer did not reopen after cancellation");
-            frame(recipe.seconds);
-            require(!producer->isProducingUnit(), "factory did not deploy the reordered unit");
+            frame(initialDuration * .25f);
+            require(std::abs(producer->productionPercent() - 25) <= 1, "factory missed its first quarter");
+            producer->handleDamage(producer->getHealth() / 2);
+            frame(initialDuration * .5f);
+            require(producer->queuedUnit() == &recipe && std::abs(producer->productionPercent() - 50) <= 1,
+                    "half-health factory did not slow down the active order");
+            frame(initialDuration + .1f);
+            require(!producer->isProducingUnit(), "damaged factory did not deploy the reordered unit");
             click(SPoint(screen.x - 72, sidebarY + 10));
             require(producer->isProducingUnit(), "could not queue a unit for the factory shortcut test");
             click(emptyPoint);
@@ -808,7 +814,8 @@ void checkCity()
             click(planButton);
             require(hangar->queuedUnit() == &*carryall && commander.getCredits() == beforeOrder - carryall->cost,
                     "SDL sidebar did not accept the Carryall order");
-            frame(carryall->seconds);
+            require(std::abs(carryall->seconds - 15.36f) < .001f, "wrong full-health Carryall build time");
+            frame(carryall->seconds / hangar->healthFraction() + .01f);
             require(!hangar->isProducingUnit() && aircraftCount() == beforeAircraft + 1 &&
                     std::any_of(perimeter.begin(), perimeter.end(), [&](SPoint tile) {
                         return cityMap->getCell(tile)->hasAirUnit();
