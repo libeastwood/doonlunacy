@@ -5,11 +5,11 @@
 #include "GameMan.h"
 #include "Log.h"
 #include "MapClass.h"
-#include "MapSeed.h"
 #include "objects/ObjectClass.h"
 #include "ResMan.h"
 
 #include "mmath.h"
+#include <eastwood/DuneMapSeed.h>
 #include <eastwood/IniFile.h>
 
 
@@ -132,15 +132,13 @@ MapClass* MapGenerator::createOldMap(std::string FieldString, int SeedNum, std::
 {
     m_map = new MapClass(UPoint(64,64));
  
-    unsigned short SeedMap[64*64];
-    createMapWithSeed(SeedNum, SeedMap);
-
+    const auto tiles = eastwood::generateDune2Map(static_cast<uint32_t>(SeedNum));
 
     for (int j = 0; j < m_map->h; j++)
         for (int i = 0; i < m_map->w; i++)
         {
             int type = Terrain_Sand;
-            unsigned char seedmaptype = SeedMap[j*64+i] >> 4;
+            const auto seedmaptype = tiles[j * 64 + i] >> 4;
 	    SPoint pos(i,j);
 
             switch (seedmaptype)

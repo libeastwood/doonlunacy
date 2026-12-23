@@ -24,7 +24,6 @@ SET( DOONLUNACY_BASE_SRCS
   CockpitGeometry.cpp
   MapGenerator.cpp
   mmath.cpp
-  MapSeed.cpp
   PlayerClass.cpp
   PythonObjects.cpp
   #structures/BarracksClass.cpp
@@ -178,8 +177,9 @@ IF(BUILD_TESTING)
   ADD_EXECUTABLE(doonlunacy-city-forces-test CityForces.cpp QuantBotStrategy.cpp ${DOONLUNACY_SOURCE_DIR}/test/city_forces_test.cpp)
   ADD_TEST(NAME city-forces COMMAND doonlunacy-city-forces-test)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
-  ADD_EXECUTABLE(doonlunacy-map-seed-test MapSeed.cpp ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
-  TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE SDL3::SDL3)
+  Find_Package(Threads REQUIRED)
+  ADD_EXECUTABLE(doonlunacy-map-seed-test ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
+  TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE ${LIBEASTWOOD_LIBRARIES} Threads::Threads)
   ADD_TEST(NAME map-seed COMMAND doonlunacy-map-seed-test)
 ENDIF()
 
