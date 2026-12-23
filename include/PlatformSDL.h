@@ -3,8 +3,6 @@
 
 #include <SDL3/SDL.h>
 
-inline uint32_t swapLittleEndian32(uint32_t value) { return SDL_Swap32LE(value); }
-
 struct KeyInput {
     SDL_Keycode sym;
     SDL_Keymod mod;
