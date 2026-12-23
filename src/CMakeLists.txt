@@ -1,6 +1,7 @@
 INCLUDE_DIRECTORIES(${DOONLUNACY_SOURCE_DIR}/include)
 
-SET_SOURCE_FILES_PROPERTIES(sdl3/SoundPlayer.cpp PROPERTIES COMPILE_DEFINITIONS SDL3PP_ENABLE_MIXER)
+FIND_PACKAGE(Threads REQUIRED)
+SET_SOURCE_FILES_PROPERTIES(sdl3/SoundPlayer.cpp sdl3/MusicTrack.cpp PROPERTIES COMPILE_DEFINITIONS SDL3PP_ENABLE_MIXER)
 
 SET( DOONLUNACY_BASE_SRCS
   Application.cpp
@@ -16,6 +17,7 @@ SET( DOONLUNACY_BASE_SRCS
   Log.cpp
   ResMan.cpp
   sdl3/SoundPlayer.cpp
+  sdl3/MusicTrack.cpp
   TerrainClass.cpp
   MapClass.cpp
   gui2/MapWidget.cpp
@@ -120,6 +122,7 @@ SET(DOONLUNACY_LIBRARIES
   Python3::Python
   doonlunacy-sdl3-video
   SDL3_mixer::SDL3_mixer
+  Threads::Threads
 )
 
 set(mentat_meshes "${CMAKE_CURRENT_BINARY_DIR}/MentatMeshes.inc")
@@ -138,11 +141,23 @@ TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 IF(BUILD_TESTING)
+  ADD_EXECUTABLE(doonlunacy-music-test sdl3/MusicTrack.cpp ${DOONLUNACY_SOURCE_DIR}/test/music_test.cpp)
+  TARGET_INCLUDE_DIRECTORIES(doonlunacy-music-test PRIVATE sdl3)
+  TARGET_COMPILE_DEFINITIONS(doonlunacy-music-test PRIVATE SDL3PP_ENABLE_MIXER)
+  TARGET_LINK_LIBRARIES(doonlunacy-music-test PRIVATE ${LIBEASTWOOD_LIBRARIES}
+    SDL3pp::SDL3pp SDL3_mixer::SDL3_mixer Threads::Threads)
+  ADD_TEST(NAME music-stream COMMAND ${Python3_EXECUTABLE}
+    ${DOONLUNACY_SOURCE_DIR}/test/run_music.py $<TARGET_FILE:doonlunacy-music-test>)
+  SET_TESTS_PROPERTIES(music-stream PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 20)
   ADD_EXECUTABLE(doonlunacy-match-session-test MatchSession.cpp ${DOONLUNACY_SOURCE_DIR}/test/match_session_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-match-session-test PRIVATE doon-enet)
   ADD_TEST(NAME network-lockstep COMMAND doonlunacy-match-session-test)
   SET(DOONLUNACY_RETAIL_TEST_DATA "" CACHE PATH "Optional directory containing the retail Dune II PAK files for integration tests")
   IF(DOONLUNACY_RETAIL_TEST_DATA)
+    ADD_TEST(NAME retail-music COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/run_music.py $<TARGET_FILE:doonlunacy-music-test>
+      "${DOONLUNACY_RETAIL_TEST_DATA}")
+    SET_TESTS_PROPERTIES(retail-music PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 30)
     ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
     FOREACH(mode coop duel duel-swapped coop-timeout)
@@ -177,7 +192,6 @@ IF(BUILD_TESTING)
   ADD_EXECUTABLE(doonlunacy-city-forces-test CityForces.cpp QuantBotStrategy.cpp ${DOONLUNACY_SOURCE_DIR}/test/city_forces_test.cpp)
   ADD_TEST(NAME city-forces COMMAND doonlunacy-city-forces-test)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
-  Find_Package(Threads REQUIRED)
   ADD_EXECUTABLE(doonlunacy-map-seed-test ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE ${LIBEASTWOOD_LIBRARIES} Threads::Threads)
   ADD_TEST(NAME map-seed COMMAND doonlunacy-map-seed-test)

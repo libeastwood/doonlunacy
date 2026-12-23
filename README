@@ -223,8 +223,8 @@ ends when one team loses its units
 and structures. Use Restart to play the same scenario again, or Escape to
 return to the menu.
 
-MIDI and GUS patches
---------------------
+MIDI, XMIDI and GUS patches
+---------------------------
 
 Music playlists accept MIDI files. Place a MIDI
 file in a game resource directory (for example, SOUND/SONG.MID in your
@@ -233,6 +233,27 @@ in python/music.py. A SOUND directory replaces SOUND.PAK, so include the
 original sound resources there as well. To use GUS patches, install an
 SDL_mixer build with TiMidity enabled and set TIMIDITY_CFG to the path of
 your patch set's TiMidity configuration before launching the game.
+
+Use a libeastwood build with the OplBankSettings streaming overloads in
+eastwood/XmidiOpl.h. The original ADL playlists need no changes. MIDI
+uses SDL_mixer by default. Set DOONLUNACY_MIDI=opl2 to select libeastwood
+for format-0 .mid and .midi files instead (overrides TIMIDITY_CFG). Leave
+it unset for multi-track standard MIDI or TiMidity/GUS. Files ending in
+.xmi or .xmidi always use OPL2. The playlist number selects a zero-based
+XMIDI subsong, for example ("SOUND:INTRO.XMI", 1) for the second tune.
+
+Set DOONLUNACY_CAMPAIGN_XMI=1 to use the matching .XMI files in SOUND.PAK
+for the stock playlists. This requires the XMIDI resources. DUNE10 track 2
+stays on ADL because its XMIDI entry is silent. To test both playlists
+against your archive, configure DOONLUNACY_RETAIL_TEST_DATA and run
+ctest --test-dir build -R retail-music --output-on-failure.
+
+DOONLUNACY_OPL_IBK can point to a local 3204-byte melodic IBK file.
+Without it, libeastwood uses its generic patch. No banks are distributed.
+OPL2 playback uses the library's default five-minute duration limit.
+The player streams PCM and owns the encoded file. Libeastwood
+converts XMIDI tracks up front. The producer queues at most 4096 input
+frames (about 186 ms at 22050 Hz) and waits for space outside the mixer.
 
 SDL3pp graphics preview
 -----------------------
