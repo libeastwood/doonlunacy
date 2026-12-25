@@ -158,14 +158,15 @@ def windtrap():
         # Its axis runs across the foundation; blades sit inside the ring.
         fx, fy = -.29, .115
         outer = z+side*.215
-        m.rod("fan casing","rim",(fx,fy,z+side*.08),(fx,fy,outer),.109,20)
-        m.rod("fan opening","vents",(fx,fy,outer),(fx,fy,outer+side*.004),.089,20)
+        side_name = "port" if side < 0 else "starboard"
+        m.rod(side_name+" fan casing","rim",(fx,fy,z+side*.08),(fx,fy,outer),.109,20)
+        m.rod(side_name+" fan opening","vents",(fx,fy,outer),(fx,fy,outer+side*.004),.089,20)
         for blade in range(8):
             a = blade*math.tau/8
             profile = [(a,.022),(a+.09,.079),(a+.39,.079),(a+.47,.032)]
-            m.solid("fan blades","intake", [[(fx+r*math.cos(t),fy+r*math.sin(t),outer+side*d)
+            m.solid(side_name+" fan blades","intake", [[(fx+r*math.cos(t),fy+r*math.sin(t),outer+side*d)
                     for t,r in profile] for d in [.005,.012]])
-        m.rod("fan hub","concrete",(fx,fy,outer),(fx,fy,outer+side*.020),.026,12)
+        m.rod(side_name+" fan hub","concrete",(fx,fy,outer),(fx,fy,outer+side*.020),.026,12)
         for x in [-.24,-.15,-.06]:
             m.box("service vent", "intake", x,.12,z+side*.158,.037,.06,.025)
     return m
@@ -180,8 +181,8 @@ def harvester():
         z = side*.312
         outline = [(-.46,.09),(-.37,.027),(.31,.027),(.43,.095),(.40,.19),(-.38,.20)]
         m.solid("crawler track","rubber",[[(x,y,z+side*w) for x,y in outline] for w in [-.068,.068]])
-        for x in [-.32,-.17,-.02,.13,.28]:
-            m.rod("road wheels","steel",(x,.108,z),(x,.108,z+side*.070),.068,12)
+        for idx, x in enumerate([-.32,-.17,-.02,.13,.28]):
+            m.rod(f"road wheels {idx}","steel",(x,.108,z),(x,.108,z+side*.070),.068,12)
         for x in [-.30,-.15,0,.15]:
             m.box("hopper side ribs","armor",x,.32,side*.397,.022,.25,.012)
         m.box("forward guards","armor",.46,.245,side*.27,.076,.17,.13)
@@ -222,53 +223,260 @@ def refinery():
     return m
 
 
-def write_glb(mesh, path):
+def quat_axis_angle(axis, angle):
+    half = angle * 0.5
+    s = math.sin(half)
+    ax, ay, az = axis
+    n = math.hypot(ax, ay, az) or 1.0
+    return (ax / n * s, ay / n * s, az / n * s, math.cos(half))
+
+
+def rig_spec(name):
+    if name == "trike":
+        return {
+            "root": "trike_root",
+            "default_node": "chassis_body",
+            "nodes": [
+                {"name": "chassis_body", "parent": "trike_root", "pivot": (0.0, 0.0, 0.0), "parts": []},
+                {"name": "front_fork", "parent": "trike_root", "pivot": (0.24, 0.27, 0.0),
+                 "parts": ["fork stanchion", "fork slider", "fork brace"]},
+                {"name": "steering_wheel_axle", "parent": "front_fork", "pivot": (0.32, 0.132, 0.0),
+                 "parts": ["steering wheel tire", "steering wheel hub", "steering wheel cap",
+                           "steering wheel lug nuts", "steering wheel tread"]},
+                {"name": "port_rear_wheel_axle", "parent": "trike_root", "pivot": (-0.27, 0.162, -0.245),
+                 "parts": ["port rear tire", "port rear hub", "port rear cap",
+                           "port rear lug nuts", "port rear tread"]},
+                {"name": "starboard_rear_wheel_axle", "parent": "trike_root", "pivot": (-0.27, 0.162, 0.245),
+                 "parts": ["starboard rear tire", "starboard rear hub", "starboard rear cap",
+                           "starboard rear lug nuts", "starboard rear tread"]},
+                {"name": "gun_turret", "parent": "trike_root", "pivot": (0.09, 0.35, 0.0),
+                 "parts": ["gun cupola", "cupola hatch", "gun sight"]},
+                {"name": "gun_barrel", "parent": "gun_turret", "pivot": (0.11, 0.35, 0.0),
+                 "parts": ["barrel", "barrel sleeve"]},
+            ],
+            "animations": {
+                "idle": [
+                    ("gun_turret", "rotation", [(0.0, (0, 0, 0, 1)), (1.2, quat_axis_angle((0, 1, 0), 0.12)),
+                                                (2.4, quat_axis_angle((0, 1, 0), -0.12)), (3.6, (0, 0, 0, 1))]),
+                ],
+                "drive": [
+                    ("port_rear_wheel_axle", "rotation", [(t * 0.25, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)]),
+                    ("starboard_rear_wheel_axle", "rotation", [(t * 0.25, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)]),
+                    ("steering_wheel_axle", "rotation", [(t * 0.25, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)]),
+                ],
+                "fire": [
+                    ("gun_barrel", "translation", [(0.0, (0.02, 0.0, 0.0)), (0.06, (-0.06, 0.0, 0.0)), (0.28, (0.02, 0.0, 0.0))]),
+                ],
+            },
+        }
+    if name == "windtrap":
+        return {
+            "root": "windtrap_root",
+            "default_node": "structure_body",
+            "nodes": [
+                {"name": "structure_body", "parent": "windtrap_root", "pivot": (0.0, 0.0, 0.0), "parts": []},
+                {"name": "port_fan_rotor", "parent": "windtrap_root", "pivot": (-0.29, 0.115, -0.44),
+                 "parts": ["port fan blades", "port fan hub"]},
+                {"name": "starboard_fan_rotor", "parent": "windtrap_root", "pivot": (-0.29, 0.115, 0.44),
+                 "parts": ["starboard fan blades", "starboard fan hub"]},
+            ],
+            "animations": {
+                "idle": [
+                    ("port_fan_rotor", "rotation", [(t * 0.35, quat_axis_angle((0, 0, 1), t * math.tau * 0.25)) for t in range(5)]),
+                    ("starboard_fan_rotor", "rotation", [(t * 0.35, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)]),
+                ],
+            },
+        }
+    if name == "harvester":
+        wheel_xs = [-0.32, -0.17, -0.02, 0.13, 0.28]
+        nodes = [
+            {"name": "hull_body", "parent": "harvester_root", "pivot": (0.0, 0.0, 0.0), "parts": []},
+            {"name": "collector_drum_axle", "parent": "harvester_root", "pivot": (0.49, 0.175, 0.0),
+             "parts": ["collector drum", "collector teeth"]},
+        ] + [
+            {"name": f"road_wheel_axle_{idx}", "parent": "harvester_root", "pivot": (x, 0.108, 0.0),
+             "parts": [f"road wheels {idx}"]}
+            for idx, x in enumerate(wheel_xs)
+        ]
+        drive_tracks = [
+            ("collector_drum_axle", "rotation", [(t * 0.25, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)])
+        ] + [
+            (f"road_wheel_axle_{idx}", "rotation", [(t * 0.25, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)])
+            for idx in range(len(wheel_xs))
+        ]
+        return {
+            "root": "harvester_root",
+            "default_node": "hull_body",
+            "nodes": nodes,
+            "animations": {
+                "idle": [
+                    ("collector_drum_axle", "rotation", [(t * 0.75, quat_axis_angle((0, 0, -1), t * math.tau * 0.25)) for t in range(5)]),
+                ],
+                "drive": drive_tracks,
+            },
+        }
+    if name == "refinery":
+        return {
+            "root": "refinery_root",
+            "default_node": "structure_body",
+            "nodes": [
+                {"name": "structure_body", "parent": "refinery_root", "pivot": (0.0, 0.0, 0.0), "parts": []},
+                {"name": "loading_crane", "parent": "refinery_root", "pivot": (0.08, 0.34, 0.08),
+                 "parts": ["loading boom"]},
+                {"name": "loading_hose_pivot", "parent": "loading_crane", "pivot": (-0.19, 0.53, 0.28),
+                 "parts": ["loading hose"]},
+            ],
+            "animations": {
+                "idle": [
+                    ("loading_crane", "rotation", [(0.0, (0, 0, 0, 1)), (1.5, quat_axis_angle((0, 1, 0), 0.08)),
+                                                   (3.0, quat_axis_angle((0, 1, 0), -0.08)), (4.5, (0, 0, 0, 1))]),
+                    ("loading_hose_pivot", "rotation", [(0.0, (0, 0, 0, 1)), (1.5, quat_axis_angle((1, 0, 0), 0.06)),
+                                                        (3.0, quat_axis_angle((1, 0, 0), -0.06)), (4.5, (0, 0, 0, 1))]),
+                ],
+            },
+        }
+    return None
+
+
+def write_glb(name, mesh, sx, sz, path):
     data = bytearray()
     views, accessors, meshes, nodes = [], [], [], []
     materials = [{"name": k, "pbrMetallicRoughness": {
         "baseColorFactor": [((x/255+.055)/1.055)**2.4 for x in rgb]+[1],
-        "metallicFactor": 0, "roughnessFactor": .85}} for k,rgb in COLORS.items()]
-    def attribute(values, bounds=False):
+        "metallicFactor": 0, "roughnessFactor": .85}} for k, rgb in COLORS.items()]
+
+    def pad4():
+        while len(data) % 4:
+            data.append(0)
+
+    def add_accessor(values, fmt, acc_type, bounds=False):
+        pad4()
         offset = len(data)
         for v in values:
-            data.extend(struct.pack("<3f", *v))
-        views.append({"buffer":0,"byteOffset":offset,"byteLength":len(data)-offset,"target":34962})
-        a = {"bufferView":len(views)-1,"componentType":5126,"count":len(values),"type":"VEC3"}
+            if isinstance(v, (int, float)):
+                data.extend(struct.pack(fmt, v))
+            else:
+                data.extend(struct.pack(fmt, *v))
+        target = 34962 if acc_type == "VEC3" and bounds else None
+        view = {"buffer": 0, "byteOffset": offset, "byteLength": len(data) - offset}
+        if target is not None:
+            view["target"] = target
+        views.append(view)
+        a = {"bufferView": len(views) - 1, "componentType": 5126, "count": len(values), "type": acc_type}
         if bounds:
-            a.update(min=list(map(min,zip(*values))), max=list(map(max,zip(*values))))
+            if acc_type == "SCALAR":
+                a.update(min=[min(values)], max=[max(values)])
+            else:
+                a.update(min=list(map(min, zip(*values))), max=list(map(max, zip(*values))))
         accessors.append(a)
-        return len(accessors)-1
-    for name in dict.fromkeys(f[0] for f in mesh.faces):
-        primitives = []
-        for color in COLORS:
-            pos, norm = [], []
-            for part, material, (a,b,c) in mesh.faces:
-                if (part, material) != (name,color):
-                    continue
-                n = cross(subtract(b,a),subtract(c,a))
-                norm.extend([tuple(k/math.hypot(*n) for k in n)]*3)
-                pos.extend([a,b,c])
-            if pos:
-                primitives.append({"attributes":{"POSITION":attribute(pos,True),"NORMAL":attribute(norm)},
-                                   "material":list(COLORS).index(color)})
-        nodes.append({"name":name,"mesh":len(meshes)})
-        meshes.append({"primitives":primitives})
-    doc = dict(asset={"version":"2.0"}, scene=0, scenes=[{"nodes":list(range(len(nodes)))}],
-               nodes=nodes, meshes=meshes, materials=materials, accessors=accessors, bufferViews=views,
-               buffers=[{"byteLength":len(data)}])
-    meta = json.dumps(doc,separators=(",",":")).encode()
-    meta += b" "*(-len(meta)%4)
-    path.write_bytes(struct.pack("<4sIII4s",b"glTF",2,28+len(meta)+len(data),len(meta),b"JSON")+
-                     meta+struct.pack("<I4s",len(data),b"BIN\0")+data)
+        return len(accessors) - 1
+
+    spec = rig_spec(name)
+    scale_vec = (sx, sx, sz)
+    pivots = {spec["root"]: (0.0, 0.0, 0.0)}
+    part_to_node = {}
+    for entry in spec["nodes"]:
+        px, py, pz = entry["pivot"]
+        pivots[entry["name"]] = (px * scale_vec[0], py * scale_vec[1], pz * scale_vec[2])
+        for part in entry["parts"]:
+            part_to_node[part] = entry["name"]
+
+    node_faces = {spec["root"]: []}
+    for entry in spec["nodes"]:
+        node_faces[entry["name"]] = []
+    for part, material, face in mesh.faces:
+        owner = part_to_node.get(part, spec["default_node"])
+        node_faces[owner].append((part, material, face))
+
+    node_indices = {}
+    root_idx = 0
+    nodes.append({"name": spec["root"], "children": []})
+    node_indices[spec["root"]] = root_idx
+
+    for entry in spec["nodes"]:
+        nname = entry["name"]
+        parent_idx = node_indices[entry["parent"]]
+        px, py, pz = pivots[nname]
+        ppx, ppy, ppz = pivots[entry["parent"]]
+        node_def = {
+            "name": nname,
+            "translation": [px - ppx, py - ppy, pz - ppz],
+        }
+        faces = node_faces[nname]
+        if faces:
+            primitives = []
+            for color in COLORS:
+                pos, norm = [], []
+                for _, material, (a, b, c) in faces:
+                    if material != color:
+                        continue
+                    n = cross(subtract(b, a), subtract(c, a))
+                    ln = math.hypot(*n)
+                    if ln <= 1e-8:
+                        continue
+                    norm.extend([tuple(k / ln for k in n)] * 3)
+                    pos.extend([(v[0] - px, v[1] - py, v[2] - pz) for v in (a, b, c)])
+                if pos:
+                    primitives.append({
+                        "attributes": {
+                            "POSITION": add_accessor(pos, "<3f", "VEC3", True),
+                            "NORMAL": add_accessor(norm, "<3f", "VEC3", False),
+                        },
+                        "material": list(COLORS).index(color),
+                    })
+            if primitives:
+                node_def["mesh"] = len(meshes)
+                meshes.append({"name": nname, "primitives": primitives})
+        idx = len(nodes)
+        nodes.append(node_def)
+        node_indices[nname] = idx
+        nodes[parent_idx].setdefault("children", []).append(idx)
+
+    animations = []
+    for anim_name, tracks in spec.get("animations", {}).items():
+        channels, samplers = [], []
+        for target_node, path_type, keyframes in tracks:
+            times = [kf[0] for kf in keyframes]
+            values = [kf[1] for kf in keyframes]
+            in_acc = add_accessor(times, "<f", "SCALAR", True)
+            if path_type == "rotation":
+                out_acc = add_accessor(values, "<4f", "VEC4", False)
+            else:
+                # Scale translation offsets by sx so local motion matches model scale.
+                scaled_vals = [(v[0] * sx, v[1] * sx, v[2] * sz) for v in values]
+                out_acc = add_accessor(scaled_vals, "<3f", "VEC3", False)
+            sampler_idx = len(samplers)
+            samplers.append({"input": in_acc, "interpolation": "LINEAR", "output": out_acc})
+            channels.append({"sampler": sampler_idx, "target": {"node": node_indices[target_node], "path": path_type}})
+        animations.append({"name": anim_name, "channels": channels, "samplers": samplers})
+
+    doc = dict(
+        asset={"version": "2.0", "generator": "doonlunacy-mentat-models"},
+        scene=0,
+        scenes=[{"nodes": [root_idx]}],
+        nodes=nodes,
+        meshes=meshes,
+        materials=materials,
+        accessors=accessors,
+        bufferViews=views,
+        buffers=[{"byteLength": len(data)}],
+    )
+    if animations:
+        doc["animations"] = animations
+    meta = json.dumps(doc, separators=(",", ":")).encode()
+    meta += b" " * (-len(meta) % 4)
+    pad4()
+    path.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 28 + len(meta) + len(data), len(meta), b"JSON") +
+                     meta + struct.pack("<I4s", len(data), b"BIN\0") + data)
 
 
 def write_header(models, path):
     with path.open("w") as f:
-        for name,mesh in models.items():
-            print("static constexpr Triangle",name+"[] = {",file=f)
-            for _,color,vertices in mesh.faces:
-                coords = ", ".join("{"+", ".join(f"{v:.6f}f" for v in p)+"}" for p in vertices)
-                print("    {{"+coords+"}, {"+", ".join(map(str,COLORS[color]))+"}},",file=f)
+        for name, mesh in models.items():
+            print("static constexpr Triangle", name + "[] = {", file=f)
+            for _, color, vertices in mesh.faces:
+                coords = ", ".join("{" + ", ".join(f"{v:.6f}f" for v in p) + "}" for p in vertices)
+                print("    {{" + coords + "}, {" + ", ".join(map(str, COLORS[color])) + "}},", file=f)
             print("};", file=f)
 
 
@@ -277,23 +485,26 @@ if __name__ == "__main__":
     parser.add_argument("--header", type=Path)
     parser.add_argument("--glb-dir", type=Path)
     args = parser.parse_args()
-    models = {"trike":trike(), "windtrap":windtrap(), "harvester":harvester(), "refinery":refinery()}
+    models = {"trike": trike(), "windtrap": windtrap(), "harvester": harvester(), "refinery": refinery()}
     # Horizontal extent comes from two native SHP headings; ICN bases use the
     # intact building frame. Height stays proportional to the Mentat profile.
     guides = json.loads(Path(__file__).with_name("sprite_footprints.json").read_text())
+    scales = {}
     for name, mesh in models.items():
         guide = guides[name]
-        points = [v for _,_,face in mesh.faces for v in face]
-        length = max(v[0] for v in points)-min(v[0] for v in points)
-        width = max(v[2] for v in points)-min(v[2] for v in points)
-        pixels = 16 if name in ("trike","harvester") else guide["frame_width"]
-        sx = guide["length_px"]/(pixels*length)
-        sz = guide["width_px"]/(pixels*width)
-        mesh.faces = [(part,material,[(x*sx,y*sx,z*sz) for x,y,z in face])
-                      for part,material,face in mesh.faces]
+        points = [v for _, _, face in mesh.faces for v in face]
+        length = max(v[0] for v in points) - min(v[0] for v in points)
+        width = max(v[2] for v in points) - min(v[2] for v in points)
+        pixels = 16 if name in ("trike", "harvester") else guide["frame_width"]
+        sx = guide["length_px"] / (pixels * length)
+        sz = guide["width_px"] / (pixels * width)
+        scales[name] = (sx, sz)
+        mesh.faces = [(part, material, [(x * sx, y * sx, z * sz) for x, y, z in face])
+                      for part, material, face in mesh.faces]
     if args.header:
-        write_header(models,args.header)
+        write_header(models, args.header)
     if args.glb_dir:
-        args.glb_dir.mkdir(parents=True,exist_ok=True)
-        for name,mesh in models.items():
-            write_glb(mesh,args.glb_dir/(name+".glb"))
+        args.glb_dir.mkdir(parents=True, exist_ok=True)
+        for name, mesh in models.items():
+            sx, sz = scales[name]
+            write_glb(name, mesh, sx, sz, args.glb_dir / (name + ".glb"))

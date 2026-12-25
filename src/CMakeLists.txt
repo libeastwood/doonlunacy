@@ -171,6 +171,14 @@ IF(BUILD_TESTING)
   ADD_TEST(NAME city-rules COMMAND ${CMAKE_COMMAND} -E env
     "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/python" PYTHONDONTWRITEBYTECODE=1
     ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/city_test.py)
+  ADD_TEST(NAME geometry-orbit COMMAND ${CMAKE_COMMAND} -E env
+    "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/tools" PYTHONDONTWRITEBYTECODE=1
+    ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/geometry_orbit_test.py)
+  FIND_PROGRAM(DOONLUNACY_GODOT_EXECUTABLE NAMES godot4 godot)
+  IF(DOONLUNACY_GODOT_EXECUTABLE)
+    ADD_TEST(NAME godot-field-headless COMMAND ${DOONLUNACY_GODOT_EXECUTABLE}
+      --headless --path ${DOONLUNACY_SOURCE_DIR}/godot --script res://tests/field_test.gd)
+  ENDIF()
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
   ADD_EXECUTABLE(doonlunacy-formation-test FormationPlanner.cpp ${DOONLUNACY_SOURCE_DIR}/test/formation_test.cpp)
   ADD_TEST(NAME formations COMMAND doonlunacy-formation-test)

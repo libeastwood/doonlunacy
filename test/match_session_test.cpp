@@ -181,6 +181,67 @@ int main() try {
     if (host->cycle() != 1 || guest->cycle() != 1 ||
         host->error() != "Simulation mismatch on turn 1" || host->error() != guest->error())
         throw std::runtime_error("peers did not reject the mismatched turn");
+
+    // Regression checks for commanderHouse mapping, HarkonnenFirst host config,
+    // custom gameSpeed/Brutal difficulty, and order argument/empty-order round-trips.
+    if (commanderHouse(MatchHouses::Shared, 0) != HOUSE_ATREIDES ||
+        commanderHouse(MatchHouses::Shared, 1) != HOUSE_ATREIDES ||
+        commanderHouse(MatchHouses::AtreidesFirst, 0) != HOUSE_ATREIDES ||
+        commanderHouse(MatchHouses::AtreidesFirst, 1) != HOUSE_HARKONNEN ||
+        commanderHouse(MatchHouses::HarkonnenFirst, 0) != HOUSE_HARKONNEN ||
+        commanderHouse(MatchHouses::HarkonnenFirst, 1) != HOUSE_ATREIDES)
+        throw std::runtime_error("commanderHouse mapped slot to wrong house");
+
+    guest.reset();
+    host.reset();
+    host = MatchSession::host(9, 0, MatchHouses::HarkonnenFirst, CityDifficulty::Brutal, 7);
+    guest = MatchSession::join("127.0.0.1", host->port());
+    joinLobby();
+    if (!host->isHost() || guest->isHost() ||
+        guest->houses() != MatchHouses::HarkonnenFirst ||
+        guest->difficulty() != CityDifficulty::Brutal ||
+        guest->gameSpeed() != 7 || guest->mission() != 9 || !guest->duel())
+        throw std::runtime_error("HarkonnenFirst / Brutal / gameSpeed settings lost in lobby");
+    guest->confirmReady(99);
+    host->confirmReady(99);
+    while (!host->started() || !guest->started()) {
+        host->poll();
+        guest->poll();
+        wait();
+    }
+    PlayerOrders hArg{{OrderKind::ForceAttack, 77, 10, 20, 3}, {OrderKind::MatchSpeed, 0, 0, 0, 7}};
+    PlayerOrders gArg{{OrderKind::Formation, 88, 30, 40, 2}, {OrderKind::MatchPause, 0, 0, 0, 1}};
+    first.reset();
+    second.reset();
+    while (!first || !second) {
+        if (!first)
+            first = host->exchange(hArg, 12345);
+        if (!second)
+            second = guest->exchange(gArg, 12345);
+        wait();
+    }
+    for (const auto *result : {&*first, &*second}) {
+        if ((*result)[0].size() != 2 || (*result)[1].size() != 2 ||
+            (*result)[0][0].kind != OrderKind::ForceAttack || (*result)[0][0].argument != 3 ||
+            (*result)[0][1].kind != OrderKind::MatchSpeed || (*result)[0][1].argument != 7 ||
+            (*result)[1][0].kind != OrderKind::Formation || (*result)[1][0].argument != 2 ||
+            (*result)[1][1].kind != OrderKind::MatchPause || (*result)[1][1].argument != 1)
+            throw std::runtime_error("order kind or argument corrupted in lockstep exchange");
+    }
+    PlayerOrders hEmpty, gEmpty;
+    first.reset();
+    second.reset();
+    while (!first || !second) {
+        if (!first)
+            first = host->exchange(hEmpty, 67890);
+        if (!second)
+            second = guest->exchange(gEmpty, 67890);
+        wait();
+    }
+    if (!(*first)[0].empty() || !(*first)[1].empty() ||
+        !(*second)[0].empty() || !(*second)[1].empty() ||
+        host->cycle() != 2 || guest->cycle() != 2)
+        throw std::runtime_error("empty lockstep turn did not advance cleanly");
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

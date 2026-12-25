@@ -46,7 +46,7 @@ void emitTexture(std::ostream& out, const Image& image, int frameWidth, bool tra
     bytes.reserve(size.x * size.y * 8);
     for (int y=0; y<size.y; ++y) {
         for (int x=0; x<size.x; ++x) {
-            const auto index = image.getPixel({x,y});
+            const auto index = image.getPixel(UPoint(x, y));
             const auto color = palette[index];
             hexByte(bytes,color.r);
             hexByte(bytes,color.g);
@@ -69,7 +69,7 @@ void emitMmpx(std::ostream& out, const Image& sheet, int width)
         eastwood::Surface tile(width,size.y,8,palette);
         for (int y=0; y<size.y; ++y)
             for (int x=0; x<width; ++x)
-                static_cast<uint8_t*>(tile)[y*tile.pitch()+x] = sheet.getPixel({frame*width+x,y});
+                static_cast<uint8_t*>(tile)[y*tile.pitch()+x] = sheet.getPixel(UPoint(frame*width+x, y));
         const auto scaled = tile.getScaled(eastwood::Mmpx2X);
         for (int y=0; y<scaled.height(); ++y)
             std::copy_n(static_cast<const uint8_t*>(scaled)+y*scaled.pitch(),scaled.width(),
@@ -141,7 +141,7 @@ void spriteGuides()
             int left=frameWidth,right=-1,top=size.y,bottom=-1;
             for (int y=0; y<size.y; ++y)
                 for (int x=0; x<frameWidth; ++x)
-                    if (sheet->getPixel({frame*frameWidth+x,y})) {
+                    if (sheet->getPixel(UPoint(frame*frameWidth+x, y))) {
                         left=std::min(left,x); right=std::max(right,x);
                         top=std::min(top,y); bottom=std::max(bottom,y);
                     }
@@ -239,7 +239,7 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
     bool comma = false;
     for (int y=0; y<map->h; ++y) {
         for (int x=0; x<map->w; ++x) {
-            auto& cell = *map->getCell({x,y});
+            auto& cell = *map->getCell(SPoint(x, y));
             const char code = cell.isExplored(player.getPlayerNumber()) ? terrainCode(cell) : '5';
             const int tile = code=='5' ? 0 : cell.getTile();
             if (!initial && (known[y][x] != code || view.tiles[y][x] != tile)) {

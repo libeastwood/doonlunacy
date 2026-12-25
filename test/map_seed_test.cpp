@@ -1,5 +1,6 @@
 #include <eastwood/DuneMapSeed.h>
 
+#include <algorithm>
 #include <array>
 #include <barrier>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <future>
 #include <iterator>
+#include <set>
 
 namespace {
 struct SeedFixture {
@@ -119,4 +121,25 @@ int main()
     for (auto& worker : workers)
         if (!worker.get())
             return 1;
+
+    // Verify 64x64 dimensions, determinism, tile variety, and seed differentiation.
+    for (uint32_t seed : {0u, 42u, 3161u, 65535u}) {
+        const auto first = eastwood::generateDune2Map(seed);
+        const auto second = eastwood::generateDune2Map(seed);
+        if (first.size() != 64u * 64u || first != second) {
+            std::fprintf(stderr, "Map size or determinism failure for seed %u\n", seed);
+            return 1;
+        }
+        std::set<uint16_t> uniqueTiles(first.begin(), first.end());
+        if (uniqueTiles.size() < 4) {
+            std::fprintf(stderr, "Insufficient tile variety for seed %u\n", seed);
+            return 1;
+        }
+    }
+    if (eastwood::generateDune2Map(1u) == eastwood::generateDune2Map(5u) ||
+        eastwood::generateDune2Map(42u) == eastwood::generateDune2Map(53u) ||
+        eastwood::generateDune2Map(65535u) == eastwood::generateDune2Map(65536u)) {
+        std::fprintf(stderr, "Distinct seeds produced identical maps\n");
+        return 1;
+    }
 }

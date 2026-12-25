@@ -94,6 +94,35 @@ Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building
     const auto indexAt = [&](int x, int y) {
         return x >= 0 && x < columns && y >= 0 && y < rows ? mask[y*columns+x] : uint8_t{};
     };
+    // Distance transform from silhouette boundary for genuine volumetric relief.
+    std::vector<int> dist(columns * rows, 0);
+    const int inf = columns + rows + 1;
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x)
+            if (mask[y * columns + x]) {
+                int d = inf;
+                d = std::min(d, y > 0 ? dist[(y - 1) * columns + x] + 1 : 1);
+                d = std::min(d, x > 0 ? dist[y * columns + (x - 1)] + 1 : 1);
+                dist[y * columns + x] = d;
+            }
+    int maxDist = 1;
+    for (int y = rows - 1; y >= 0; --y)
+        for (int x = columns - 1; x >= 0; --x)
+            if (mask[y * columns + x]) {
+                int d = dist[y * columns + x];
+                d = std::min(d, y + 1 < rows ? dist[(y + 1) * columns + x] + 1 : 1);
+                d = std::min(d, x + 1 < columns ? dist[y * columns + (x + 1)] + 1 : 1);
+                dist[y * columns + x] = d;
+                maxDist = std::max(maxDist, d);
+            }
+    const auto depthBounds = [&](int x, int y) -> std::pair<float, float> {
+        if (!indexAt(x, y))
+            return {upright ? .5f : 0.f, upright ? .5f : 0.f};
+        const float t = float(dist[y * columns + x]) / float(maxDist);
+        const float h = .36f + .64f * std::sqrt(t);
+        return upright ? std::pair<float, float>{.5f - .5f * h, .5f + .5f * h}
+                       : std::pair<float, float>{0.f, h};
+    };
     const auto uv = [&](int x, int y) -> UV {
         return {float(std::min(x*step,artWidth))/artWidth,
                 float(std::min(y*step,artHeight))/artHeight};
@@ -114,29 +143,39 @@ Silhouette extrude(const Image& art, int frameWidth, bool upright, bool building
         for (int x = 0; x < columns; ++x) {
             const auto color = indexAt(x,y);
             if (!color) continue;
-            if (indexAt(x-1,y) != color) {
+            const auto [z0, z1] = depthBounds(x, y);
+            if (indexAt(x-1,y) != color || depthBounds(x-1, y) != std::pair{z0, z1}) {
                 int end = x + 1;
-                while (indexAt(end,y) == color) ++end;
-                quad(corner(x,y,0),corner(end,y,0),corner(end,y+1,0),corner(x,y+1,0),color);
-                quad(corner(x,y,1),corner(x,y+1,1),corner(end,y+1,1),corner(end,y,1),color);
+                while (indexAt(end,y) == color && depthBounds(end, y) == std::pair{z0, z1}) ++end;
+                quad(corner(x,y,z0),corner(end,y,z0),corner(end,y+1,z0),corner(x,y+1,z0),color);
+                quad(corner(x,y,z1),corner(x,y+1,z1),corner(end,y+1,z1),corner(end,y,z1),color);
             }
-            const auto a = corner(x,y,0), b = corner(x+1,y,0);
-            const auto c = corner(x+1,y+1,0), d = corner(x,y+1,0);
-            const auto e = corner(x,y,1), f = corner(x+1,y,1);
-            const auto g = corner(x+1,y+1,1), h = corner(x,y+1,1);
-            const auto edge = [&](Corner a, Corner b, Corner c, Corner d, UV inset) {
+            const auto edge = [&](int x0, int y0, int x1, int y1, float lo, float hi, UV inset) {
+                auto a = corner(x0, y0, lo), b = corner(x1, y1, lo);
+                auto c = corner(x1, y1, hi), d = corner(x0, y0, hi);
                 a.uv.u += inset.u; a.uv.v += inset.v;
                 b.uv.u += inset.u; b.uv.v += inset.v;
                 c.uv.u += inset.u; c.uv.v += inset.v;
                 d.uv.u += inset.u; d.uv.v += inset.v;
-                quad(a,b,c,d,color);
+                quad(a, b, c, d, color);
             };
-            const float insetU = (b.uv.u-a.uv.u)*.5f;
-            const float insetV = (d.uv.v-a.uv.v)*.5f;
-            if (!indexAt(x,y-1)) edge(a,e,f,b,{0,insetV});
-            if (!indexAt(x+1,y)) edge(b,f,g,c,{-insetU,0});
-            if (!indexAt(x,y+1)) edge(c,g,h,d,{0,-insetV});
-            if (!indexAt(x-1,y)) edge(d,h,e,a,{insetU,0});
+            const auto [u0, v0] = uv(x, y);
+            const auto [u1, v1] = uv(x + 1, y + 1);
+            const float insetU = (u1 - u0) * .5f;
+            const float insetV = (v1 - v0) * .5f;
+            const auto sideWall = [&](int nx, int ny, int x0, int y0, int x1, int y1, UV inset) {
+                if (!indexAt(nx, ny)) {
+                    edge(x0, y0, x1, y1, z0, z1, inset);
+                    return;
+                }
+                const auto [nz0, nz1] = depthBounds(nx, ny);
+                if (z0 < nz0) edge(x0, y0, x1, y1, z0, nz0, inset);
+                if (z1 > nz1) edge(x0, y0, x1, y1, nz1, z1, inset);
+            };
+            sideWall(x, y - 1, x, y, x + 1, y, {0, insetV});
+            sideWall(x + 1, y, x + 1, y, x + 1, y + 1, {-insetU, 0});
+            sideWall(x, y + 1, x + 1, y + 1, x, y + 1, {0, -insetV});
+            sideWall(x - 1, y, x, y + 1, x, y, {insetU, 0});
         }
 
     const float ratio = float(artHeight) / artWidth;
