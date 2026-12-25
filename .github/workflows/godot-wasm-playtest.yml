@@ -1,0 +1,126 @@
+name: Godot WASM playtest
+
+on:
+  push:
+    branches: [integration/wasm-playtest]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-wasm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-playtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Godot and matching Web export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="${GODOT_VERSION}-stable"
+          url="https://github.com/godotengine/godot-builds/releases/download/${release}"
+          curl --fail --retry 3 --location "$url/Godot_v${release}_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          curl --fail --retry 3 --location "$url/Godot_v${release}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/godot-templates"
+          mkdir -p "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates"
+          install -m 755 "$RUNNER_TEMP/godot/Godot_v${release}_linux.x86_64" "$HOME/.local/bin/godot"
+          mv "$RUNNER_TEMP/godot-templates/templates" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+
+      - name: Import project and export WebAssembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          godot --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/godot-import.log"; then exit 1; fi
+          godot --headless --path godot --export-release Web "$GITHUB_WORKSPACE/dist/index.html" 2>&1 | tee "$RUNNER_TEMP/godot-export.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/godot-export.log"; then exit 1; fi
+          test -s dist/index.html
+          test -s dist/index.wasm
+          test -s dist/index.pck
+          python3 -c 'from pathlib import Path; assert Path("dist/index.wasm").read_bytes()[:4] == b"\x00asm"'
+          du -h dist/*
+
+      - name: Upload standalone Web playtest
+        uses: actions/upload-artifact@v4
+        with:
+          name: doonlunacy-godot-wasm
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Run standalone scene headlessly
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --quit-after 120 2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/godot-runtime.log"; then exit 1; fi
+
+      - name: Exercise exported WebAssembly in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$GITHUB_WORKSPACE/dist" > "$RUNNER_TEMP/web-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8765/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          cat > smoke.cjs <<'EOF'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({headless: true, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const page = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+              const errors = [];
+              page.on('pageerror', e => errors.push(String(e)));
+              page.on('console', m => {
+                console.log(m.type(), m.text());
+                if (m.type() === 'error' && /SCRIPT ERROR|Parse Error|WebAssembly|abort\(/i.test(m.text())) errors.push(m.text());
+              });
+              const wasm = page.waitForResponse(r => r.url().endsWith('.wasm') && r.ok(), {timeout: 120000});
+              const pck = page.waitForResponse(r => r.url().endsWith('.pck') && r.ok(), {timeout: 120000});
+              await page.goto('http://127.0.0.1:8765/index.html', {timeout: 120000});
+              await Promise.all([wasm, pck]);
+              await page.locator('canvas').waitFor({state:'visible', timeout:120000});
+              await page.waitForFunction(() => {
+                const status = document.getElementById('status');
+                return !status || getComputedStyle(status).display === 'none';
+              }, {timeout:120000});
+              await page.waitForTimeout(3000);
+              await page.screenshot({path:process.env.RUNNER_TEMP + '/wasm-smoke.png'});
+              if (errors.length) throw new Error(errors.join('\n'));
+              console.log('WASM and PCK loaded, startup overlay dismissed, canvas visible, no captured script exceptions.');
+            } finally { await browser.close(); }
+          })().catch(e => {console.error(e); process.exit(1);});
+          EOF
+          node smoke.cjs
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-wasm-diagnostics
+          path: |
+            ${{ runner.temp }}/godot-*.log
+            ${{ runner.temp }}/web-server.log
+            ${{ runner.temp }}/wasm-smoke.png
+          if-no-files-found: ignore
+          retention-days: 1
