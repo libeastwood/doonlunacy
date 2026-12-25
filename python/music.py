@@ -1,3 +1,5 @@
+import os
+
 music = {
         'attack' : [
             ("SOUND:DUNE10.ADL", 7),
@@ -45,5 +47,16 @@ music = {
             ("SOUND:DUNE0.ADL", 2)
             ]
         }
+
+def _campaign_track(name, index):
+    # DUNE10.XMI subsong 2 has no notes. Keep the peace theme on ADL.
+    if name.startswith("SOUND:DUNE") and name.endswith(".ADL") and (name, index) != ("SOUND:DUNE10.ADL", 2):
+        return name[:-4] + ".XMI", index
+    return name, index
+
+
+if os.getenv("DOONLUNACY_CAMPAIGN_XMI") == "1":
+    music = {mode: [_campaign_track(*song) for song in songs]
+             for mode, songs in music.items()}
 
 # vim:ts=4:sw=4:et
