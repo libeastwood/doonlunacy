@@ -116,7 +116,7 @@ SET( GAMEDATAUTIL_SRCS
 
 SET(DOONLUNACY_LIBRARIES
   doon-enet
-  ${LIBEASTWOOD_LIBRARIES}
+  LibEastwood::LibEastwood
   Boost::filesystem
   Boost::python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}
   Python3::Python
@@ -193,7 +193,7 @@ IF(BUILD_TESTING)
   ADD_TEST(NAME city-forces COMMAND doonlunacy-city-forces-test)
   ADD_TEST(NAME campaign-rules COMMAND doonlunacy-campaign-test)
   ADD_EXECUTABLE(doonlunacy-map-seed-test ${DOONLUNACY_SOURCE_DIR}/test/map_seed_test.cpp)
-  TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE ${LIBEASTWOOD_LIBRARIES} Threads::Threads)
+  TARGET_LINK_LIBRARIES(doonlunacy-map-seed-test PRIVATE LibEastwood::LibEastwood Threads::Threads)
   ADD_TEST(NAME map-seed COMMAND doonlunacy-map-seed-test)
 ENDIF()
 
@@ -207,7 +207,7 @@ ENDIF()
 
 # Optional offline authoring utility. Runtime models have no WSA dependency.
 add_executable(mentat-frames EXCLUDE_FROM_ALL ../tools/mentat_frames.cpp)
-target_link_libraries(mentat-frames PRIVATE ${LIBEASTWOOD_LIBRARIES})
+target_link_libraries(mentat-frames PRIVATE LibEastwood::LibEastwood)
 
 add_executable(doonlunacy-godot-battle misc/godot_battle.cpp)
 target_link_libraries(doonlunacy-godot-battle PRIVATE doonlunacy-game-objects)
@@ -216,7 +216,7 @@ install(TARGETS doonlunacy-godot-battle DESTINATION ${CMAKE_INSTALL_BINDIR})
 include(CheckCXXSourceCompiles)
 include(CMakePushCheckState)
 cmake_push_check_state(RESET)
-set(CMAKE_REQUIRED_INCLUDES ${LIBEASTWOOD_INCLUDE_DIRS})
+set(CMAKE_REQUIRED_LIBRARIES LibEastwood::LibEastwood)
 check_cxx_source_compiles("#include <eastwood/Surface.h>
 int main(){ return eastwood::Mmpx2X == eastwood::SuperXbr2X; }" HAVE_EASTWOOD_ART_SCALERS)
 cmake_pop_check_state()
