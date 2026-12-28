@@ -10,7 +10,7 @@ permissions:
 jobs:
   live-view:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -48,3 +48,43 @@ jobs:
         run: |
           build/live-view
           build/live-view --godot "$RUNNER_TEMP/godot4"
+      - name: Install native client build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-14 libsamplerate0-dev libboost-filesystem-dev libboost-python-dev python3-dev
+      - name: Build pinned SDL_mixer, SDL3pp and libeastwood
+        working-directory: ${{ runner.temp }}
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          curl -fLsS --retry 3 https://github.com/libsdl-org/SDL_mixer/releases/download/release-3.2.6/SDL3_mixer-3.2.6.tar.gz -o mixer.tar.gz
+          curl -fLsS --retry 3 https://github.com/talesm/SDL3pp/releases/download/0.12.2/SDL3pp-0.12.2.tar.gz -o pp.tar.gz
+          echo '21ae2d101350e0aae075383c01a51aa5a66f18bf87181fd83df1707926b50569  mixer.tar.gz' | sha256sum -c -
+          echo 'b9c62d9cf08872b02611a402a3dd4d846946fbdf7d406bfb538ec1d783475086  pp.tar.gz' | sha256sum -c -
+          mkdir mixer pp eastwood
+          tar -xf mixer.tar.gz -C mixer --strip-components=1
+          tar -xf pp.tar.gz -C pp --strip-components=1
+          git -C eastwood init -q
+          git -C eastwood fetch --depth 1 https://github.com/libeastwood/libeastwood.git ffdf5d9d60bb10a178c7c2242424c1602a458fc0
+          git -C eastwood checkout --detach FETCH_HEAD
+          build_dep() {
+            local dep="$1"
+            shift
+            cmake -S "$dep" -B "$dep-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" "$@"
+            cmake --build "$dep-build" --parallel 3
+            cmake --install "$dep-build"
+          }
+          build_dep mixer -DSDLMIXER_VENDORED=OFF -DSDLMIXER_SAMPLES=OFF -DSDLMIXER_TESTS=OFF
+          build_dep pp -DSDL3PP_ENABLE_IMAGE=OFF -DSDL3PP_ENABLE_MIXER=ON
+          build_dep eastwood -DLIBEASTWOOD_BUILD_PYTHON=OFF -DBUILD_TESTING=OFF
+      - name: Build client and run all tests available without retail data
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          PKG_CONFIG_PATH: ${{ runner.temp }}/prefix/lib/pkgconfig
+          LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
+        run: |
+          cmake -S . -B build/client -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" -DPython3_EXECUTABLE=/usr/bin/python3 -DDOONLUNACY_GODOT_EXECUTABLE="$RUNNER_TEMP/godot4" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
+          cmake --build build/client --parallel 3
+          ctest --test-dir build/client --no-tests=error --output-on-failure --timeout 180

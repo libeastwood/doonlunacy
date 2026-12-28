@@ -12,6 +12,8 @@ from renderer_switch_vectors import (MAX_TICK, ObservedToggle, generate_schedule
 def parse_trace(output, schedule):
     digests, observed = [], []
     for line in output.splitlines():
+        if line.lstrip().startswith(("ERROR:", "SCRIPT ERROR:", "FATAL:")):
+            raise ValueError(f"renderer error: {line}")
         if line.startswith("transition"):
             match = re.fullmatch(r"transition ([0-9]+) (classic|enhanced)", line)
             if not match or int(match[1]) != len(digests) + 1:
@@ -24,6 +26,8 @@ def parse_trace(output, schedule):
             digests.append(int(match[2]))
     if len(digests) != MAX_TICK:
         raise ValueError(f"expected {MAX_TICK} ticks, got {len(digests)}")
+    if len(set(digests)) < 2:
+        raise ValueError("constant digest despite replayed tax orders")
     errors = verify_observed_trace(schedule, observed)
     if errors:
         raise ValueError(errors[0])
@@ -39,7 +43,7 @@ def trace(schedule):
 
 
 def main():
-    if not os.getenv("DOON_REQUIRE_VIEW"):
+    if os.getenv("DOON_REQUIRE_VIEW") != "1":
         raise RuntimeError("real Godot view required for switch parity")
     schedule = generate_schedule()
     classic, switched = trace([]), trace(schedule)

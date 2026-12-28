@@ -167,13 +167,16 @@ IF(BUILD_TESTING)
   TARGET_LINK_LIBRARIES(doonlunacy-view-test PRIVATE SDL3pp::SDL3pp)
   ADD_TEST(NAME live-graphics-fallback COMMAND doonlunacy-view-test)
   SET(DOONLUNACY_RETAIL_TEST_DATA "" CACHE PATH "Optional directory containing the retail Dune II PAK files for integration tests")
+  # Compile the integration harnesses even when private data is unavailable.
+  ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
+  TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
+  ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
+  TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
   IF(DOONLUNACY_RETAIL_TEST_DATA)
     ADD_TEST(NAME retail-music COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_music.py $<TARGET_FILE:doonlunacy-music-test>
       "${DOONLUNACY_RETAIL_TEST_DATA}")
     SET_TESTS_PROPERTIES(retail-music PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 30)
-    ADD_EXECUTABLE(doonlunacy-multiplayer-test ${DOONLUNACY_SOURCE_DIR}/test/retail_multiplayer_test.cpp)
-    TARGET_LINK_LIBRARIES(doonlunacy-multiplayer-test PRIVATE doonlunacy-game-objects)
     FOREACH(mode coop duel duel-swapped coop-timeout)
       ADD_TEST(NAME multiplayer-${mode} COMMAND ${Python3_EXECUTABLE}
         ${DOONLUNACY_SOURCE_DIR}/test/run_multiplayer.py
@@ -185,8 +188,6 @@ IF(BUILD_TESTING)
     ADD_TEST(NAME split-screen-swapped COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split-swapped)
-    ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
-    TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")

@@ -1,4 +1,5 @@
 """Validate the trace reader against synthetic output, without game data."""
+import re
 import unittest
 
 from compare_switch import MAX_TICK, generate_schedule, parse_trace
@@ -16,7 +17,8 @@ class SwitchTrace(unittest.TestCase):
         text = "\n".join(lines)
         baseline = "\n".join(line for line in lines if line.startswith("digest "))
         self.assertEqual(parse_trace(text, schedule), parse_trace(baseline, []))
-        for bad in ("", baseline, text.replace(" enhanced", " classic", 1),
+        for bad in ("", baseline, "ERROR: renderer failed\n" + text,
+                    re.sub(r"(digest [0-9]+) [0-9]+", r"\g<1> 0", text), text.replace(" enhanced", " classic", 1),
                     text.replace("digest 2 ", "digest 1 ", 1),
                     text.replace("digest 1 17", "digest 1 18446744073709551616", 1),
                     text.replace("digest 1 17", "digest 1 17\ndigest 1 17", 1),
