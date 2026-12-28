@@ -59,12 +59,12 @@ jobs:
           CXX: g++-14
         run: |
           curl -fLsS --retry 3 https://github.com/libsdl-org/SDL_mixer/releases/download/release-3.2.6/SDL3_mixer-3.2.6.tar.gz -o mixer.tar.gz
-          curl -fLsS --retry 3 https://github.com/talesm/SDL3pp/releases/download/0.12.2/SDL3pp-0.12.2.tar.gz -o pp.tar.gz
           echo '21ae2d101350e0aae075383c01a51aa5a66f18bf87181fd83df1707926b50569  mixer.tar.gz' | sha256sum -c -
-          echo 'b9c62d9cf08872b02611a402a3dd4d846946fbdf7d406bfb538ec1d783475086  pp.tar.gz' | sha256sum -c -
           mkdir mixer pp eastwood
           tar -xf mixer.tar.gz -C mixer --strip-components=1
-          tar -xf pp.tar.gz -C pp --strip-components=1
+          git -C pp init -q
+          git -C pp fetch --depth 1 https://github.com/talesm/SDL3pp.git 848ac64b87c3f8ce47195966a9a1aa077df2f7bb
+          git -C pp checkout --detach FETCH_HEAD
           git -C eastwood init -q
           git -C eastwood fetch --depth 1 https://github.com/libeastwood/libeastwood.git ffdf5d9d60bb10a178c7c2242424c1602a458fc0
           git -C eastwood checkout --detach FETCH_HEAD
@@ -77,6 +77,7 @@ jobs:
           }
           build_dep mixer -DSDLMIXER_VENDORED=OFF -DSDLMIXER_SAMPLES=OFF -DSDLMIXER_TESTS=OFF
           build_dep pp -DSDL3PP_ENABLE_IMAGE=OFF -DSDL3PP_ENABLE_MIXER=ON
+          test -s "$RUNNER_TEMP/prefix/lib/cmake/SDL3pp/SDL3ppConfig.cmake"
           build_dep eastwood -DLIBEASTWOOD_BUILD_PYTHON=OFF -DBUILD_TESTING=OFF
       - name: Build client and run all tests available without retail data
         env:
