@@ -70,7 +70,7 @@ int main(int argc, char** argv) try
         // Exercise a real process restart on every return to enhanced mode.
         for (int cycle = 0; cycle < 50; ++cycle) {
             LiveGraphics::toggle();
-            for (int model=0; model<(cycle == 0 ? LiveGraphics::modelCount : 4); ++model) {
+            for (int model=0; model<(cycle == 0 ? LiveGraphics::ModelLimit : 4); ++model) {
                 bool ready = false;
                 SDL_FillSurfaceRect(screen,nullptr,255);
                 for (int i=0; i<1000 && LiveGraphics::requested() && !ready; ++i) {
@@ -79,6 +79,8 @@ int main(int argc, char** argv) try
                     LiveGraphics::endView();
                     SDL_Delay(5);
                 }
+                check(LiveGraphics::renderedInView() == (model < LiveGraphics::modelCount),
+                      "terrain cannot stand in for a rendered actor");
                 int changed = 0;
                 for (int y=0; y<32; ++y) for (int x=0; x<32; ++x)
                     changed += static_cast<Uint8*>(screen->pixels)[y*screen->pitch+x] != 255;

@@ -940,12 +940,12 @@ void MapWidget::draw(Image& dest, SPoint off)
     const int columns = view.w;
     const int rows = view.h;
 
+    LiveGraphics::beginView();
     for (int i = 0; i < columns; ++i)
         for (int j = 0; j < rows; ++j)
             m_map->getCell(SPoint(i + m_view.x, j + m_view.y))
                 ->draw(dest, SPoint(off.x + x + BLOCKSIZE * i, off.y + y + BLOCKSIZE * j));
 
-    LiveGraphics::beginView();
     const auto drawObject = [&](const ObjectPtr& object) {
         if (!isExplored(*m_map, object->getPosition(), player))
             return;

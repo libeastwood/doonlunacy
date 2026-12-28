@@ -135,3 +135,37 @@ static func building(body: Node3D, kind: String) -> void:
                 piece(body, Vector3(.24,.33,-.22), Vector3(.11,.62,.11), DARK, 0, true)
             elif kind in ["Barracks","WOR"]:
                 piece(body, Vector3(0,.19,.3), Vector3(.34,.21,.12), SIGNAL if kind=="WOR" else DARK)
+
+# Low relief within one tile. Leave its border transparent so neighbouring
+# native tiles, ownership and fog boundaries remain continuous.
+static func relief(terrain: int) -> Node3D:
+    var body := Node3D.new()
+    var height: float = [.025, .095, .115, .31, .045, .075][terrain]
+    var tint: Color = [Color("e9b67a"), Color("e1a867"), Color("93654f"),
+        Color("855854"), Color("cb6234"), Color("a7482b")][terrain]
+    var mesh := ArrayMesh.new()
+    var vertices := PackedVector3Array()
+    var indices := PackedInt32Array()
+    for z in range(9):
+        for x in range(9):
+            var u := (x - 4) / 4.0
+            var v := (z - 4) / 4.0
+            var ridge := exp(-pow(v + .17*sin(u*4), 2)*7)
+            var peak := maxf(0, 1 - absf(u + .15) - absf(v - .1))
+            var h := ridge*(1-u*u) if terrain < 2 else peak + .09*sin(13*u + 5*v)
+            vertices.append(Vector3(u*.42, h*height, v*(.16 if terrain == 0 else .36)))
+            if x > 0 and z > 0:
+                var i := z*9+x
+                indices.append_array(PackedInt32Array([i-10,i-1,i,i-10,i,i-9]))
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = vertices
+    arrays[Mesh.ARRAY_INDEX] = indices
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+    var material := StandardMaterial3D.new()
+    material.albedo_color = tint
+    mesh.surface_set_material(0, material)
+    var patch := MeshInstance3D.new()
+    patch.mesh = mesh
+    body.add_child(patch)
+    return body

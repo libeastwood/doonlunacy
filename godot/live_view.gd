@@ -33,6 +33,11 @@ func _initialize() -> void:
         models.append(actor)
         root.add_child(actor)
 
+    for terrain in range(6):
+        var tile := Catalog.relief(terrain)
+        models.append(tile)
+        root.add_child(tile)
+
 func _process(_delta: float) -> bool:
     if not DirAccess.dir_exists_absolute(folder):
         return true

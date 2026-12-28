@@ -18,8 +18,9 @@ retain their separate preview and command-driven workflows.
 
 Trikes, Harvesters, Windtraps and Refineries use GLB rigs. The live view
 uses procedural low-poly shapes for the remaining registered unit, building
-and city types. Aliases share a model. Terrain, effects, cockpit, HUD and
-Mentat retain native presentation. The helper
+and city types. Aliases share a model. Sand, dunes, rock, mountains and both spice densities use cached height
+meshes layered over the explored native map before roads and shroud. Effects,
+cockpit, HUD and Mentat retain native presentation. The helper
 is optional. While it loads, or on launch failure, lost process, invalid PNG
 or a ten-second request timeout, the client draws original sprites. Toggle
 again to retry. This does not implement a second full 3D world, animated
@@ -40,5 +41,5 @@ The digest covers selected player, entity and city state. It is not a complete
 serialization of RNG, EMC, fog or queues. The test with Godot installed also
 requires 100 observed presentation transitions, including an enhanced pose
 on every switch into the Godot view. The separate
-godot-live-view test verifies indexed pixels for all 46 model types. The
+godot-live-view test verifies indexed pixels for all 46 model types and six terrain surfaces. The
 godot-field-headless test exercises only the standalone scene.

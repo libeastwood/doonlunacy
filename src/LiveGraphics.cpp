@@ -1,4 +1,5 @@
 #include "LiveGraphics.h"
+#include "LiveModel.h"
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -165,7 +166,7 @@ bool draw(SDL_Surface* target, const Actor& a)
         }
     }
     SDL_UnlockSurface(target);
-    rendered |= painted;
+    if (a.model < modelCount) rendered |= painted;
     return painted;
 }
 

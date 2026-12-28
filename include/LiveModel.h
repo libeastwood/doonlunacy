@@ -53,6 +53,10 @@ inline constexpr std::string_view modelNames[] = {
 };
 inline constexpr int modelCount = sizeof(modelNames) / sizeof(modelNames[0]);
 
+enum Relief : int {
+    Sand = modelCount, Dunes, Rock, Mountain, Spice, ThickSpice, ModelLimit
+};
+
 constexpr int modelIndex(std::string_view name)
 {
     // Canonical scenario names and aliases from the Python game registries.

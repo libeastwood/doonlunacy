@@ -1,4 +1,6 @@
 #include "TerrainClass.h"
+#include "LiveGraphics.h"
+#include "LiveModel.h"
 
 #include "ConcatIterator.h"
 #include "DataCache.h"
@@ -61,6 +63,22 @@ void TerrainClass::draw(Image& dest, SPoint pos)
     {
         Rect source(m_tile*BLOCKSIZE, 0, BLOCKSIZE, BLOCKSIZE);
         m_img->blitTo(dest, source, pos);
+        // Layer relief only on explored tiles. Keep roads, resources and the
+        // local player's shroud authoritative in the original drawing order.
+        if (LiveGraphics::requested() && !isBloom()) {
+            int model = -1;
+            switch (m_type) {
+            case Terrain_Dunes: model = LiveGraphics::Dunes; break;
+            case Terrain_Sand: model = LiveGraphics::Sand; break;
+            case Terrain_Rock: model = LiveGraphics::Rock; break;
+            case Terrain_Mountain: model = LiveGraphics::Mountain; break;
+            case Terrain_Spice: model = LiveGraphics::Spice; break;
+            case Terrain_ThickSpice: model = LiveGraphics::ThickSpice; break;
+            }
+            if (model >= 0)
+                LiveGraphics::draw(dest.getSurface(), {0, model, int((3*x+5*y)&7),
+                    {pos.x, pos.y, BLOCKSIZE, BLOCKSIZE}});
+        }
         if (m_roadOwner >= 0) {
             // Connect the centre of each road tile to its cardinal neighbours.
             auto* map = GameMan::Instance()->GetMap();
