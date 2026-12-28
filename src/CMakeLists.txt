@@ -187,9 +187,6 @@ IF(BUILD_TESTING)
       $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split-swapped)
     ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
-    ADD_TEST(NAME live-graphics-determinism COMMAND ${Python3_EXECUTABLE}
-      ${DOONLUNACY_SOURCE_DIR}/test/compare_switch.py
-      $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
@@ -211,7 +208,10 @@ IF(BUILD_TESTING)
     IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       ADD_TEST(NAME godot-live-view COMMAND doonlunacy-view-test --godot "${DOONLUNACY_GODOT_EXECUTABLE}")
       IF(DOONLUNACY_RETAIL_TEST_DATA)
-        SET_TESTS_PROPERTIES(live-graphics-determinism PROPERTIES ENVIRONMENT
+        ADD_TEST(NAME live-graphics-determinism COMMAND ${Python3_EXECUTABLE}
+          ${DOONLUNACY_SOURCE_DIR}/test/compare_switch.py
+          $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
+        SET_TESTS_PROPERTIES(live-graphics-determinism PROPERTIES TIMEOUT 1250 ENVIRONMENT
           "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
       ENDIF()
     ENDIF()

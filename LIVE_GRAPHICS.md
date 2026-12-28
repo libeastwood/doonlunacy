@@ -33,9 +33,10 @@ enables the real headless tests. The classic build has no Godot link dependency.
 
 The live-graphics-determinism test replays two tax orders in separate native
 processes with isolated configuration directories and compares matchStateDigest
-after each of 96 fixed updates. It saves and reads city campaign progress.
+after each of 4096 fixed updates. It saves and reads city campaign progress.
 The digest covers selected player, entity and city state. It is not a complete
 serialization of RNG, EMC, fog or queues. The test with Godot installed also
-checks that at least one enhanced pose reached the native map. The separate
+requires 100 observed presentation transitions, including an enhanced pose
+on every switch into the Godot view. The separate
 godot-live-view test verifies indexed pixels for all four models. The
 godot-field-headless test exercises only the standalone scene.

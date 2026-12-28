@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <iostream>
 #include <sstream>
+#include <string>
 #include <stdexcept>
 #include <string_view>
 #include <eastwood/Exception.h>
@@ -1365,16 +1366,35 @@ int main(int argc, char** argv) try
 {
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
-    if (argc == 3 && std::string_view(argv[1]) == "trace") {
-        const bool switching = std::string_view(argv[2]) == "switch";
-        int enhancedFrames = 0;
+    if (argc >= 3 && std::string_view(argv[1]) == "trace") {
+        const int count = std::stoi(argv[2]);
+        require(count == 4096 && (argc == 3 || argc == 103), "invalid trace schedule");
+        int next = 3;
+        bool enhanced = false;
         require(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true), "trace scenario");
         MapWidget map;
         map.setSize({320,200});
         map.centerMapOn(localYard(game)->getPosition());
         const auto focus = map.visibleTiles().getPosition();
-        for (int tick=0; tick<96; ++tick) {
-            if (switching && tick%12 == 0) LiveGraphics::toggle();
+        for (int tick = 1; tick <= count; ++tick) {
+            if (next < argc && tick == std::stoi(argv[next])) {
+                const auto before = matchStateDigest(game);
+                LiveGraphics::toggle();
+                enhanced = !enhanced;
+                ++next;
+                // Allow asynchronous rendering to finish without advancing the game.
+                const auto deadline = SDL_GetTicks() + 12000;
+                do {
+                    map.draw(Application::Instance()->Screen(), {});
+                    require(LiveGraphics::requested() == enhanced, "unexpected renderer fallback");
+                    if (LiveGraphics::renderedInView() == enhanced) break;
+                    SDL_Delay(5);
+                } while (SDL_GetTicks() < deadline);
+                require(LiveGraphics::renderedInView() == enhanced, "renderer transition timed out");
+                require(matchStateDigest(game) == before, "presentation changed simulation state");
+                std::cout << "transition " << tick
+                          << (LiveGraphics::renderedInView() ? " enhanced" : " classic") << '\n';
+            }
             if (tick == 10 || tick == 62)
                 require(applyPlayerOrder(game, {OrderKind::Tax,0,tick==10 ? 1 : -1}), "replayed tax");
             if (tick == 18) saveCityCheckpoint(1, CityDifficulty::Hard);
@@ -1385,13 +1405,11 @@ int main(int argc, char** argv) try
             }
             game.Update(.04f);
             map.draw(Application::Instance()->Screen(), {});
-            if (LiveGraphics::renderedInView()) ++enhancedFrames;
-            if (switching && tick%24 == 0 && SDL_getenv("DOON_REQUIRE_VIEW")) SDL_Delay(400);
+            require(LiveGraphics::requested() == enhanced, "renderer changed between switches");
             require(map.visibleTiles().getPosition() == focus, "camera moved");
             std::cout << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
         }
-        std::cout << "enhanced frames " << enhancedFrames << std::endl;
-        if (switching && SDL_getenv("DOON_REQUIRE_VIEW")) require(enhancedFrames > 0, "no live poses displayed");
+        require(next == argc && !enhanced, "incomplete switch schedule");
         LiveGraphics::shutdown();
         Application::Destroy();
         Settings::Destroy();
