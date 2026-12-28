@@ -1384,20 +1384,59 @@ int main(int argc, char** argv) try
         require(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true), "trace scenario");
         MapWidget map;
         map.setSize({320,200});
-        map.centerMapOn(localYard(game)->getPosition());
+        const auto yard = localYard(game);
+        map.centerMapOn(yard->getPosition());
+        map.selectLocalStructure(yard->getObjectID());
+        require(map.getSelectedBuilder() == yard && yard->getStatus(STATUS_SELECTED),
+                "trace fixture did not select the construction yard");
         const auto focus = map.visibleTiles().getPosition();
+        const auto shortcut = LiveGraphics::shortcut();
+        require(shortcut != SDLK_UNKNOWN && !LiveGraphics::requested(), "invalid initial renderer state");
+        const auto* configuredKey = SDL_getenv("DOON_GRAPHICS_KEY");
+        if (!configuredKey || !*configuredKey)
+            require(shortcut == SDLK_F10, "default graphics shortcut is not F10");
+        int selectedTransitions = 0;
+        // Exercise the same global SDL event handler as the native application.
+        // This trace's map is a separate viewport; the interactive city test
+        // separately checks selection in the actual battle root widget.
+        const auto sendKey = [&](SDL_EventType type, bool repeat, SDL_Keymod modifiers, bool expected) {
+            SDL_Event event{};
+            event.type = type;
+            event.key.key = shortcut;
+            event.key.mod = modifiers;
+            event.key.repeat = repeat;
+            require(SDL_PushEvent(&event), "could not send graphics shortcut");
+            Application::Instance()->HandleEvents();
+            require(LiveGraphics::requested() == expected, "graphics shortcut state mismatch");
+        };
         for (int tick = 1; tick <= count; ++tick) {
             if (next < argc && tick == std::stoi(argv[next])) {
                 const auto before = matchStateDigest(game);
                 const auto beforeRng = randomEngine;
-                LiveGraphics::toggle();
+                const auto selected = map.getSelectedBuilder();
+                const bool selectedBefore = map.hasSelection();
+                if (selectedBefore) {
+                    require(selected == yard && yard->getStatus(STATUS_SELECTED),
+                            "trace selection changed before transition");
+                    ++selectedTransitions;
+                }
+                // Modifier chords, auto-repeat and release must not toggle.
+                sendKey(SDL_EVENT_KEY_DOWN, false, SDL_KMOD_CTRL, enhanced);
+                sendKey(SDL_EVENT_KEY_UP, false, SDL_KMOD_CTRL, enhanced);
                 enhanced = !enhanced;
+                sendKey(SDL_EVENT_KEY_DOWN, false, SDL_KMOD_NONE, enhanced);
+                sendKey(SDL_EVENT_KEY_DOWN, true, SDL_KMOD_NONE, enhanced);
+                sendKey(SDL_EVENT_KEY_UP, false, SDL_KMOD_NONE, enhanced);
                 ++next;
                 // Allow asynchronous rendering to finish without advancing the game.
                 const auto deadline = SDL_GetTicks() + 12000;
                 do {
                     map.draw(Application::Instance()->Screen(), {});
                     require(LiveGraphics::requested() == enhanced, "unexpected renderer fallback");
+                    require(map.hasSelection() == selectedBefore && map.getSelectedBuilder() == selected &&
+                            (!selected || selected->getStatus(STATUS_SELECTED)),
+                            "renderer transition changed selection");
+                    require(map.visibleTiles().getPosition() == focus, "renderer transition moved camera");
                     if (LiveGraphics::renderedInView() == enhanced) break;
                     SDL_Delay(5);
                 } while (SDL_GetTicks() < deadline);
@@ -1417,14 +1456,22 @@ int main(int argc, char** argv) try
             }
             game.Update(.04f);
             const auto beforeDraw = randomEngine;
+            const auto beforeDrawDigest = matchStateDigest(game);
+            const auto selectedBeforeDraw = map.getSelectedBuilder();
+            const bool hadSelection = map.hasSelection();
             map.draw(Application::Instance()->Screen(), {});
             require(randomEngine == beforeDraw, "drawing consumed simulation randomness");
+            require(matchStateDigest(game) == beforeDrawDigest, "drawing changed simulation state");
+            require(map.hasSelection() == hadSelection && map.getSelectedBuilder() == selectedBeforeDraw &&
+                    (!selectedBeforeDraw || selectedBeforeDraw->getStatus(STATUS_SELECTED)),
+                    "drawing changed selection");
             require(LiveGraphics::requested() == enhanced, "renderer changed between switches");
             require(map.visibleTiles().getPosition() == focus, "camera moved");
             trace << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
         }
         trace.close();
         require(next == argc && !enhanced, "incomplete switch schedule");
+        require(argc == 3 || selectedTransitions > 0, "no switch exercised a selected object");
         LiveGraphics::shutdown();
         Application::Destroy();
         Settings::Destroy();
