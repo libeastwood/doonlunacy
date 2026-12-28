@@ -1,0 +1,9 @@
+ADD_EXECUTABLE(doonlunacy-match-session-test ${DOONLUNACY_SOURCE_DIR}/src/MatchSession.cpp ${DOONLUNACY_SOURCE_DIR}/test/match_session_test.cpp)
+TARGET_INCLUDE_DIRECTORIES(doonlunacy-match-session-test PRIVATE ${DOONLUNACY_SOURCE_DIR}/include)
+TARGET_LINK_LIBRARIES(doonlunacy-match-session-test PRIVATE doon-enet)
+ADD_TEST(NAME renderer-switch-vectors COMMAND ${Python3_EXECUTABLE}
+  ${DOONLUNACY_SOURCE_DIR}/test/renderer_switch_vectors.py)
+ADD_TEST(NAME multiplayer-harness COMMAND ${Python3_EXECUTABLE}
+  ${DOONLUNACY_SOURCE_DIR}/test/test_multiplayer_harness.py)
+SET_TESTS_PROPERTIES(multiplayer-harness PROPERTIES TIMEOUT 60)
+ADD_TEST(NAME network-lockstep COMMAND doonlunacy-match-session-test)
