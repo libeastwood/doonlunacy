@@ -181,6 +181,8 @@ IF(BUILD_TESTING)
       ADD_TEST(NAME multiplayer-${mode} COMMAND ${Python3_EXECUTABLE}
         ${DOONLUNACY_SOURCE_DIR}/test/run_multiplayer.py
         $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" ${mode})
+      # Port discovery + mismatch + replay + optional disconnect grace period.
+      SET_TESTS_PROPERTIES(multiplayer-${mode} PROPERTIES TIMEOUT 330)
     ENDFOREACH()
     ADD_TEST(NAME split-screen COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
@@ -209,9 +211,16 @@ IF(BUILD_TESTING)
     IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       ADD_TEST(NAME godot-live-view COMMAND doonlunacy-view-test --godot "${DOONLUNACY_GODOT_EXECUTABLE}")
       IF(DOONLUNACY_RETAIL_TEST_DATA)
+        SET_TESTS_PROPERTIES(multiplayer-coop multiplayer-coop-timeout multiplayer-duel
+          multiplayer-duel-swapped PROPERTIES ENVIRONMENT
+          "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
         ADD_TEST(NAME live-graphics-determinism COMMAND ${Python3_EXECUTABLE}
           ${DOONLUNACY_SOURCE_DIR}/test/compare_switch.py
           $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
+        # Avoid competing headless renderers during time-sensitive lockstep tests.
+        SET_TESTS_PROPERTIES(multiplayer-coop multiplayer-coop-timeout multiplayer-duel
+          multiplayer-duel-swapped split-screen split-screen-swapped godot-live-view
+          live-graphics-determinism PROPERTIES RESOURCE_LOCK live_renderer)
         SET_TESTS_PROPERTIES(live-graphics-determinism PROPERTIES TIMEOUT 1250 ENVIRONMENT
           "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
       ENDIF()

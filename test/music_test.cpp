@@ -125,7 +125,9 @@ void campaign(int argc, char** argv)
                 heard = true;
                 break;
             }
-            std::this_thread::sleep_for(milliseconds(2));
+            // Pace the dummy consumer at the device rate. Polling every 2 ms
+            // drains 512 stereo frames over ten times faster than playback.
+            std::this_thread::sleep_for(duration<double>(512.0 / audio::musicSpec.freq));
         }
         if (!heard)
             throw std::runtime_error("Silent campaign music " + name + " #" + argv[i + 1]);

@@ -117,7 +117,10 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         check(port > 0 && port <= 65535, "invalid test port");
         session = MatchSession::join("127.0.0.1", static_cast<uint16_t>(port));
     }
-    const auto timeout = Clock::now() + std::chrono::seconds(45);
+    // The 720-turn replay can take longer than a single peer stall on slow
+    // runners. Renew only on verified progress, never while polling a peer.
+    constexpr auto stallLimit = std::chrono::seconds(45);
+    auto timeout = Clock::now() + stallLimit;
     while (!session->started()) {
         session->poll();
         if (session->inLobby() && !session->localReady())
@@ -178,6 +181,9 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         click(SPoint(size.x / 2, size.y / 2), SDL_BUTTON_RIGHT);
     }
     auto* app = Application::Instance();
+    const char* requireView = SDL_getenv("DOON_REQUIRE_VIEW");
+    const bool verifyView = requireView && std::string_view(requireView) == "1";
+    bool sawEnhanced = false;
     auto advanceTurn = [&] {
         const auto turn = wire->cycle();
         // Grant exactly one turn, then pump the network without adding simulation time.
@@ -189,7 +195,12 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
             app->RootState()->Execute(0);
         }
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
-        if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
+        timeout = Clock::now() + stallLimit;
+        if (turn % (host ? 7 : 11) == 0) {
+            app->RootWidget()->draw(app->Screen(), {});
+            sawEnhanced |= LiveGraphics::renderedInView();
+            if (!host) check(!sawEnhanced && !LiveGraphics::requested(), "guest left classic mode");
+        }
     };
     // Both request the same pause. A held Space key must not resume a later turn.
     if (duel) {
@@ -283,6 +294,8 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         }
         advanceTurn();
     }
+    if (host && verifyView)
+        check(sawEnhanced && LiveGraphics::requested(), "host did not sustain mixed presentation");
     check(hostCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
     check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
     if (duel)
@@ -870,6 +883,10 @@ void splitScreen(bool swapped) {
 } // namespace
 int main(int argc, char **argv) try {
     Application::Instance()->Init();
+    // A failed assertion must not leave a renderer holding the test output pipe open.
+    struct RendererGuard {
+        ~RendererGuard() { LiveGraphics::shutdown(); }
+    } rendererGuard;
     if (argc == 2 && (std::string_view(argv[1]) == "split" || std::string_view(argv[1]) == "split-swapped"))
         splitScreen(std::string_view(argv[1]) == "split-swapped");
     else if (argc == 4)
