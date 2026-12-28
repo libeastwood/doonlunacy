@@ -24,7 +24,8 @@ int helper(fs::path directory)
                 check(atlas, "atlas allocation");
                 SDL_FillSurfaceRect(atlas, nullptr, 0);
                 SDL_Rect left{0,0,32,64};
-                SDL_FillSurfaceRect(atlas, &left, SDL_MapSurfaceRGBA(atlas,255,0,0,255));
+                if (!SDL_getenv("DOON_TEST_EMPTY_FRAME"))
+                    SDL_FillSurfaceRect(atlas, &left, SDL_MapSurfaceRGBA(atlas,255,0,0,255));
                 check(SDL_SavePNG(atlas, (directory/"writing.png").string().c_str()), "PNG write");
                 SDL_DestroySurface(atlas);
             }
@@ -40,6 +41,12 @@ int main(int argc, char** argv) try
 {
     const bool real = argc == 3 && std::string_view(argv[1]) == "--godot";
     if (argc > 1 && std::string_view(argv[1]) == "--path") return helper(argv[argc-1]);
+    for (const char* name : {"F5", "F6", "F11", "Space", "Left", "1", "P", "X", ".", "invalid_key"}) {
+        SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "DOON_GRAPHICS_KEY", name, true);
+        check(LiveGraphics::shortcut() == SDLK_F10, "graphics binding intercepted a game key");
+    }
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "DOON_GRAPHICS_KEY", "F9", true);
+    check(LiveGraphics::shortcut() == SDLK_F9, "free graphics key unavailable");
     auto* screen = SDL_CreateSurface(32,32,SDL_PIXELFORMAT_INDEX8);
     check(screen, "screen allocation");
     auto* palette = SDL_CreateSurfacePalette(screen);
@@ -93,8 +100,11 @@ int main(int argc, char** argv) try
     LiveGraphics::shutdown();
 #ifdef __linux__
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"DOON_GODOT",argv[0],true);
-    for (bool corrupt : {false,true}) {
-        if (corrupt) SDL_setenv_unsafe("DOON_TEST_BAD_FRAME","1",1);
+    for (int mode : {0, 1, 2, 0}) {
+        SDL_unsetenv_unsafe("DOON_TEST_BAD_FRAME");
+        SDL_unsetenv_unsafe("DOON_TEST_EMPTY_FRAME");
+        if (mode == 1) SDL_setenv_unsafe("DOON_TEST_BAD_FRAME","1",1);
+        if (mode == 2) SDL_setenv_unsafe("DOON_TEST_EMPTY_FRAME","1",1);
         LiveGraphics::toggle();
         SDL_FillSurfaceRect(screen,nullptr,0);
         bool rendered = false;
@@ -103,7 +113,7 @@ int main(int argc, char** argv) try
             SDL_Delay(5);
         }
         const auto* pixels = static_cast<const Uint8*>(screen->pixels);
-        if (corrupt) {
+        if (mode != 0) {
             check(!rendered && !LiveGraphics::requested() && pixels[1]==0, "bad frame fallback");
         } else {
             check(rendered && pixels[1]==1 && pixels[31]==0, "indexed transparency");

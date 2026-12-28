@@ -2,7 +2,7 @@
 
 Start the regular Linux client with the original game data configured. The
 classic indexed display is the default. Tap F10 or choose **Toggle 3D view**
-in Options. Use an unbound SDL key name in DOON_GRAPHICS_KEY to override F10.
+in Options. Use an unbound SDL key name in DOON_GRAPHICS_KEY to override F10. Unknown keys and reserved game bindings fall back to F10.
 Set DOON_GODOT to the Godot 4 executable if it is outside PATH. For a relocated
 installation set DOON_GODOT_PROJECT to the directory containing live_view.gd.
 

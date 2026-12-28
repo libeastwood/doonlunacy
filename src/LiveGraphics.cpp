@@ -66,6 +66,14 @@ bool update()
             Surface tile(SDL_CreateSurface(64,64,SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
             if (!tile || !SDL_SetSurfaceBlendMode(atlas.get(), SDL_BLENDMODE_NONE) ||
                 !SDL_BlitSurface(atlas.get(), &r, tile.get(), nullptr)) return false;
+            // An empty but valid PNG must not make a visible actor disappear.
+            bool opaque = false;
+            for (int y = 0; y < tile->h && !opaque; ++y) {
+                const auto* row = static_cast<const Uint8*>(tile->pixels) + y*tile->pitch;
+                for (int x = 0; x < tile->w; ++x)
+                    if (row[4*x+3] >= 128) { opaque = true; break; }
+            }
+            if (!opaque) return false;
             tiles.insert_or_assign(pose(pending[i]), std::move(tile));
         }
         pending.clear();
@@ -101,7 +109,19 @@ void toggle()
 SDL_Keycode shortcut()
 {
     const char* name = SDL_getenv("DOON_GRAPHICS_KEY");
-    return name ? SDL_GetKeyFromName(name) : SDLK_F10;
+    const auto key = name && *name ? SDL_GetKeyFromName(name) : SDLK_F10;
+    // Preserve map groups, navigation, campaign controls and multiplayer keys.
+    // The multiplayer address editor reads printable ASCII from keydown.
+    if (key >= 32 && key <= 126) return SDLK_F10;
+    switch (key) {
+    case SDLK_UNKNOWN: case SDLK_F5: case SDLK_F6: case SDLK_F11:
+    case SDLK_PAUSE: case SDLK_PRINTSCREEN: case SDLK_ESCAPE: case SDLK_RETURN:
+    case SDLK_LEFT: case SDLK_RIGHT: case SDLK_UP: case SDLK_DOWN:
+    case SDLK_BACKSPACE: case SDLK_KP_PLUS: case SDLK_KP_MINUS:
+        return SDLK_F10;
+    default:
+        return key;
+    }
 }
 
 void beginView() try
@@ -131,6 +151,7 @@ bool draw(SDL_Surface* target, const Actor& a)
     // Keep the original palette, clipping and per-sprite draw order.
     if (target->format != SDL_PIXELFORMAT_INDEX8 || !SDL_LockSurface(target)) return false;
     const auto* tile = it->second.get();
+    bool painted = false;
     for (int y = visible.y; y < visible.y + visible.h; ++y) {
         auto* row = static_cast<Uint8*>(target->pixels) + y * target->pitch;
         auto* src = static_cast<const Uint8*>(tile->pixels) +
@@ -138,13 +159,14 @@ bool draw(SDL_Surface* target, const Actor& a)
         for (int x = visible.x; x < visible.x + visible.w; ++x) {
             const auto* rgba = src + 4*((x-a.bounds.x)*64/a.bounds.w);
             if (rgba[3] < 128) continue;
+            painted = true;
             const bool stripe = a.houseColor >= 0 && (y-a.bounds.y) == a.bounds.h/2;
             row[x] = stripe ? a.houseColor : SDL_MapSurfaceRGB(target, rgba[0], rgba[1], rgba[2]);
         }
     }
     SDL_UnlockSurface(target);
-    rendered = true;
-    return true;
+    rendered |= painted;
+    return painted;
 }
 
 void endView() try
