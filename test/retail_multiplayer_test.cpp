@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include "Application.h"
 #include "CampaignCheckpoint.h"
 #include "GameMan.h"
@@ -204,6 +205,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     advanceTurn();
     check(Settings::Instance()->GetGameSpeed() == 6, "paused peers did not apply only the host speed");
     const auto frozen = matchStateDigest(game);
+    if (host) LiveGraphics::toggle();
     if (!duel) {
         spaceEvent(SDL_EVENT_KEY_DOWN, true);
         spaceEvent(SDL_EVENT_KEY_UP);
@@ -716,6 +718,7 @@ void splitScreen(bool swapped) {
     render(.05f);
     check(Settings::Instance()->GetGameSpeed() == oldSpeed + 1, "split-screen speed control did not apply");
     const auto frozen = matchStateDigest(game);
+    LiveGraphics::toggle();
     event(61, SDL_EVENT_MOUSE_BUTTON_DOWN); // Police control in the right pane.
     event(61, SDL_EVENT_MOUSE_BUTTON_UP);
     for (int i = 0; i < 8; ++i) render(.05f);

@@ -1,6 +1,8 @@
 #include "Campaign.h"
+#include <array>
 #include <cstdlib>
 #include <iostream>
+#include <string_view>
 
 namespace {
 void check(bool pass, const char* message)
@@ -43,4 +45,47 @@ int main()
     }
     check(scenarios == 22 && campaignScenario(8, 2) == 0 && campaignScenario(9, 0) == 22 &&
           campaignScenario(10, 0) == 0, "End of campaign");
+
+    // Additional campaign regression checks
+    check(std::string_view(cityDifficultyName(CityDifficulty::Easiest)) == "Easiest" &&
+          std::string_view(cityDifficultyName(CityDifficulty::Easy)) == "Easy" &&
+          std::string_view(cityDifficultyName(CityDifficulty::Medium)) == "Medium" &&
+          std::string_view(cityDifficultyName(CityDifficulty::Hard)) == "Hard" &&
+          std::string_view(cityDifficultyName(CityDifficulty::Brutal)) == "Brutal",
+          "difficulty names");
+    check(cityEnemyStrength(CityDifficulty::Easiest, "", "") == 1000 &&
+          cityEnemyStrength(CityDifficulty::Hard, "-2.0", "") == 250 &&
+          cityEnemyStrength(CityDifficulty::Medium, "inf", "") == 1000 &&
+          cityEnemyStrength(CityDifficulty::Medium, "-inf", "") == 1000 &&
+          cityEnemyStrength(CityDifficulty::Easy, "2.5", "") == 2500,
+          "extended strength bounds");
+
+    check(!countsAsCampaignBase("Wall") && !countsAsCampaignBase("Turret") &&
+          !countsAsCampaignBase("Slab1") && !countsAsCampaignBase("Slab4") &&
+          countsAsCampaignBase("Construction Yard") && countsAsCampaignBase("Refinery") &&
+          countsAsCampaignBase("Windtrap"),
+          "campaign base classification");
+
+    check(conquest.evaluate(false, true, 0, 180) == Defeat, "Friendly base lost");
+    const CampaignObjective timed{1 | 8, 1 | 8, 0, 300.0f};
+    check(timed.evaluate(true, true, 0, 119.0f) == Ongoing &&
+          timed.evaluate(true, true, 0, 299.0f) == Ongoing &&
+          timed.evaluate(true, false, 0, 250.0f) == Victory &&
+          timed.evaluate(true, true, 0, 300.0f) == Defeat,
+          "timed mission objective evaluation");
+
+    constexpr std::array expectedChoices{1, 3, 3, 3, 3, 3, 3, 2, 1};
+    for (int mission = 1; mission <= 9; ++mission) {
+        int count = 0;
+        while (campaignScenario(mission, count) != 0)
+            ++count;
+        check(count == expectedChoices[mission - 1], "unexpected mission choice count");
+    }
+    check(campaignScenario(0, 0) == 0 && campaignScenario(1, -1) == 0 &&
+          campaignMission(0) == 0 && campaignMission(23) == 0 && campaignMission(-1) == 0,
+          "campaign boundary indices");
+    check(campaignScenarioPath(HOUSE_ATREIDES, 1) == "SCENARIO:SCENA001.INI" &&
+          campaignScenarioPath(HOUSE_ORDOS, 12) == "SCENARIO:SCENO012.INI" &&
+          campaignScenarioPath(HOUSE_HARKONNEN, 22) == "SCENARIO:SCENH022.INI",
+          "campaign scenario INI paths");
 }

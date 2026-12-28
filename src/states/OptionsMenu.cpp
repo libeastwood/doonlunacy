@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include <boost/bind.hpp>
 #include <algorithm>
 
@@ -159,6 +160,10 @@ OptionsMenuState::OptionsMenuState(bool cityRules) : MainMenuBaseState()
             boost::bind(&OptionsMenuState::doOk, this) );
    
     m_vbox->addChild(m_butOk);
+    auto* graphics = new BoringButton("Toggle 3D view");
+    graphics->setSize(UPoint(bw, bh));
+    graphics->onClick.connect([] { LiveGraphics::toggle(); });
+    m_vbox->addChild(graphics);
 }
 
 void OptionsMenuState::resize()

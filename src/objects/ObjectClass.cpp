@@ -1,3 +1,5 @@
+#include "houses.h"
+#include "LiveGraphics.h"
 #include <algorithm>
 #include <cmath>
 
@@ -146,6 +148,17 @@ void ObjectClass::draw(Image& dest, SPoint off, SPoint view)
 {
 
     setDrawnPos(off, view);
+    if (LiveGraphics::requested() && !getStatus(STATUS_DESTROYED | STATUS_PICKEDUP)) {
+        const auto& name = getObjectName();
+        const int model = name == "Trike" ? 0 : name == "Harvester" ? 1 :
+                          name == "Windtrap" ? 2 : name == "Refinery" ? 3 : -1;
+        if (model >= 0 && LiveGraphics::draw(dest.getSurface(),
+                {getObjectID(), model, model < 2 ? int(facingOctant()) : 0,
+                 {m_drawnPos.x, m_drawnPos.y, w, h}, houseColour[getOwner().getColour()]})) {
+            animate();
+            return;
+        }
+    }
 
     if (!getStatus(STATUS_DESTROYED))
     {

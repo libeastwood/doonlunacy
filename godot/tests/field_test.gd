@@ -1313,6 +1313,33 @@ func check_saved_campaign(field):
         await await_feedback(field, "Stop Accepted")
     return field
 
+func check_volumetric_rigs(field) -> void:
+    var expected_joints := {
+        "trike": ["front_fork", "steering_wheel_axle", "port_rear_wheel_axle", "starboard_rear_wheel_axle", "gun_turret", "gun_barrel"],
+        "windtrap": ["port_fan_rotor", "starboard_fan_rotor"],
+        "harvester": ["collector_drum_axle", "road_wheel_axle_0"],
+        "refinery": ["loading_crane", "loading_hose_pivot"],
+    }
+    for asset in field.models:
+        var model: Node3D = field.models[asset]
+        var players := model.find_children("*", "AnimationPlayer", true, false)
+        check(players.size() > 0, "Missing AnimationPlayer for rigged model %s" % asset)
+        if not players.is_empty():
+            var anim: AnimationPlayer = players[0] as AnimationPlayer
+            check(anim.has_animation("idle"), "Missing idle animation on %s" % asset)
+        for joint in expected_joints.get(asset, []):
+            check(model.find_child(joint, true, false) != null, "Missing rig joint %s on %s" % [joint, asset])
+    if not field.live:
+        check(field.radar.visible and field.mode_button.visible and field.pause_button.visible and field.title.visible,
+            "2D HUD controls were not preserved on the tactical map")
+        var windtrap: Dictionary = field.actors[2]
+        var rotor: Node3D = windtrap.rig.get("port_fan_rotor")
+        var rotor_before: Quaternion = rotor.quaternion if rotor != null else Quaternion.IDENTITY
+        for frame in 8:
+            await process_frame
+        check(rotor != null and not rotor.quaternion.is_equal_approx(rotor_before),
+            "Windtrap fan rotor did not animate")
+
 func run() -> void:
     var field = load("res://field.tscn").instantiate()
     field.settings_path = "user://test-controls-%d.cfg" % OS.get_process_id()
@@ -1321,6 +1348,7 @@ func run() -> void:
     for asset in field.models:
         check(field.models[asset].find_children("*", "MeshInstance3D", true, false).size()>0,
             "Missing geometry for %s" % asset)
+    await check_volumetric_rigs(field)
     if field.live:
         var deadline := Time.get_ticks_msec()+18000
         while field.selected<0 and Time.get_ticks_msec()<deadline:
@@ -1360,10 +1388,20 @@ func run() -> void:
                 if field.view_size < 36: break
                 press_key(KEY_PAGEUP)
             check(a.visual.visible and not a.sprite.visible, "close map view lost the Trike mesh")
+            for other in field.actors.values():
+                if other.get("cockpit_mesh", false) and other.kind != "Projectile":
+                    check(other.visual.visible and not other.sprite.visible,
+                        "close map view did not show volumetric geometry for %s" % other.kind)
+                    break
             for step in 8:
                 if field.view_size >= 36: break
                 press_key(KEY_PAGEDOWN)
             check(a.has("sprite") and a.sprite.visible, "zooming out did not show the strategic sprite")
+            for other in field.actors.values():
+                if other.get("cockpit_mesh", false) and other.kind != "Projectile" and other.has("sprite"):
+                    check(other.sprite.visible and not other.visual.visible,
+                        "zooming out did not restore the strategic sprite for %s" % other.kind)
+                    break
             if a.sheet[2] != null:
                 var use_mmpx: bool = root.get_visible_rect().size.y * field.TILE / (field.view_size * 16.0) >= 1.5
                 check(a.sprite.texture == a.sheet[2 if use_mmpx else 0], "strategic sprite used the wrong scaler")
@@ -1487,11 +1525,19 @@ func run() -> void:
             "stopped vehicle ignored a radar move order")
         field.view_size = 48
         field.update_camera()
-        check(field.actors[field.selected].sprite.visible,"distant representation is missing")
+        check(field.actors[field.selected].sprite.visible and field.actors[field.selected].lod_tier == 2,
+            "distant representation is missing")
         field.view_size = 26
         field.update_camera()
         var trike: Dictionary = field.actors[field.selected]
-        check(trike.visual.visible and not trike.sprite.visible,"close mesh representation is missing")
+        check(trike.visual.visible and not trike.sprite.visible and trike.lod_tier == 1,
+            "close mesh representation is missing")
+        check(trike.detail_parts.size() > 0 and trike.detail_parts.all(func(part): return not part.visible),
+            "medium LOD did not hide Trike fine-detail sub-parts")
+        field.view_size = 18
+        field.update_camera()
+        check(trike.lod_tier == 0 and trike.detail_parts.all(func(part): return part.visible),
+            "close-up LOD did not show Trike fine-detail sub-parts")
         press_key(KEY_P)
         check(field.pilot==trike.id and not trike.visual.visible,"Trike cockpit entry failed")
         await check_instruments(field)

@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include <algorithm>
 #include <set>
 #include <stack>
@@ -944,6 +945,7 @@ void MapWidget::draw(Image& dest, SPoint off)
             m_map->getCell(SPoint(i + m_view.x, j + m_view.y))
                 ->draw(dest, SPoint(off.x + x + BLOCKSIZE * i, off.y + y + BLOCKSIZE * j));
 
+    LiveGraphics::beginView();
     const auto drawObject = [&](const ObjectPtr& object) {
         if (!isExplored(*m_map, object->getPosition(), player))
             return;
@@ -978,6 +980,7 @@ void MapWidget::draw(Image& dest, SPoint off)
 	attributeKeys.pop();
     }
 
+    LiveGraphics::endView();
     drawCityOverlay(dest, off + getPosition(), view);
     for (ObjectMap::const_iterator iter = m_selectedList.begin(); iter != m_selectedList.end(); iter++)
         if ((*iter).second->isOnScreen(Rect(m_view.x*BLOCKSIZE, m_view.y*BLOCKSIZE, w, h)))

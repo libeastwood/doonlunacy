@@ -1,0 +1,41 @@
+# Native live graphics experiment
+
+Start the regular Linux client with the original game data configured. The
+classic indexed display is the default. Tap F10 or choose **Toggle 3D view**
+in Options. Use an unbound SDL key name in DOON_GRAPHICS_KEY to override F10.
+Set DOON_GODOT to the Godot 4 executable if it is outside PATH. For a relocated
+installation set DOON_GODOT_PROJECT to the directory containing live_view.gd.
+
+The native client owns the game, clocks, sound, camera, order queue, controls
+and saves. MapWidget applies the original exploration check. For each visible
+supported object, ObjectClass offers an immutable record with ID, model, pose,
+screen bounds and house color. Only ID, model and orientation cross the process
+boundary. Godot uses the GLB rig rest pose, an orthographic projection and a
+software depth buffer. SDL caches the resulting transparent tiles by model and
+orientation, applies team colors and clips each view separately. The helper
+never opens a gameplay session. The standalone field scene and battle_link
+retain their separate preview and command-driven workflows.
+
+Only Trikes, Harvesters, Windtraps and Refineries use the new path. Terrain,
+other actors, cockpit, HUD and Mentat retain native presentation. The helper
+is optional. While it loads, or on launch failure, lost process, invalid PNG
+or a ten-second request timeout, the client draws original sprites. Toggle
+again to retry. This does not implement a second full 3D world, animated
+Godot rig playback, a new save format or a new replay subsystem.
+
+## Build and verification
+
+Use libeastwood with LIBEASTWOOD_BUILD_GPL_DUNEMAP=ON when the map generator
+is packaged separately. Point CMAKE_PREFIX_PATH and PKG_CONFIG_PATH at its
+installation. Configure DOONLUNACY_RETAIL_TEST_DATA with a local PAK directory
+for campaign, split-screen and multiplayer coverage. DOONLUNACY_GODOT_EXECUTABLE
+enables the real headless tests. The classic build has no Godot link dependency.
+
+The live-graphics-determinism test replays two tax orders in separate native
+processes with isolated configuration directories and compares matchStateDigest
+after each of 96 fixed updates. It saves and reads city campaign progress.
+The digest covers selected player, entity and city state. It is not a complete
+serialization of RNG, EMC, fog or queues. The test with Godot installed also
+checks that at least one enhanced pose reached the native map. The separate
+godot-live-view test verifies indexed pixels for all four models. The
+godot-field-headless test exercises only the standalone scene.

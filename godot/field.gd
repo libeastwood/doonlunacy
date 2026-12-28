@@ -2,6 +2,18 @@ extends Node3D
 
 const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
+const MESH_VIEW_LIMIT := 36.0
+const LOD_MAP_DETAIL_VIEW := 24.0
+const LOD_COCKPIT_DETAIL_DISTANCE := 18.0
+const SHADOW_VIEW_LIMIT := 30.0
+const SHADOW_DISTANCE := 34.0
+const DETAIL_PART_TOKENS := [
+    "lug nuts", "tread", "cap", "grille slat", "cooling fins",
+    "step bracket", "cupola hatch", "headlamp", "gun sight",
+    "intake louver", "fan blades", "fan hub", "service vent", "ridge cap",
+    "road wheels", "hopper side ribs", "marker light", "collector teeth", "cab slit", "roof vents",
+    "tank bands", "separator caps", "gantry brace", "stack rim", "loading hose",
+]
 var models: Dictionary = {}
 var cockpit_meshes: Dictionary = {}
 var silhouette_material := StandardMaterial3D.new()
@@ -463,12 +475,60 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
             visual = marker
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
+    var mesh_parts: Array[MeshInstance3D] = []
+    var detail_parts: Array[MeshInstance3D] = []
+    collect_mesh_parts(visual, mesh_parts, detail_parts)
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
+        "mesh_parts":mesh_parts,"detail_parts":detail_parts,"lod_tier":-1,
         "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"gun_ready_at":0.0,
-        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","production_percent":-1,"exit_blocked":false}
+        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","production_percent":-1,"exit_blocked":false,
+        "prev_position":position_3d,"prev_heading":0.0,"wheel_phase":0.0,"drum_phase":0.0,"steer_angle":0.0,"recoil":0.0,"gun_barrel_rest_x":0.0}
+    bind_rig(actor, visual)
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
+
+func bind_rig(actor: Dictionary, visual: Node3D) -> void:
+    var players := visual.find_children("*", "AnimationPlayer", true, false)
+    var anim_player: AnimationPlayer = players[0] as AnimationPlayer if not players.is_empty() else null
+    if anim_player != null:
+        for anim_name in anim_player.get_animation_list():
+            var anim := anim_player.get_animation(anim_name)
+            if anim != null and anim_name in ["idle", "drive"]:
+                anim.loop_mode = Animation.LOOP_LINEAR
+    var rig := {}
+    for joint in ["front_fork", "steering_wheel_axle", "port_rear_wheel_axle", "starboard_rear_wheel_axle",
+                  "gun_turret", "gun_barrel", "port_fan_rotor", "starboard_fan_rotor",
+                  "collector_drum_axle", "loading_crane", "loading_hose_pivot"]:
+        var node := visual.find_child(joint, true, false) as Node3D
+        if node != null:
+            rig[joint] = node
+    var road_wheels: Array[Node3D] = []
+    for idx in range(5):
+        var wheel := visual.find_child("road_wheel_axle_%d" % idx, true, false) as Node3D
+        if wheel != null:
+            road_wheels.append(wheel)
+    if not road_wheels.is_empty():
+        rig["road_wheels"] = road_wheels
+    if rig.has("gun_barrel"):
+        actor.gun_barrel_rest_x = (rig.gun_barrel as Node3D).position.x
+    actor["anim_player"] = anim_player
+    actor["rig"] = rig
+
+func is_detail_part(part_name: String) -> bool:
+    var lower := part_name.to_lower().replace("_", " ")
+    for token in DETAIL_PART_TOKENS:
+        if lower.contains(token):
+            return true
+    return false
+
+func collect_mesh_parts(node: Node, mesh_parts: Array[MeshInstance3D], detail_parts: Array[MeshInstance3D]) -> void:
+    if node is MeshInstance3D:
+        mesh_parts.append(node)
+        if is_detail_part(node.name):
+            detail_parts.append(node)
+    for child in node.get_children():
+        collect_mesh_parts(child, mesh_parts, detail_parts)
 
 func build_field() -> void:
     spawn(1,"Refinery",Vector3(-10,0,0),5.5)
@@ -1087,6 +1147,7 @@ func follow_route(a: Dictionary, distance: float) -> void:
     move_actor(a,direction.limit_length(distance))
 
 func _process(dt: float) -> void:
+    animate_actors(dt)
     if not paused and not live and actors.has(12):
         var p: Vector3 = actors[12].body.position
         if p.distance_to(SPICE)<2.0:
@@ -1097,8 +1158,56 @@ func _process(dt: float) -> void:
             cargo = 0
         update_hud()
 
+func animate_actors(dt: float) -> void:
+    for id in actors:
+        var a: Dictionary = actors[id]
+        var anim_player: AnimationPlayer = a.get("anim_player")
+        if paused:
+            if anim_player != null and anim_player.is_playing():
+                anim_player.pause()
+            continue
+        if a.kind in ["Windtrap", "Refinery"]:
+            if anim_player != null and anim_player.has_animation("idle"):
+                if anim_player.current_animation != "idle" or not anim_player.is_playing():
+                    anim_player.play("idle")
+            continue
+        var rig: Dictionary = a.get("rig", {})
+        if rig.is_empty():
+            continue
+        var delta_pos: Vector3 = a.body.position - a.prev_position
+        var forward := Vector3(cos(a.heading), 0, sin(a.heading))
+        var forward_dist := delta_pos.dot(forward)
+        var angular_vel := wrapf(a.heading - a.prev_heading, -PI, PI) / maxf(dt, 0.001)
+        a.prev_position = a.body.position
+        a.prev_heading = a.heading
+        if a.kind in ["Trike", "Raider", "Raider Trike"]:
+            a.wheel_phase = wrapf(a.wheel_phase + forward_dist * 3.8, -TAU, TAU)
+            for wheel_key in ["port_rear_wheel_axle", "starboard_rear_wheel_axle", "steering_wheel_axle"]:
+                if rig.has(wheel_key):
+                    (rig[wheel_key] as Node3D).rotation.z = -a.wheel_phase
+            if rig.has("front_fork"):
+                var target_steer := clampf(-angular_vel * 0.22, -0.45, 0.45)
+                a.steer_angle = lerpf(a.steer_angle, target_steer, minf(1.0, dt * 10.0))
+                (rig.front_fork as Node3D).rotation.y = a.steer_angle
+            if rig.has("gun_turret"):
+                var target_turret := clampf(-look_offset.x, -0.6, 0.6) if id == pilot else 0.0
+                var turret := rig.gun_turret as Node3D
+                turret.rotation.y = lerpf(turret.rotation.y, target_turret, minf(1.0, dt * 10.0))
+            if rig.has("gun_barrel"):
+                a.recoil = maxf(0.0, a.recoil - dt * 4.5)
+                (rig.gun_barrel as Node3D).position.x = a.gun_barrel_rest_x - a.recoil * 0.06
+        elif a.kind == "Harvester":
+            a.wheel_phase = wrapf(a.wheel_phase + forward_dist * 2.6, -TAU, TAU)
+            if rig.has("road_wheels"):
+                for wheel in rig.road_wheels:
+                    (wheel as Node3D).rotation.z = -a.wheel_phase
+            if rig.has("collector_drum_axle"):
+                a.drum_phase = wrapf(a.drum_phase + (absf(forward_dist) * 4.2 + dt * 1.4), -TAU, TAU)
+                (rig.collector_drum_axle as Node3D).rotation.z = -a.drum_phase
+
 func fire(a: Dictionary) -> void:
     a.gun_ready_at = sim_time + .32
+    a.recoil = 1.0
     var origin: Vector3 = a.body.position+Vector3.UP*.53
     var dir := Vector3(cos(a.heading),0,sin(a.heading))
     var reach := 18.0
@@ -1494,7 +1603,10 @@ func apply_snapshot(data: Dictionary) -> void:
                 if pilot == id and not a.pilotable:
                     toggle_pilot()
             if row[10].has("weapon_ready"):
+                var was_ready := bool(a.get("weapon_ready", false))
                 a.weapon_ready = bool(row[10].weapon_ready)
+                if was_ready and not a.weapon_ready:
+                    a.recoil = 1.0
             else:
                 a.erase("weapon_ready")
             if row[10].has("cargo_capacity"):
@@ -1677,11 +1789,36 @@ func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
         visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     a.cockpit_mesh = true
 
+func has_volumetric_model(a: Dictionary) -> bool:
+    return a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
+        (a.get("cockpit_mesh", false) and a.kind != "Projectile")
+
+func actor_lod_tier(a: Dictionary) -> int:
+    var has_model := has_volumetric_model(a)
+    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or (has_model and view_size < MESH_VIEW_LIMIT)
+    if not use_mesh:
+        return 2
+    if pilot >= 0:
+        return 0 if camera.position.distance_to(a.body.position) < LOD_COCKPIT_DETAIL_DISTANCE else 1
+    return 0 if view_size < LOD_MAP_DETAIL_VIEW else 1
+
 func update_representation(a: Dictionary) -> void:
     var visible_actor: bool = pilot != a.id
-    var has_model: bool = a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"]
-    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or (has_model and view_size < 36.0)
+    var lod := actor_lod_tier(a)
+    a.lod_tier = lod
+    var use_mesh := lod < 2
     a.visual.visible = visible_actor and use_mesh
+    if a.visual.visible:
+        var show_detail := lod == 0
+        for part in a.get("detail_parts", []):
+            part.visible = show_detail
+        if a.kind != "Projectile":
+            var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (
+                (pilot >= 0 and camera.position.distance_to(a.body.position) < SHADOW_DISTANCE) or
+                (pilot < 0 and view_size < SHADOW_VIEW_LIMIT)
+            ) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            for part in a.get("mesh_parts", []):
+                part.cast_shadow = cast
     if not a.has("sprite"): return
     var sprite: Sprite3D = a.sprite
     sprite.visible = visible_actor and not use_mesh

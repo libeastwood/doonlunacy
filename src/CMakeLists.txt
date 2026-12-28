@@ -4,6 +4,7 @@ SET_SOURCE_FILES_PROPERTIES(sdl3/SoundPlayer.cpp PROPERTIES COMPILE_DEFINITIONS 
 
 SET( DOONLUNACY_BASE_SRCS
   Application.cpp
+  LiveGraphics.cpp
   Settings.cpp
   FontManager.cpp
   
@@ -112,6 +113,12 @@ SET( GAMEDATAUTIL_SRCS
   ${DOONLUNACY_BASE_SRCS}
 )
 
+# MapSeed moved out of the LGPL core. Older installations export it directly.
+find_library(DOON_DUNEMAP NAMES eastwood-dunemap HINTS ${LIBEASTWOOD_LIBRARY_DIRS})
+if(DOON_DUNEMAP)
+  list(APPEND LIBEASTWOOD_LIBRARIES "${DOON_DUNEMAP}")
+endif()
+
 SET(DOONLUNACY_LIBRARIES
   doon-enet
   ${LIBEASTWOOD_LIBRARIES}
@@ -136,8 +143,17 @@ TARGET_COMPILE_DEFINITIONS(doonlunacy-game-objects PRIVATE RELATIVE_GAME_DIR="${
 ADD_EXECUTABLE(doonlunacy main.cpp)
 TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
+IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  INSTALL(FILES ${CMAKE_SOURCE_DIR}/godot/project.godot ${CMAKE_SOURCE_DIR}/godot/live_view.gd
+    DESTINATION ${DOONLUNACY_GAME_DATA_DIR}/godot)
+  INSTALL(DIRECTORY ${CMAKE_SOURCE_DIR}/godot/models DESTINATION ${DOONLUNACY_GAME_DATA_DIR}/godot
+    FILES_MATCHING PATTERN "*.glb")
+ENDIF()
 
 IF(BUILD_TESTING)
+  ADD_EXECUTABLE(doonlunacy-view-test LiveGraphics.cpp ${DOONLUNACY_SOURCE_DIR}/test/live_graphics_test.cpp)
+  TARGET_LINK_LIBRARIES(doonlunacy-view-test PRIVATE SDL3pp::SDL3pp)
+  ADD_TEST(NAME live-graphics-fallback COMMAND doonlunacy-view-test)
   ADD_EXECUTABLE(doonlunacy-match-session-test MatchSession.cpp ${DOONLUNACY_SOURCE_DIR}/test/match_session_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-match-session-test PRIVATE doon-enet)
   ADD_TEST(NAME network-lockstep COMMAND doonlunacy-match-session-test)
@@ -158,6 +174,9 @@ IF(BUILD_TESTING)
       $<TARGET_FILE:doonlunacy-multiplayer-test> "${DOONLUNACY_RETAIL_TEST_DATA}" split-swapped)
     ADD_EXECUTABLE(doonlunacy-retail-test ${DOONLUNACY_SOURCE_DIR}/test/retail_campaign_test.cpp)
     TARGET_LINK_LIBRARIES(doonlunacy-retail-test PRIVATE doonlunacy-game-objects)
+    ADD_TEST(NAME live-graphics-determinism COMMAND ${Python3_EXECUTABLE}
+      ${DOONLUNACY_SOURCE_DIR}/test/compare_switch.py
+      $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
     ADD_TEST(NAME retail-campaign COMMAND ${Python3_EXECUTABLE}
       ${DOONLUNACY_SOURCE_DIR}/test/run_retail_campaign.py
       $<TARGET_FILE:doonlunacy-retail-test> "${DOONLUNACY_RETAIL_TEST_DATA}")
@@ -171,6 +190,21 @@ IF(BUILD_TESTING)
   ADD_TEST(NAME city-rules COMMAND ${CMAKE_COMMAND} -E env
     "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/python" PYTHONDONTWRITEBYTECODE=1
     ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/city_test.py)
+  ADD_TEST(NAME geometry-orbit COMMAND ${CMAKE_COMMAND} -E env
+    "PYTHONPATH=${DOONLUNACY_SOURCE_DIR}/tools" PYTHONDONTWRITEBYTECODE=1
+    ${Python3_EXECUTABLE} ${DOONLUNACY_SOURCE_DIR}/test/geometry_orbit_test.py)
+  FIND_PROGRAM(DOONLUNACY_GODOT_EXECUTABLE NAMES godot4 godot)
+  IF(DOONLUNACY_GODOT_EXECUTABLE)
+    IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      ADD_TEST(NAME godot-live-view COMMAND doonlunacy-view-test --godot "${DOONLUNACY_GODOT_EXECUTABLE}")
+      IF(DOONLUNACY_RETAIL_TEST_DATA)
+        SET_TESTS_PROPERTIES(live-graphics-determinism PROPERTIES ENVIRONMENT
+          "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
+      ENDIF()
+    ENDIF()
+    ADD_TEST(NAME godot-field-headless COMMAND ${DOONLUNACY_GODOT_EXECUTABLE}
+      --headless --path ${DOONLUNACY_SOURCE_DIR}/godot --script res://tests/field_test.gd)
+  ENDIF()
   ADD_EXECUTABLE(doonlunacy-campaign-test Campaign.cpp ${DOONLUNACY_SOURCE_DIR}/test/campaign_test.cpp)
   ADD_EXECUTABLE(doonlunacy-formation-test FormationPlanner.cpp ${DOONLUNACY_SOURCE_DIR}/test/formation_test.cpp)
   ADD_TEST(NAME formations COMMAND doonlunacy-formation-test)

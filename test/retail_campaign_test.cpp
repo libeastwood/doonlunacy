@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include <algorithm>
 #include <iostream>
 #include <sstream>
@@ -274,7 +275,7 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (11 * 22 + 55)) + 55;
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (12 * 22 + 55)) + 55;
     const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
@@ -303,6 +304,12 @@ void checkCity()
     keyPress(SDLK_F6);
     scroll(planButton, -1);
     const auto pausedBattle = matchStateDigest(game);
+    for (int i = 0; i < 8; ++i) {
+        keyPress(LiveGraphics::shortcut());
+        require(LiveGraphics::requested() == (i % 2 == 0), "graphics shortcut dispatched twice");
+        require(matchStateDigest(game) == pausedBattle && game.GetMap() == map &&
+                yard->getStatus(STATUS_SELECTED), "graphics toggle changed paused battle");
+    }
     frame(2.0f);
     require(matchStateDigest(game) == pausedBattle, "F6 left the battle running");
     keyPress(SDLK_O, SDL_KMOD_CTRL);
@@ -1358,6 +1365,38 @@ int main(int argc, char** argv) try
 {
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
+    if (argc == 3 && std::string_view(argv[1]) == "trace") {
+        const bool switching = std::string_view(argv[2]) == "switch";
+        int enhancedFrames = 0;
+        require(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true), "trace scenario");
+        MapWidget map;
+        map.setSize({320,200});
+        map.centerMapOn(localYard(game)->getPosition());
+        const auto focus = map.visibleTiles().getPosition();
+        for (int tick=0; tick<96; ++tick) {
+            if (switching && tick%12 == 0) LiveGraphics::toggle();
+            if (tick == 10 || tick == 62)
+                require(applyPlayerOrder(game, {OrderKind::Tax,0,tick==10 ? 1 : -1}), "replayed tax");
+            if (tick == 18) saveCityCheckpoint(1, CityDifficulty::Hard);
+            if (tick == 48) {
+                const auto checkpoint = loadCityProgress();
+                require(checkpoint.mission == 1 && checkpoint.difficulty == CityDifficulty::Hard,
+                        "checkpoint changed across switches");
+            }
+            game.Update(.04f);
+            map.draw(Application::Instance()->Screen(), {});
+            if (LiveGraphics::renderedInView()) ++enhancedFrames;
+            if (switching && tick%24 == 0 && SDL_getenv("DOON_REQUIRE_VIEW")) SDL_Delay(400);
+            require(map.visibleTiles().getPosition() == focus, "camera moved");
+            std::cout << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
+        }
+        std::cout << "enhanced frames " << enhancedFrames << std::endl;
+        if (switching && SDL_getenv("DOON_REQUIRE_VIEW")) require(enhancedFrames > 0, "no live poses displayed");
+        LiveGraphics::shutdown();
+        Application::Destroy();
+        Settings::Destroy();
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
         checkManualHarvestCockpit();
         checkAircraftCockpit();
