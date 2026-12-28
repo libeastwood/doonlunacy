@@ -1,4 +1,5 @@
 #include "MusicTrack.h"
+#include "AdlInstruments.h"
 
 #include <eastwood/AdlFile.h>
 #include <eastwood/XmidiOpl.h>
@@ -82,6 +83,7 @@ void renderAdl(std::istream& data, uint16_t index, const eastwood::OplSampleSink
 void render(Format format, std::string bytes, uint16_t index, const eastwood::OplSampleSink& sink)
 {
     if (format == Format::Adl) {
+        silenceMissingAdlInstruments(bytes);
         std::istringstream data(std::move(bytes), std::ios::binary);
         renderAdl(data, index, sink);
         return;
