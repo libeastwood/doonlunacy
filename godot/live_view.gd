@@ -3,6 +3,7 @@ extends SceneTree
 # A headless Godot server has no GPU viewport. Rasterize the orthographic poses
 # once per direction and let the client cache them across both local views.
 const MODELS := ["trike", "harvester", "windtrap", "refinery"]
+const Catalog = preload("res://live_catalog.gd")
 const SIDE := 64
 var folder: String
 var models: Array[Node3D] = []
@@ -26,6 +27,11 @@ func _initialize() -> void:
             return
         models.append(model)
         root.add_child(model)
+
+    for kind in Catalog.TYPES:
+        var actor := Catalog.build(kind)
+        models.append(actor)
+        root.add_child(actor)
 
 func _process(_delta: float) -> bool:
     if not DirAccess.dir_exists_absolute(folder):

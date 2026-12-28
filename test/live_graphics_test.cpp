@@ -1,4 +1,5 @@
 #include "LiveGraphics.h"
+#include "LiveModel.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -52,12 +53,19 @@ int main(int argc, char** argv) try
     };
     if (real) {
         SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"DOON_GODOT",argv[2],true);
+        // Use a distinct background index so dark and cool shades also count.
+        SDL_Color ramp[256];
+        for (int i = 0; i < 256; ++i) {
+            const auto level = static_cast<Uint8>(i);
+            ramp[i] = {level, level, level, 255};
+        }
+        check(SDL_SetPaletteColors(palette, ramp, 0, 256), "grayscale palette");
         // Exercise a real process restart on every return to enhanced mode.
         for (int cycle = 0; cycle < 50; ++cycle) {
             LiveGraphics::toggle();
-            for (int model=0; model<4; ++model) {
+            for (int model=0; model<(cycle == 0 ? LiveGraphics::modelCount : 4); ++model) {
                 bool ready = false;
-                SDL_FillSurfaceRect(screen,nullptr,0);
+                SDL_FillSurfaceRect(screen,nullptr,255);
                 for (int i=0; i<1000 && LiveGraphics::requested() && !ready; ++i) {
                     LiveGraphics::beginView();
                     ready = LiveGraphics::draw(screen, {42,model,cycle%8,{0,0,32,32}});
@@ -66,7 +74,7 @@ int main(int argc, char** argv) try
                 }
                 int changed = 0;
                 for (int y=0; y<32; ++y) for (int x=0; x<32; ++x)
-                    changed += static_cast<Uint8*>(screen->pixels)[y*screen->pitch+x] != 0;
+                    changed += static_cast<Uint8*>(screen->pixels)[y*screen->pitch+x] != 255;
                 std::cout << "model " << model << " indexed pixels " << changed << std::endl;
                 check(ready && changed>20 && changed<1024, "Godot returned no visible model");
             }

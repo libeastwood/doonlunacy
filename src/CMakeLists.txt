@@ -147,7 +147,7 @@ ADD_EXECUTABLE(doonlunacy main.cpp)
 TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  INSTALL(FILES ${CMAKE_SOURCE_DIR}/godot/project.godot ${CMAKE_SOURCE_DIR}/godot/live_view.gd
+  INSTALL(FILES ${CMAKE_SOURCE_DIR}/godot/project.godot ${CMAKE_SOURCE_DIR}/godot/live_view.gd ${CMAKE_SOURCE_DIR}/godot/live_catalog.gd
     DESTINATION ${DOONLUNACY_GAME_DATA_DIR}/godot)
   INSTALL(DIRECTORY ${CMAKE_SOURCE_DIR}/godot/models DESTINATION ${DOONLUNACY_GAME_DATA_DIR}/godot
     FILES_MATCHING PATTERN "*.glb")
