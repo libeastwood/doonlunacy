@@ -151,6 +151,8 @@ IF(BUILD_TESTING)
   SET_TESTS_PROPERTIES(music-stream PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 20)
   ADD_EXECUTABLE(doonlunacy-match-session-test MatchSession.cpp ${DOONLUNACY_SOURCE_DIR}/test/match_session_test.cpp)
   TARGET_LINK_LIBRARIES(doonlunacy-match-session-test PRIVATE doon-enet)
+  ADD_TEST(NAME renderer-switch-vectors COMMAND ${Python3_EXECUTABLE}
+    ${DOONLUNACY_SOURCE_DIR}/test/renderer_switch_vectors.py)
   ADD_TEST(NAME multiplayer-harness COMMAND ${Python3_EXECUTABLE}
     ${DOONLUNACY_SOURCE_DIR}/test/test_multiplayer_harness.py)
   SET_TESTS_PROPERTIES(multiplayer-harness PROPERTIES TIMEOUT 60)
