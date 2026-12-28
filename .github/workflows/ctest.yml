@@ -1,0 +1,23 @@
+name: Asset-free CTest
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ctest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Configure without game assets
+        run: cmake -S . -B build -DDOONLUNACY_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build native ENet lockstep test
+        run: cmake --build build --parallel 2
+      - name: Run network and presentation checks
+        run: ctest --test-dir build --no-tests=error --output-on-failure --timeout 120

@@ -52,22 +52,29 @@ int main(int argc, char** argv) try
     };
     if (real) {
         SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"DOON_GODOT",argv[2],true);
-        LiveGraphics::toggle();
-        for (int model=0; model<4; ++model) {
-            bool ready = false;
-            SDL_FillSurfaceRect(screen,nullptr,0);
-            for (int i=0; i<1000 && LiveGraphics::requested() && !ready; ++i) {
-                LiveGraphics::beginView();
-                ready = LiveGraphics::draw(screen, {42,model,0,{0,0,32,32}});
-                LiveGraphics::endView();
-                SDL_Delay(5);
+        // Exercise a real process restart on every return to enhanced mode.
+        for (int cycle = 0; cycle < 50; ++cycle) {
+            LiveGraphics::toggle();
+            for (int model=0; model<4; ++model) {
+                bool ready = false;
+                SDL_FillSurfaceRect(screen,nullptr,0);
+                for (int i=0; i<1000 && LiveGraphics::requested() && !ready; ++i) {
+                    LiveGraphics::beginView();
+                    ready = LiveGraphics::draw(screen, {42,model,cycle%8,{0,0,32,32}});
+                    LiveGraphics::endView();
+                    SDL_Delay(5);
+                }
+                int changed = 0;
+                for (int y=0; y<32; ++y) for (int x=0; x<32; ++x)
+                    changed += static_cast<Uint8*>(screen->pixels)[y*screen->pitch+x] != 0;
+                std::cout << "model " << model << " indexed pixels " << changed << std::endl;
+                check(ready && changed>20 && changed<1024, "Godot returned no visible model");
             }
-            int changed = 0;
-            for (int y=0; y<32; ++y) for (int x=0; x<32; ++x)
-                changed += static_cast<Uint8*>(screen->pixels)[y*screen->pitch+x] != 0;
-            std::cout << "model " << model << " indexed pixels " << changed << std::endl;
-            check(ready && changed>20 && changed<1024, "Godot returned no visible model");
+            LiveGraphics::toggle();
+            check(!LiveGraphics::requested() && !draw(42, 0) && !LiveGraphics::renderedInView(),
+                  "classic mode retained a live pose");
         }
+        std::cout << "100 renderer transitions verified" << std::endl;
         LiveGraphics::shutdown();
         SDL_DestroySurface(screen);
         return 0;

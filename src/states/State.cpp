@@ -37,12 +37,14 @@ void State::PopState()
 
 void State::playMusic()
 {
-    if(m_song != NULL){
-	    if(set->GetMusic() && (SoundPlayer::Instance()->getCurrentSong() == NULL ||
-		    !(SoundPlayer::Instance()->getCurrentSong()->filename == m_song->filename
-	 	     && SoundPlayer::Instance()->getCurrentSong()->track == m_song->track)))
-		    SoundPlayer::Instance()->playMusic(m_song->filename, m_song->track);
-	    }
+    if (!m_song || !set->GetMusic())
+        return;
+
+    auto* player = SoundPlayer::Instance();
+    // A streamed song can finish between two queries.
+    const auto* current = player->getCurrentSong();
+    if (!current || current->filename != m_song->filename || current->track != m_song->track)
+        player->playMusic(m_song->filename, m_song->track);
 }
 
 //-------------------------------------------------------------------

@@ -1,0 +1,50 @@
+name: Hybrid renderer
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  live-view:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check geometry and reproduce all four models
+        run: |
+          PYTHONPATH=tools python3 test/geometry_orbit_test.py
+          python3 tools/mentat_models.py --glb-dir godot/models
+          git diff --exit-code -- godot/models
+      - name: Fetch pinned Godot and SDL releases
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o godot.zip
+          curl -fLsS --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz -o sdl.tar.gz
+          echo '02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  godot.zip' | sha256sum -c -
+          echo '60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  sdl.tar.gz' | sha256sum -c -
+          unzip -q godot.zip
+          mv Godot_v4.5.1-stable_linux.x86_64 godot4
+          tar -xzf sdl.tar.gz
+      - name: Test headless field
+        run: |
+          "$RUNNER_TEMP/godot4" --headless --path godot --import
+          "$RUNNER_TEMP/godot4" --headless --path godot --script res://tests/field_test.gd
+      - name: Build SDL and live view
+        run: |
+          cmake -S "$RUNNER_TEMP/SDL3-3.4.22" -B build/sdl -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix"
+          cmake --build build/sdl --parallel 4
+          cmake --install build/sdl
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/prefix/lib/pkgconfig"
+          g++ -std=c++23 -DGAME_DIR='"."' -DBUILD_GAME_DIR='"."' -Iinclude src/LiveGraphics.cpp test/live_graphics_test.cpp $(pkg-config --cflags --libs sdl3) -o build/live-view
+      - name: Test fallback, split views and 100 real renderer transitions
+        env:
+          DOON_GODOT_PROJECT: ${{ github.workspace }}/godot
+          LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
+        run: |
+          build/live-view
+          build/live-view --godot "$RUNNER_TEMP/godot4"
