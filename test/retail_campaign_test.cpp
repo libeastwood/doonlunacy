@@ -1,5 +1,6 @@
 #include "LiveGraphics.h"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -1367,10 +1368,19 @@ int main(int argc, char** argv) try
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
     if (argc >= 3 && std::string_view(argv[1]) == "trace") {
+        // Godot inherits stdout and may print its banner mid-digest. Keep
+        // machine-readable trace records on a separate, non-shared stream.
+        const char* path = SDL_getenv("DOON_TEST_TRACE_PATH");
+        require(path && *path, "missing private trace path");
+        std::ofstream trace(path);
+        trace.exceptions(std::ios::failbit | std::ios::badbit);
         const int count = std::stoi(argv[2]);
         require(count == 4096 && (argc == 3 || argc == 103), "invalid trace schedule");
         int next = 3;
         bool enhanced = false;
+        // Both processes must start from the same simulation RNG state.
+        // The renderer switch schedule uses its own generator in Python.
+        randomEngine.seed(0x444C3330u);
         require(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true), "trace scenario");
         MapWidget map;
         map.setSize({320,200});
@@ -1379,6 +1389,7 @@ int main(int argc, char** argv) try
         for (int tick = 1; tick <= count; ++tick) {
             if (next < argc && tick == std::stoi(argv[next])) {
                 const auto before = matchStateDigest(game);
+                const auto beforeRng = randomEngine;
                 LiveGraphics::toggle();
                 enhanced = !enhanced;
                 ++next;
@@ -1391,8 +1402,9 @@ int main(int argc, char** argv) try
                     SDL_Delay(5);
                 } while (SDL_GetTicks() < deadline);
                 require(LiveGraphics::renderedInView() == enhanced, "renderer transition timed out");
+                require(randomEngine == beforeRng, "renderer consumed simulation randomness");
                 require(matchStateDigest(game) == before, "presentation changed simulation state");
-                std::cout << "transition " << tick
+                trace << "transition " << tick
                           << (LiveGraphics::renderedInView() ? " enhanced" : " classic") << '\n';
             }
             if (tick == 10 || tick == 62)
@@ -1404,11 +1416,14 @@ int main(int argc, char** argv) try
                         "checkpoint changed across switches");
             }
             game.Update(.04f);
+            const auto beforeDraw = randomEngine;
             map.draw(Application::Instance()->Screen(), {});
+            require(randomEngine == beforeDraw, "drawing consumed simulation randomness");
             require(LiveGraphics::requested() == enhanced, "renderer changed between switches");
             require(map.visibleTiles().getPosition() == focus, "camera moved");
-            std::cout << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
+            trace << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
         }
+        trace.close();
         require(next == argc && !enhanced, "incomplete switch schedule");
         LiveGraphics::shutdown();
         Application::Destroy();

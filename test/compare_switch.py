@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from renderer_switch_vectors import (MAX_TICK, ObservedToggle, generate_schedule,
                                      verify_observed_trace)
@@ -37,9 +38,18 @@ def parse_trace(output, schedule):
 def trace(schedule):
     run = Path(__file__).with_name("run_retail_campaign.py")
     args = ["trace", str(MAX_TICK), *(str(v.tick) for v in schedule)]
-    output = subprocess.check_output([sys.executable, run, *sys.argv[1:], *args],
-                                     text=True, timeout=600)
-    return parse_trace(output, schedule)
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "trace.txt"
+        result = subprocess.run([sys.executable, run, *sys.argv[1:], *args],
+                                env=dict(os.environ, DOON_TEST_TRACE_PATH=str(path)),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, timeout=600)
+        for line in result.stdout.splitlines():
+            if line.lstrip().startswith(("ERROR:", "SCRIPT ERROR:", "FATAL:")):
+                raise RuntimeError(line)
+        if result.returncode:
+            raise RuntimeError(f"native trace failed: {result.stdout[-2000:]}")
+        return parse_trace(path.read_text(encoding="ascii"), schedule)
 
 
 def main():

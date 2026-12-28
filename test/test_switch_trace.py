@@ -1,11 +1,30 @@
 """Validate the trace reader against synthetic output, without game data."""
+from pathlib import Path
 import re
+import subprocess
 import unittest
+from unittest.mock import patch
 
-from compare_switch import MAX_TICK, generate_schedule, parse_trace
+from compare_switch import MAX_TICK, generate_schedule, parse_trace, trace
 
 
 class SwitchTrace(unittest.TestCase):
+    def test_renderer_output_cannot_corrupt_trace(self):
+        paths = []
+
+        def emit(args, *, env, **kwargs):
+            path = Path(env["DOON_TEST_TRACE_PATH"])
+            paths.append(path)
+            path.write_text("".join(f"digest {i} {i}\n" for i in range(1, MAX_TICK + 1)),
+                            encoding="ascii")
+            return subprocess.CompletedProcess(args, 0, "digest 133 12Godot Engine\n34\n")
+
+        with patch("compare_switch.subprocess.run", side_effect=emit):
+            self.assertEqual(trace([])[132], 133)
+            self.assertEqual(trace([])[-1], MAX_TICK)
+        self.assertNotEqual(paths[0], paths[1])
+        self.assertFalse(any(p.exists() for p in paths))
+
     def test_trace_reader(self):
         schedule = generate_schedule()
         changes = {v.tick: v.expected_after for v in schedule}
