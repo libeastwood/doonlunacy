@@ -1405,6 +1405,7 @@ int main(int argc, char** argv) try
             event.key.key = shortcut;
             event.key.mod = modifiers;
             event.key.repeat = repeat;
+            event.key.down = type == SDL_EVENT_KEY_DOWN;
             require(SDL_PushEvent(&event), "could not send graphics shortcut");
             Application::Instance()->HandleEvents();
             require(LiveGraphics::requested() == expected, "graphics shortcut state mismatch");
@@ -1415,11 +1416,9 @@ int main(int argc, char** argv) try
                 const auto beforeRng = randomEngine;
                 const auto selected = map.getSelectedBuilder();
                 const bool selectedBefore = map.hasSelection();
-                if (selectedBefore) {
-                    require(selected == yard && yard->getStatus(STATUS_SELECTED),
-                            "trace selection changed before transition");
-                    ++selectedTransitions;
-                }
+                require(selectedBefore && selected == yard && yard->getStatus(STATUS_SELECTED),
+                        "trace fixture lost selection before transition");
+                ++selectedTransitions;
                 // Modifier chords, auto-repeat and release must not toggle.
                 sendKey(SDL_EVENT_KEY_DOWN, false, SDL_KMOD_CTRL, enhanced);
                 sendKey(SDL_EVENT_KEY_UP, false, SDL_KMOD_CTRL, enhanced);
@@ -1471,7 +1470,7 @@ int main(int argc, char** argv) try
         }
         trace.close();
         require(next == argc && !enhanced, "incomplete switch schedule");
-        require(argc == 3 || selectedTransitions > 0, "no switch exercised a selected object");
+        require(selectedTransitions == argc - 3, "not every switch exercised a selected object");
         LiveGraphics::shutdown();
         Application::Destroy();
         Settings::Destroy();
