@@ -295,9 +295,12 @@ void checkCity()
     require(active("SkirmishGameState") && game.GetMap() == map &&
             player.getCredits() == creditsBeforeOptions && yard->getStatus(STATUS_SELECTED),
             "leaving options lost the battle, credits or selection");
-    const auto keyPress = [&](SDL_Keycode key, SDL_Keymod modifiers = SDL_KMOD_NONE) {
+    const auto keyPress = [&](SDL_Keycode key, SDL_Keymod modifiers = SDL_KMOD_NONE,
+                              SDL_EventType type = SDL_EVENT_KEY_DOWN, bool repeat = false) {
         SDL_Event event{};
-        event.type = SDL_EVENT_KEY_DOWN;
+        event.type = type;
+        event.key.down = type == SDL_EVENT_KEY_DOWN;
+        event.key.repeat = repeat;
         event.key.key = key;
         event.key.mod = modifiers;
         require(SDL_PushEvent(&event), "could not send battle shortcut");
@@ -306,11 +309,30 @@ void checkCity()
     keyPress(SDLK_F6);
     scroll(planButton, -1);
     const auto pausedBattle = matchStateDigest(game);
+    const auto pausedRng = randomEngine;
+    const auto* battleRoot = Application::Instance()->RootWidget();
+    const auto graphicsKey = LiveGraphics::shortcut();
+    const auto checkBattle = [&](bool expected) {
+        require(LiveGraphics::requested() == expected, "unexpected graphics shortcut state");
+        require(active("SkirmishGameState") && Application::Instance()->RootWidget() == battleRoot &&
+                game.GetMap() == map, "graphics shortcut replaced the battle view");
+        require(yard->getStatus(STATUS_SELECTED), "graphics shortcut lost the selected yard");
+        require(matchStateDigest(game) == pausedBattle && randomEngine == pausedRng,
+                "graphics shortcut changed paused simulation or RNG");
+    };
+    checkBattle(false);
     for (int i = 0; i < 8; ++i) {
-        keyPress(LiveGraphics::shortcut());
-        require(LiveGraphics::requested() == (i % 2 == 0), "graphics shortcut dispatched twice");
-        require(matchStateDigest(game) == pausedBattle && game.GetMap() == map &&
-                yard->getStatus(STATUS_SELECTED), "graphics toggle changed paused battle");
+        const bool enhanced = i % 2 == 0;
+        keyPress(graphicsKey, SDL_KMOD_CTRL);
+        checkBattle(!enhanced);
+        keyPress(graphicsKey, SDL_KMOD_CTRL, SDL_EVENT_KEY_UP);
+        checkBattle(!enhanced);
+        keyPress(graphicsKey);
+        checkBattle(enhanced);
+        keyPress(graphicsKey, SDL_KMOD_NONE, SDL_EVENT_KEY_DOWN, true);
+        checkBattle(enhanced);
+        keyPress(graphicsKey, SDL_KMOD_NONE, SDL_EVENT_KEY_UP);
+        checkBattle(enhanced);
     }
     frame(2.0f);
     require(matchStateDigest(game) == pausedBattle, "F6 left the battle running");
@@ -1368,6 +1390,14 @@ int main(int argc, char** argv) try
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
     if (argc >= 3 && std::string_view(argv[1]) == "trace") {
+        // Destroy the viewport before Application tears down the renderer and SDL,
+        // including when an assertion throws during the trace.
+        struct TraceCleanup {
+            ~TraceCleanup() {
+                Application::Destroy();
+                Settings::Destroy();
+            }
+        } cleanup;
         // Godot inherits stdout and may print its banner mid-digest. Keep
         // machine-readable trace records on a separate, non-shared stream.
         const char* path = SDL_getenv("DOON_TEST_TRACE_PATH");
@@ -1471,9 +1501,6 @@ int main(int argc, char** argv) try
         trace.close();
         require(next == argc && !enhanced, "incomplete switch schedule");
         require(selectedTransitions == argc - 3, "not every switch exercised a selected object");
-        LiveGraphics::shutdown();
-        Application::Destroy();
-        Settings::Destroy();
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
