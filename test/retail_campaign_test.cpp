@@ -1406,6 +1406,21 @@ int main(int argc, char** argv) try
         trace.exceptions(std::ios::failbit | std::ios::badbit);
         const int count = std::stoi(argv[2]);
         require(count == 4096 && (argc == 3 || argc == 103), "invalid trace schedule");
+        // Test-only city 1 journal, fixed seed and one tax opcode per tick.
+        // Validate the entire input before starting a replay.
+        const char* ordersPath = SDL_getenv("DOON_TEST_ORDERS_PATH");
+        require(ordersPath && *ordersPath, "missing private orders path");
+        const bool recording = argc == 3;
+        constexpr std::string_view header = "DLTAX1\n";
+        std::string orders(count, '.');
+        if (!recording) {
+            std::ifstream input(ordersPath, std::ios::binary);
+            std::string tag(header.size(), ' ');
+            require(input.read(tag.data(), tag.size()) && tag == header &&
+                    input.read(orders.data(), count) && input.peek() == std::char_traits<char>::eof() &&
+                    !input.bad() && orders.find_first_not_of(".+-") == std::string::npos,
+                    "invalid tax order journal");
+        }
         int next = 3;
         bool enhanced = false;
         // Both processes must start from the same simulation RNG state.
@@ -1495,8 +1510,13 @@ int main(int argc, char** argv) try
                 require(progress.mission == mission && progress.difficulty == difficulty,
                         "city progress lost or stale after reload");
             }
-            if (tick == 10 || tick == 62)
-                require(applyPlayerOrder(game, {OrderKind::Tax,0,tick==10 ? 1 : -1}), "replayed tax");
+            const char opcode = recording ? (tick == 10 ? '+' : tick == 62 ? '-' : '.')
+                                          : orders[tick - 1];
+            if (opcode != '.') {
+                require(applyPlayerOrder(game, {OrderKind::Tax, 0, opcode == '+' ? 1 : -1}),
+                        "tax order rejected");
+                if (recording) orders[tick - 1] = opcode;
+            }
             game.Update(.04f);
             const auto beforeDraw = randomEngine;
             const auto beforeDrawDigest = matchStateDigest(game);
@@ -1515,6 +1535,13 @@ int main(int argc, char** argv) try
         trace.close();
         require(next == argc && !enhanced, "incomplete switch schedule");
         require(selectedTransitions == argc - 3, "not every switch exercised a selected object");
+        if (recording) {
+            std::ofstream journal;
+            journal.exceptions(std::ios::badbit | std::ios::failbit);
+            journal.open(ordersPath, std::ios::binary);
+            journal << header << orders;
+            journal.close();
+        }
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {

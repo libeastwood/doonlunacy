@@ -1,11 +1,12 @@
 """Validate the trace reader against synthetic output, without game data."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from compare_switch import MAX_TICK, generate_schedule, parse_trace, trace
+from compare_switch import MAX_TICK, main, generate_schedule, parse_trace, trace
 
 
 class SwitchTrace(unittest.TestCase):
@@ -20,10 +21,42 @@ class SwitchTrace(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "digest 133 12Godot Engine\n34\n")
 
         with patch("compare_switch.subprocess.run", side_effect=emit):
-            self.assertEqual(trace([])[132], 133)
-            self.assertEqual(trace([])[-1], MAX_TICK)
+            self.assertEqual(trace([], Path("unused"))[132], 133)
+            self.assertEqual(trace([], Path("unused"))[-1], MAX_TICK)
         self.assertNotEqual(paths[0], paths[1])
         self.assertFalse(any(p.exists() for p in paths))
+
+    @patch.dict(os.environ, DOON_REQUIRE_VIEW="1")
+    def test_order_handoff(self):
+        orders = bytearray(b"." * MAX_TICK)
+        orders[9], orders[61] = ord("+"), ord("-")
+        valid = b"DLTAX1\n" + orders
+        for payload, rewrite in [(valid, False), (valid, True), (valid[:-1], False),
+                                 (valid.replace(b"+", b"."), False), (b"", False)]:
+            with self.subTest(length=len(payload), rewrite=rewrite):
+                paths = []
+
+                def simulate(schedule, journal):
+                    paths.append(journal)
+                    if not schedule:
+                        self.assertFalse(journal.exists())
+                        journal.write_bytes(payload)
+                    else:
+                        self.assertEqual(journal.read_bytes(), valid)
+                        if rewrite:
+                            journal.write_bytes(b"")
+                    return range(MAX_TICK)
+
+                with patch("compare_switch.trace", side_effect=simulate):
+                    if payload == valid and not rewrite:
+                        with patch("builtins.print"):
+                            main()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "order"):
+                            main()
+                self.assertEqual(len(paths), 2 if payload == valid else 1)
+                self.assertEqual(paths[0], paths[-1])
+                self.assertFalse(paths[0].exists())
 
     def test_trace_reader(self):
         schedule = generate_schedule()

@@ -35,13 +35,14 @@ def parse_trace(output, schedule):
     return digests
 
 
-def trace(schedule):
+def trace(schedule, journal):
     run = Path(__file__).with_name("run_retail_campaign.py")
     args = ["trace", str(MAX_TICK), *(str(v.tick) for v in schedule)]
     with TemporaryDirectory() as directory:
         path = Path(directory) / "trace.txt"
         result = subprocess.run([sys.executable, run, *sys.argv[1:], *args],
-                                env=dict(os.environ, DOON_TEST_TRACE_PATH=str(path)),
+                                env=dict(os.environ, DOON_TEST_TRACE_PATH=str(path),
+                                         DOON_TEST_ORDERS_PATH=str(journal)),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, timeout=600)
         for line in result.stdout.splitlines():
@@ -56,8 +57,18 @@ def main():
     if os.getenv("DOON_REQUIRE_VIEW") != "1":
         raise RuntimeError("real Godot view required for switch parity")
     schedule = generate_schedule()
-    classic, switched = trace([]), trace(schedule)
-    for tick, (left, right) in enumerate(zip(classic, switched), 1):
+    with TemporaryDirectory() as directory:
+        journal = Path(directory) / "orders.bin"
+        classic = trace([], journal)
+        expected = bytearray(b"." * MAX_TICK)
+        expected[9], expected[61] = ord("+"), ord("-")
+        recorded = b"DLTAX1\n" + expected
+        if journal.read_bytes() != recorded:
+            raise RuntimeError("classic run did not record the expected tax orders")
+        switched = trace(schedule, journal)
+        if journal.read_bytes() != recorded:
+            raise RuntimeError("replay modified the order journal")
+    for tick, (left, right) in enumerate(zip(classic, switched, strict=True), 1):
         if left != right:
             raise RuntimeError(f"divergence at {tick}: {left} vs {right}")
     print(f"{MAX_TICK} matching ticks, {len(schedule)} observed transitions")
