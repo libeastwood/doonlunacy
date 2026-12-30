@@ -1441,6 +1441,15 @@ int main(int argc, char** argv) try
             require(LiveGraphics::requested() == expected, "graphics shortcut state mismatch");
         };
         for (int tick = 1; tick <= count; ++tick) {
+            // Both traces perform identical city progress I/O. The schedule
+            // anchors at 255 and 256 guarantee two opposite transitions.
+            const bool checkProgress = tick == 255 || tick == 256;
+            const int mission = tick == 255 ? 2 : 3;
+            const auto difficulty = tick == 255 ? CityDifficulty::Hard : CityDifficulty::Medium;
+            if (checkProgress) {
+                require(enhanced == (argc > 3 && tick == 256), "wrong view before city save");
+                saveCityCheckpoint(mission, difficulty);
+            }
             if (next < argc && tick == std::stoi(argv[next])) {
                 const auto before = matchStateDigest(game);
                 const auto beforeRng = randomEngine;
@@ -1475,14 +1484,16 @@ int main(int argc, char** argv) try
                 trace << "transition " << tick
                           << (LiveGraphics::renderedInView() ? " enhanced" : " classic") << '\n';
             }
+            if (checkProgress) {
+                const bool expectedView = argc > 3 && tick == 255;
+                require(enhanced == expectedView && LiveGraphics::renderedInView() == expectedView,
+                        "wrong view before city progress reload");
+                const auto progress = loadCityProgress();
+                require(progress.mission == mission && progress.difficulty == difficulty,
+                        "city progress lost or stale after reload");
+            }
             if (tick == 10 || tick == 62)
                 require(applyPlayerOrder(game, {OrderKind::Tax,0,tick==10 ? 1 : -1}), "replayed tax");
-            if (tick == 18) saveCityCheckpoint(1, CityDifficulty::Hard);
-            if (tick == 48) {
-                const auto checkpoint = loadCityProgress();
-                require(checkpoint.mission == 1 && checkpoint.difficulty == CityDifficulty::Hard,
-                        "checkpoint changed across switches");
-            }
             game.Update(.04f);
             const auto beforeDraw = randomEngine;
             const auto beforeDrawDigest = matchStateDigest(game);
