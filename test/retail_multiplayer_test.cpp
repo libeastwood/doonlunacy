@@ -9,6 +9,9 @@
 #include "gui2/Container.h"
 #include "states/Multiplayer.h"
 #include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -90,6 +93,42 @@ void setLobbyPort(int x, int menuRow, const std::string &port) {
     app->RootWidget()->handleKeyDown(&enter);
 }
 
+// Each peer closes its private journal before publishing its final result.
+// Compare only the shared turns, never the host's later solo continuation.
+class PeerTurns {
+    std::uint32_t last;
+    std::vector<std::string> rows;
+public:
+    explicit PeerTurns(std::uint32_t initial) : last(initial) {}
+
+    void record(std::uint32_t cycle, std::uint64_t digest) {
+        check(cycle == last + 1, "skipped or repeated peer turn");
+        rows.push_back(std::to_string(cycle) + " " + std::to_string(digest));
+        last = cycle;
+    }
+
+    void publish(const std::filesystem::path& path, bool duel) const {
+        // 15 setup turns, 720 replay turns, then four co-op mission turns.
+        check(rows.size() == (duel ? 735u : 739u), "incomplete shared turn trace");
+        std::ofstream out;
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        out.open(path, std::ios::binary);
+        for (const auto& row : rows) out << row << '\n';
+        out.close();
+    }
+
+    void verify(const std::filesystem::path& path) const {
+        std::ifstream in(path, std::ios::binary);
+        check(in.is_open(), "missing peer turn trace");
+        std::string line;
+        for (const auto& row : rows) {
+            if (!std::getline(in, line) || in.eof() || line != row)
+                throw std::runtime_error("peer trace diverged at cycle " + row.substr(0, row.find(' ')));
+        }
+        check(in.peek() == std::char_traits<char>::eof() && !in.bad(), "invalid peer trace tail");
+    }
+};
+
 void network(const std::string &role, const std::filesystem::path &portFile, std::string_view mode) {
     const bool swapped = mode == "duel-swapped";
     const bool duel = swapped || mode == "duel";
@@ -134,6 +173,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     }
     check(role != "mismatched-guest", "incompatible guest started the battlefield");
     auto *wire = session.get();
+    PeerTurns turns(wire->cycle());
     Application::Instance()->RootState()->PushState(multiplayerMenu());
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
     render(.001f);
@@ -195,6 +235,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
             app->RootState()->Execute(0);
         }
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
+        turns.record(wire->cycle(), matchStateDigest(game));
         timeout = Clock::now() + stallLimit;
         if (turn % (host ? 7 : 11) == 0) {
             app->RootWidget()->draw(app->Screen(), {});
@@ -289,6 +330,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 }
                 check(wire->cycle() == turn + 1 && !wire->waitingForPeer(), "wait persisted after recovery");
+                turns.record(wire->cycle(), matchStateDigest(game));
                 continue;
             }
         }
@@ -331,6 +373,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
               "cooperative peers lost the mission or difficulty on advance");
         advanceTurn();
     }
+    turns.publish(portFile.string() + (host ? ".host.turns" : ".guest.turns"), duel);
     std::ofstream(portFile.string() + (host ? ".host" : ".guest"))
         << wire->cycle() << " " << matchStateDigest(game);
     while (!std::filesystem::exists(portFile.string() + (host ? ".guest" : ".host"))) {
@@ -338,6 +381,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         check(Clock::now() < timeout, "peer did not finish");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    turns.verify(portFile.string() + (host ? ".guest.turns" : ".host.turns"));
     if (!duel) {
         const auto sent = portFile.string() + ".sent";
         if (host) {
