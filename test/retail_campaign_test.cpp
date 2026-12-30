@@ -1446,8 +1446,10 @@ int main(int argc, char** argv) try
             const bool checkProgress = tick == 255 || tick == 256;
             const int mission = tick == 255 ? 2 : 3;
             const auto difficulty = tick == 255 ? CityDifficulty::Hard : CityDifficulty::Medium;
+            const bool viewBeforeSave = enhanced;
             if (checkProgress) {
-                require(enhanced == (argc > 3 && tick == 256), "wrong view before city save");
+                require(LiveGraphics::renderedInView() == viewBeforeSave,
+                        "wrong view before city save");
                 saveCityCheckpoint(mission, difficulty);
             }
             if (next < argc && tick == std::stoi(argv[next])) {
@@ -1484,8 +1486,9 @@ int main(int argc, char** argv) try
                 trace << "transition " << tick
                           << (LiveGraphics::renderedInView() ? " enhanced" : " classic") << '\n';
             }
-            if (checkProgress) {
-                const bool expectedView = argc > 3 && tick == 255;
+            if (checkProgress || tick == 257) {
+                // At 257 verify the second save survives a further transition.
+                const bool expectedView = argc > 3 ? !viewBeforeSave : false;
                 require(enhanced == expectedView && LiveGraphics::renderedInView() == expectedView,
                         "wrong view before city progress reload");
                 const auto progress = loadCityProgress();
