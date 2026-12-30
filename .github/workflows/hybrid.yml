@@ -110,6 +110,7 @@ jobs:
           for kind in multiplayer retail music; do
             install -s "build/client/src/doonlunacy-$kind-test" "$kit/bin/"
           done
+          install -s build/client/src/doonlunacy-godot-battle "$kit/bin/"
           ldd "$kit"/bin/* > "$RUNNER_TEMP/native-deps.txt"
           if grep -q 'not found' "$RUNNER_TEMP/native-deps.txt"; then exit 1; fi
           awk '$2 == "=>" && $1 ~ /^lib(SDL3|eastwood|boost_|enet)/ {print $1, $3}' \

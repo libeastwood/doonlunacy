@@ -225,6 +225,10 @@ IF(BUILD_TESTING)
           "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
       ENDIF()
     ENDIF()
+    ADD_TEST(NAME godot-battle-terrain COMMAND ${DOONLUNACY_GODOT_EXECUTABLE}
+      --headless --path ${DOONLUNACY_SOURCE_DIR}/godot --script res://tests/battle_terrain_test.gd)
+    SET_TESTS_PROPERTIES(godot-battle-terrain PROPERTIES TIMEOUT 45
+      FAIL_REGULAR_EXPRESSION "SCRIPT ERROR:|ERROR:" PASS_REGULAR_EXPRESSION "Battle terrain: [0-9]+ checks, 0 failures")
     ADD_TEST(NAME godot-field-headless COMMAND ${DOONLUNACY_GODOT_EXECUTABLE}
       --headless --path ${DOONLUNACY_SOURCE_DIR}/godot --script res://tests/field_test.gd)
   ENDIF()

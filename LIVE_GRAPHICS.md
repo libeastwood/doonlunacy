@@ -43,3 +43,21 @@ requires 100 observed presentation transitions, including an enhanced pose
 on every switch into the Godot view. The separate
 godot-live-view test verifies indexed pixels for all 46 model types and six terrain surfaces. The
 godot-field-headless test exercises only the standalone scene.
+
+## Godot battle map
+
+Launch `godot --path godot -- --battle-engine=/absolute/path/to/doonlunacy-godot-battle`
+with the native data directory configured. The C++ child owns the match.
+On the tactical map, F10 keeps volumetric actors and projectiles in 3D at
+strategic zoom. Press it again for the adaptive sprite overview. This switch
+belongs to the Godot client. It does not transfer a running SDL session.
+
+The field builds connected terrain from visible native tile classes. Each
+16 × 16 chunk shares edge heights with its neighbours. Reveals and terrain
+changes refresh affected chunks. Unexplored cells have no elevation detail
+or source texture index. Map orders and placement use the projected surface,
+while the simulation still decides whether a destination or build is legal.
+Heights are visual approximations. The native map retains its movement rules.
+
+Run `godot --headless --path godot --script res://tests/battle_terrain_test.gd`
+for a synthetic snapshot, seam, fog, camera and strategic zoom check.

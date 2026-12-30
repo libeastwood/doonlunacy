@@ -110,11 +110,12 @@ var house_menu := HBoxContainer.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
-var battle_tiles: MultiMesh
-var battle_width := 0
+const BattleTerrain = preload("res://battle_terrain.gd")
+var battle_tiles: BattleTerrain
 var sheets: Dictionary = {}
 var bridge: Node
 var live := false
+var world_3d := false
 var live_clock := 0.0
 var live_origin := Vector3.ZERO
 
@@ -585,6 +586,7 @@ func on_mode_pressed() -> void:
 
 func open_scenario(number: int, campaign_house := "") -> void:
     var next = load(scene_file_path).instantiate()
+    next.world_3d = world_3d
     next.scenario = number
     next.house = house if campaign_house.is_empty() else campaign_house
     if get_tree().change_scene_to_node(next) != OK:
@@ -694,6 +696,11 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
+        if event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
+            world_3d = not world_3d
+            update_camera()
+            viewport.set_input_as_handled()
+            return
         if (event.keycode == KEY_O and options_button.visible) or (event.keycode == KEY_ESCAPE and options_panel.visible):
             toggle_options()
             viewport.set_input_as_handled()
@@ -974,7 +981,7 @@ func order_from_radar(fraction: Vector2, attack_ground: bool, target: int) -> vo
 
 func order_at(screen: Vector2, attack_ground: bool) -> void:
     var target := actor_at(screen, true) if live and not attack_ground else -1
-    issue_map_order(ground_at(screen), attack_ground, target)
+    issue_map_order(surface_at(screen), attack_ground, target)
 
 func order_selection() -> Array[int]:
     if not group_selection.is_empty():
@@ -1019,7 +1026,7 @@ func selectable(id: int) -> bool:
 func actor_at(screen: Vector2, hostile := false) -> int:
     var nearest := INF
     var hit := -1
-    var ground = ground_at(screen)
+    var ground = surface_at(screen)
     for id in actors:
         var a: Dictionary = actors[id]
         if not (a.hostile if hostile else selectable(id)): continue
@@ -1041,11 +1048,29 @@ func actor_at(screen: Vector2, hostile := false) -> int:
             nearest = gap
     return hit
 
+func surface_at(screen: Vector2):
+    if battle_tiles != null:
+        var origin := camera.project_ray_origin(screen)
+        var direction := camera.project_ray_normal(screen)
+        if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+            # Use the same logical viewport as unproject_position, even when
+            # the window is letterboxed and canvas_items scaling is active.
+            var rect := get_viewport().get_visible_rect()
+            var ndc := (screen - rect.position) / rect.size * 2.0 - Vector2.ONE
+            var half_view := camera.get_camera_projection().get_viewport_half_extents()
+            var view := camera.get_camera_transform()
+            origin = view * Vector3(ndc.x * half_view.x, -ndc.y * half_view.y, 0)
+            direction = -view.basis.z
+        var hit = battle_tiles.pick(origin, direction)
+        if hit != null: return hit
+    return ground_at(screen)
+
+# Keep pan and zoom on a constant plane to avoid height-dependent drift.
 func ground_at(screen: Vector2):
     return Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
 
 func tile_at(screen: Vector2):
-    var point = ground_at(screen)
+    var point = surface_at(screen)
     if point == null: return null
     var map_pos: Vector3 = (point + live_origin) / TILE
     return Vector2i(floori(map_pos.x), floori(map_pos.z))
@@ -1581,8 +1606,10 @@ func apply_snapshot(data: Dictionary) -> void:
             show_regions(data.get("regions", []))
     var changed_tiles: Array = data.get("tiles", [])
     for tile in changed_tiles:
-        refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
-    if not changed_tiles.is_empty(): radar.refresh_terrain()
+        refresh_tile(int(tile[0]), int(tile[1]), int(tile[2]), int(tile[3]))
+    if not changed_tiles.is_empty():
+        battle_tiles.flush()
+        radar.refresh_terrain()
     if not data.has("objects"): return
     build_preview = data.get("build_preview", [])
     var present := {}
@@ -1664,46 +1691,27 @@ func apply_snapshot(data: Dictionary) -> void:
     update_camera()
 
 func build_battle_terrain(data: Dictionary) -> void:
-    # Each exported tile uses its original terrain class. Unexplored tiles are
-    # masked separately and revealed by the simulation as player units move.
-    var tiles: Array = data.map
-    map_bounds = Rect2(-live_origin.x, -live_origin.z, str(tiles[0]).length() * TILE, tiles.size() * TILE)
-    radar.reset_terrain(Vector2i(str(tiles[0]).length(), tiles.size()))
-    var instance_mesh := BoxMesh.new()
-    instance_mesh.size = Vector3(TILE,.12,TILE)
-    var mat := ShaderMaterial.new()
-    mat.shader = preload("res://battle_tiles.gdshader")
-    mat.set_shader_parameter("atlas",unpack_texture(data.atlas))
-    mat.set_shader_parameter("frames",float(data.atlas[0])/16.0)
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.use_custom_data = true
-    multi.mesh = instance_mesh
-    multi.instance_count = tiles.size()*str(tiles[0]).length()
-    var index := 0
-    for y in tiles.size():
-        var line := str(tiles[y])
-        for x in line.length():
-            var code := line.unicode_at(x)-48
-            refresh_tile(multi,index,x,y,code,int(data.texture_map[y][x]))
-            index+=1
+    var rows: Array = data.map
+    var size := Vector2i(str(rows[0]).length(), rows.size())
+    map_bounds = Rect2(-live_origin.x, -live_origin.z, size.x * TILE, size.y * TILE)
+    radar.reset_terrain(size)
+    if battle_tiles != null:
+        battle_tiles.hide()
+        battle_tiles.queue_free()
+    battle_tiles = BattleTerrain.new()
+    battle_tiles.position = -live_origin
+    add_child(battle_tiles)
+    battle_tiles.initialize(size, TILE, unpack_texture(data.atlas))
+    for y in size.y:
+        var line := str(rows[y])
+        for x in size.x:
+            refresh_tile(x, y, line.unicode_at(x)-48, int(data.texture_map[y][x]))
+    battle_tiles.flush()
     radar.refresh_terrain()
-    battle_tiles = multi
-    battle_width = str(tiles[0]).length()
-    var land := MultiMeshInstance3D.new()
-    land.multimesh = multi
-    land.material_override = mat
-    add_child(land)
 
-func refresh_tile(multi: MultiMesh, index: int, x: int, y: int, code: int, tile_index: int) -> void:
+func refresh_tile(x: int, y: int, code: int, tile_index: int) -> void:
     radar.set_tile(x, y, code)
-    var pos := Vector3((x+.5)*TILE,-.055,(y+.5)*TILE)-live_origin
-    var transform3 := Transform3D(Basis.IDENTITY,pos)
-    if code==2:
-        transform3.basis = transform3.basis.scaled(Vector3(1,7,1))
-        transform3.origin.y += .36
-    multi.set_instance_transform(index,transform3)
-    multi.set_instance_custom_data(index,Color(float(tile_index)/1024.0,1.0 if code==5 else 0.0,0,0))
+    battle_tiles.set_cell(Vector2i(x, y), code, tile_index)
 
 func unpack_texture(row: Array, mipmaps := false) -> ImageTexture:
     var image := Image.create_from_data(int(row[0]),int(row[1]),false,Image.FORMAT_RGBA8,str(row[3]).hex_decode())
@@ -1795,7 +1803,9 @@ func has_volumetric_model(a: Dictionary) -> bool:
 
 func actor_lod_tier(a: Dictionary) -> int:
     var has_model := has_volumetric_model(a)
-    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or (has_model and view_size < MESH_VIEW_LIMIT)
+    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or \
+        (has_model and (world_3d or view_size < MESH_VIEW_LIMIT)) or \
+        (world_3d and a.get("cockpit_mesh", false))
     if not use_mesh:
         return 2
     if pilot >= 0:
