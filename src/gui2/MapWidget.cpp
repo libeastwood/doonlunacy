@@ -1,3 +1,4 @@
+#include "BattleObserver.h"
 #include "LiveGraphics.h"
 #include <algorithm>
 #include <set>
@@ -56,6 +57,7 @@ bool isExplored(MapClass& map, SPoint tile, const PlayerClass& player)
 
 MapWidget::MapWidget(bool allowPilot) : m_allowPilot(allowPilot)
 {
+    BattleObserver::reset();
     m_view = SPoint(0, 0);
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
@@ -940,6 +942,7 @@ void MapWidget::draw(Image& dest, SPoint off)
     const int columns = view.w;
     const int rows = view.h;
 
+    BattleObserver::present(*gman, view.x + columns/2, view.y + rows/2);
     LiveGraphics::beginView();
     for (int i = 0; i < columns; ++i)
         for (int j = 0; j < rows; ++j)

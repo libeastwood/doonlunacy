@@ -124,15 +124,37 @@ func _ready() -> void:
     load_models()
     build_environment()
     build_hud()
+    var observer_folder := ""
     var program := ""
     var launch_house := "atreides"
     for argument in OS.get_cmdline_user_args():
-        if argument.begins_with("--battle-engine="):
+        if argument.begins_with("--observe-sdl="):
+            observer_folder = argument.trim_prefix("--observe-sdl=")
+        elif argument.begins_with("--battle-engine="):
             program = argument.trim_prefix("--battle-engine=")
         elif argument.begins_with("--house="):
             launch_house = argument.trim_prefix("--house=").to_lower()
     if house.is_empty(): house = launch_house
-    if program.is_empty():
+    if not observer_folder.is_empty():
+        if not program.is_empty() or not observer_folder.is_absolute_path() or not DirAccess.dir_exists_absolute(observer_folder):
+            push_error("Use one existing absolute SDL observation directory without --battle-engine")
+            get_tree().quit(2)
+            return
+        live = true
+        world_3d = true
+        # Disconnected command endpoint. The observer has no simulation pipe.
+        bridge = preload("res://battle_link.gd").new()
+        add_child(bridge)
+        set_physics_process(false)
+        set_process_input(false)
+        set_process_unhandled_input(false)
+        for layer in get_children():
+            if layer is CanvasLayer: layer.hide()
+        var observer := preload("res://sdl_observer.gd").new()
+        observer.name = "SDLObserver"
+        observer.folder = observer_folder
+        add_child(observer)
+    elif program.is_empty():
         build_field()
     else:
         live = true

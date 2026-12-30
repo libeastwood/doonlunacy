@@ -61,3 +61,30 @@ Heights are visual approximations. The native map retains its movement rules.
 
 Run `godot --headless --path godot --script res://tests/battle_terrain_test.gd`
 for a synthetic snapshot, seam, fog, camera and strategic zoom check.
+
+## Read-only 3D view of an SDL battle on Linux
+
+Use one fresh private directory per local single-player session. Start the
+observer from the source tree and open a regular campaign in SDL.
+
+```sh
+session=$(mktemp -d) || exit 1
+godot --path godot -- --observe-sdl="$session" &
+viewer=$!
+DOON_OBSERVER_DIR="$session" build/client/src/doonlunacy
+kill "$viewer" 2>/dev/null || true
+wait "$viewer" 2>/dev/null || true
+rm -f "$session/frame" "$session/writing" "$session/reset" "$session/next"
+rmdir "$session"
+```
+
+The second window follows the center of the SDL tactical map. Keep issuing
+orders in SDL. This mode is separate from F10 and the standalone battle engine.
+The observer stops receiving updates outside the tactical map, including in
+the cockpit and city mode. Split-screen and network play are unverified.
+
+The SDL thread answers at most one request every 50 ms. The first response
+contains the map, atlas and visible objects. Later frames carry tile deltas,
+visible objects and any new sheets. A disconnected reader leaves at most one
+pending frame. Reopening the viewer requests a complete refresh. Keep this
+directory private and local because frames can contain original artwork.

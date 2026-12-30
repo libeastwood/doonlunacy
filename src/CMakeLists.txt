@@ -6,6 +6,7 @@ SET_SOURCE_FILES_PROPERTIES(sdl3/SoundPlayer.cpp sdl3/MusicTrack.cpp PROPERTIES 
 SET( DOONLUNACY_BASE_SRCS
   Application.cpp
   LiveGraphics.cpp
+  misc/godot_battle.cpp
   Settings.cpp
   FontManager.cpp
   
@@ -225,6 +226,14 @@ IF(BUILD_TESTING)
           "DOON_GODOT=${DOONLUNACY_GODOT_EXECUTABLE};DOON_REQUIRE_VIEW=1")
       ENDIF()
     ENDIF()
+    IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      ADD_EXECUTABLE(doonlunacy-observer-test ../test/observer_mailbox_test.cpp)
+      ADD_TEST(NAME godot-sdl-observer COMMAND ${Python3_EXECUTABLE}
+        ${DOONLUNACY_SOURCE_DIR}/test/run_observer.py $<TARGET_FILE:doonlunacy-observer-test>
+        "${DOONLUNACY_GODOT_EXECUTABLE}" ${DOONLUNACY_SOURCE_DIR}/godot)
+      SET_TESTS_PROPERTIES(godot-sdl-observer PROPERTIES TIMEOUT 40
+        FAIL_REGULAR_EXPRESSION "SCRIPT ERROR:|ERROR:")
+    ENDIF()
     ADD_TEST(NAME godot-battle-terrain COMMAND ${DOONLUNACY_GODOT_EXECUTABLE}
       --headless --path ${DOONLUNACY_SOURCE_DIR}/godot --script res://tests/battle_terrain_test.gd)
     SET_TESTS_PROPERTIES(godot-battle-terrain PROPERTIES TIMEOUT 45
@@ -255,7 +264,7 @@ ENDIF()
 add_executable(mentat-frames EXCLUDE_FROM_ALL ../tools/mentat_frames.cpp)
 target_link_libraries(mentat-frames PRIVATE ${LIBEASTWOOD_LIBRARIES})
 
-add_executable(doonlunacy-godot-battle misc/godot_battle.cpp)
+add_executable(doonlunacy-godot-battle misc/godot_main.cpp)
 target_link_libraries(doonlunacy-godot-battle PRIVATE doonlunacy-game-objects)
 install(TARGETS doonlunacy-godot-battle DESTINATION ${CMAKE_INSTALL_BINDIR})
 
@@ -269,5 +278,5 @@ cmake_pop_check_state()
 if(HAVE_EASTWOOD_ART_SCALERS)
   set_property(SOURCE gui2/CockpitView.cpp APPEND PROPERTY COMPILE_DEFINITIONS HAVE_EASTWOOD_ART_SCALERS)
   target_compile_definitions(mentat-frames PRIVATE HAVE_EASTWOOD_ART_SCALERS)
-  target_compile_definitions(doonlunacy-godot-battle PRIVATE HAVE_EASTWOOD_ART_SCALERS)
+  set_property(SOURCE misc/godot_battle.cpp APPEND PROPERTY COMPILE_DEFINITIONS HAVE_EASTWOOD_ART_SCALERS)
 endif()

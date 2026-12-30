@@ -51,7 +51,7 @@ jobs:
       - name: Install native client build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends g++-14 libsamplerate0-dev libboost-filesystem-dev libboost-python-dev python3-dev
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri g++-14 libsamplerate0-dev libboost-filesystem-dev libboost-python-dev python3-dev
       - name: Build pinned SDL_mixer, SDL3pp and libeastwood
         working-directory: ${{ runner.temp }}
         env:
@@ -89,6 +89,12 @@ jobs:
           cmake -S . -B build/client -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" -DPython3_EXECUTABLE=/usr/bin/python3 -DDOONLUNACY_GODOT_EXECUTABLE="$RUNNER_TEMP/godot4" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
           cmake --build build/client --parallel 3
           ctest --test-dir build/client --no-tests=error --output-on-failure --timeout 180
+
+      - name: Verify rendered SDL observer pixels with software OpenGL
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a python3 test/run_observer.py "$PWD/build/client/src/doonlunacy-observer-test" "$RUNNER_TEMP/godot4" "$PWD/godot" --screen
 
       # Only public build inputs and test executables leave this runner.
       # Run with user-supplied data separately, outside Actions.

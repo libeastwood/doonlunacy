@@ -1,3 +1,6 @@
+#include "BattleObserver.h"
+#include "ObserverMailbox.h"
+#include <chrono>
 #include "Application.h"
 #include "Campaign.h"
 #include "CockpitGeometry.h"
@@ -204,7 +207,8 @@ void writeBuildPreview(std::ostream& out, GameMan& game, const PlayerOrder& requ
         << yard->canPlaceBuilding(SPoint(request.x, request.y), request.argument) << "],";
 }
 
-void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = nullptr)
+std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* preview,
+                           const SPoint* center = nullptr)
 {
     auto* map = game.GetMap();
     auto& known = view.known;
@@ -215,26 +219,30 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
     }
     const auto& player = game.LocalPlayer();
     std::ostringstream out;
-    const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
-                         view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
-    out << "{\"credits\":" << player.getCredits() << ",\"spice\":" << player.getStoredSpice()
-        << ",\"quota\":" << game.campaignObjective().quota << ",\"result\":" << std::quoted(result) << ',';
-    out << "\"scenario\":" << view.scenario << ",\"mission\":" << campaignMission(view.scenario) << ',';
-    if (view.outcome == SkirmishOutcome::Victory) {
-        out << "\"regions\":[";
-        bool first = true;
-        for (const auto &region : nextCampaignRegions(view.house, campaignMission(view.scenario))) {
-            if (!first) out << ',';
-            out << '[' << region.number << ',' << region.scenario << ']';
-            first = false;
+    if (center) {
+        out << "{\"center\":[" << center->x << ',' << center->y << "],";
+    } else {
+        const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
+                             view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
+        out << "{\"credits\":" << player.getCredits() << ",\"spice\":" << player.getStoredSpice()
+            << ",\"quota\":" << game.campaignObjective().quota << ",\"result\":" << std::quoted(result) << ',';
+        out << "\"scenario\":" << view.scenario << ",\"mission\":" << campaignMission(view.scenario) << ',';
+        if (view.outcome == SkirmishOutcome::Victory) {
+            out << "\"regions\":[";
+            bool first = true;
+            for (const auto &region : nextCampaignRegions(view.house, campaignMission(view.scenario))) {
+                if (!first) out << ',';
+                out << '[' << region.number << ',' << region.scenario << ']';
+                first = false;
+            }
+            out << "],";
         }
-        out << "],";
+        if (!view.orderFeedback.empty()) {
+            out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
+            view.orderFeedback.clear();
+        }
+        if (preview && view.outcome == SkirmishOutcome::Ongoing) writeBuildPreview(out, game, *preview);
     }
-    if (!view.orderFeedback.empty()) {
-        out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
-        view.orderFeedback.clear();
-    }
-    if (preview && view.outcome == SkirmishOutcome::Ongoing) writeBuildPreview(out, game, *preview);
     if (!initial) out << "\"tiles\":[";
     bool comma = false;
     for (int y=0; y<map->h; ++y) {
@@ -259,8 +267,10 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
     }
     out << ']';
     if (initial) {
-        out << ',';
-        writeCheckpoint(out);
+        if (!center) {
+            out << ',';
+            writeCheckpoint(out);
+        }
         out << ",\"atlas\":";
         emitTexture(out,*DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage(),BLOCKSIZE,false);
         out << ",\"texture_map\":[";
@@ -360,11 +370,53 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
             comma = true;
         }
     }
-    std::cout << out.str() << "],\"sheets\":{" << sheets.str() << "}}" << std::endl;
-}
+    out << "],\"sheets\":{" << sheets.str() << "}}";
+    return out.str();
 }
 
-int main(int argc,char** argv) try
+void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = nullptr)
+{
+    std::cout << encodeSnapshot(game, view, preview) << std::endl;
+}
+
+bool resetObserver = true;
+}
+
+void BattleObserver::reset() noexcept { resetObserver = true; }
+
+void BattleObserver::present(GameMan& game, int centerX, int centerY) noexcept
+{
+#ifdef __linux__
+    static const bool enabled = std::getenv("DOON_OBSERVER_DIR") != nullptr;
+    if (!enabled || game.isCityGame()) return;
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point next;
+    const auto now = Clock::now();
+    if (now < next) return;
+    next = now + std::chrono::milliseconds(50);
+    try {
+        static Mailbox mailbox(std::getenv("DOON_OBSERVER_DIR"));
+        static BattleView view;
+        static const MapClass* previous = nullptr;
+        const auto* map = game.GetMap();
+        if (!map) return;
+        if (!mailbox.pump([&](bool fresh) {
+            if (fresh || resetObserver || previous != map || int(view.known.size()) != map->h ||
+                view.known.empty() || int(view.known.front().size()) != map->w)
+                view = BattleView{};
+            previous = map;
+            resetObserver = false;
+            const SPoint center(centerX, centerY);
+            return encodeSnapshot(game, view, nullptr, &center);
+        })) resetObserver = true;
+    } catch (...) {
+        // Never resume a delta chain after an incomplete serialization.
+        resetObserver = true;
+    }
+#endif
+}
+
+int runBattleEngine(int argc,char** argv) try
 {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
