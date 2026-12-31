@@ -1,8 +1,6 @@
 # Explicit development targets for the pinned wasm32 CPython 3.13.7 SDK.
 # Do not invoke a host interpreter or claim NumPy support. The link probe is
 # required on each configure; a native archive or unusable target must fail.
-include(CheckCXXSourceCompiles)
-
 function(doon_import_wasm_python prefix)
   if(NOT EMSCRIPTEN OR NOT CMAKE_CROSSCOMPILING OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "CPython target SDK requires a wasm32 Emscripten toolchain")
@@ -19,14 +17,23 @@ function(doon_import_wasm_python prefix)
     message(FATAL_ERROR "Python development targets already exist; refusing mixed host/target SDK")
   endif()
 
+  # The pinned CPython archive includes the built-in zlib and _bz2
+  # modules. Carry both Emscripten port dependencies to every consumer,
+  # including the final client and the executable ABI probe.
+  add_library(Python::Python STATIC IMPORTED GLOBAL)
+  set_target_properties(Python::Python PROPERTIES
+    IMPORTED_LOCATION "${archive}"
+    INTERFACE_INCLUDE_DIRECTORIES "${headers}"
+    INTERFACE_COMPILE_OPTIONS "-pthread;-fexceptions"
+    INTERFACE_LINK_OPTIONS "-pthread;-fexceptions;-sUSE_ZLIB=1;-sUSE_BZIP2=1")
+  add_library(Python::Module INTERFACE IMPORTED GLOBAL)
+  set_target_properties(Python::Module PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${headers}"
+    INTERFACE_COMPILE_OPTIONS "-pthread;-fexceptions")
+
   set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
-  set(CMAKE_REQUIRED_FLAGS "-pthread -fexceptions")
-  set(CMAKE_REQUIRED_INCLUDES "${headers}")
-  set(CMAKE_REQUIRED_LIBRARIES "${archive}")
-  set(CMAKE_REQUIRED_LINK_OPTIONS "-pthread;-fexceptions;-sUSE_ZLIB=1")
-  unset(DOON_WASM_PYTHON_LINK CACHE)
-  unset(DOON_WASM_PYTHON_LINK)
-  check_cxx_source_compiles([=[
+  set(probe "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/doon-wasm-python-link.cpp")
+  file(WRITE "${probe}" [=[
 #include <Python.h>
 #if !defined(__EMSCRIPTEN__) || PY_MAJOR_VERSION != 3 || PY_MINOR_VERSION != 13 || PY_MICRO_VERSION != 7
 #error Incorrect CPython SDK
@@ -37,18 +44,18 @@ int main() {
     if (!Py_IsInitialized()) return 1;
     return Py_FinalizeEx();
 }
-]=] DOON_WASM_PYTHON_LINK)
+]=])
+  unset(DOON_WASM_PYTHON_LINK CACHE)
+  unset(DOON_WASM_PYTHON_LINK)
+  try_compile(DOON_WASM_PYTHON_LINK
+    "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/doon-wasm-python-link"
+    "${probe}"
+    LINK_LIBRARIES Python::Python
+    OUTPUT_VARIABLE probe_output)
   if(NOT DOON_WASM_PYTHON_LINK)
-    message(FATAL_ERROR "Cannot link pinned wasm32 CPython 3.13.7: ${archive}")
+    message(FATAL_ERROR "Cannot link pinned wasm32 CPython 3.13.7: ${archive}\n${probe_output}")
   endif()
 
-  add_library(Python::Python STATIC IMPORTED GLOBAL)
-  set_target_properties(Python::Python PROPERTIES
-    IMPORTED_LOCATION "${archive}"
-    INTERFACE_INCLUDE_DIRECTORIES "${headers}")
-  add_library(Python::Module INTERFACE IMPORTED GLOBAL)
-  set_target_properties(Python::Module PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "${headers}")
   set(Python_VERSION "3.13.7" PARENT_SCOPE)
   set(Python_VERSION_MAJOR 3 PARENT_SCOPE)
   set(Python_VERSION_MINOR 13 PARENT_SCOPE)
