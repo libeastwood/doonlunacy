@@ -118,11 +118,21 @@ python)
     verify_archive "$prefix/lib/libpython3.13.a"
     fetch_git boost https://github.com/boostorg/boost.git 199ef13d6034c85232431130142159af3adfce22
     git -C boost submodule update --init --recursive --depth 1 --jobs 4
+    # Boost's generic FindPython Development/NumPy discovery fails for the
+    # pinned wasm32 SDK. Select the explicit target ABI, never the host Python.
+    # Keep the adaptation scoped to this exact upstream CMake call.
+    python3 - <<'PY'
+from pathlib import Path
+p = Path("boost/libs/python/CMakeLists.txt")
+s = p.read_text()
+old = "find_package(Python REQUIRED COMPONENTS Development OPTIONAL_COMPONENTS NumPy)"
+assert s.count(old) == 1, "Boost.Python target discovery adaptation no longer applies"
+p.write_text(s.replace(old, 'include("\x24{DOON_WASM_PYTHON_TARGETS}")\ndoon_import_wasm_python("\x24{Python_ROOT_DIR}")'))
+PY
     build_dep boost '-DBOOST_INCLUDE_LIBRARIES=filesystem;python' \
-        -DBOOST_ENABLE_CMAKE=ON -DBOOST_ENABLE_PYTHON=ON -DPython_ROOT_DIR="$prefix" -DPython_USE_STATIC_LIBS=ON \
-        -DPython_LIBRARY="$prefix/lib/libpython3.13.a" \
-        -DPython_INCLUDE_DIR="$prefix/include/python3.13" \
-        -DPython_FIND_STRATEGY=LOCATION -DPython_FIND_REGISTRY=NEVER
+        -DBOOST_ENABLE_CMAKE=ON -DBOOST_ENABLE_PYTHON=ON \
+        -DPython_ROOT_DIR="$prefix" \
+        -DDOON_WASM_PYTHON_TARGETS="$src/cmake/WasmPythonTargets.cmake"
     verify_archive "$prefix/lib/libboost_filesystem.a"
     verify_archive "$prefix/lib/libboost_python313.a"
     ;;
