@@ -8,6 +8,7 @@
 #include <functional>
 
 #include "singleton.h"
+#include "ApplicationFrameClock.h"
 #include "states/State.h"
 #include "states/TopLevelState.h"
 
@@ -70,6 +71,13 @@ class Application : public Singleton<Application>
 
         MouseRouter m_mouseRouter;
         void BlitCursor();
+        void runFrame(bool browser);
+        doonlunacy::ApplicationFrameClock m_frameClock;
+        uint64_t m_fpsStart = 0;
+        unsigned m_fpsFrames = 0;
+#ifdef __EMSCRIPTEN__
+        static void browserFrame(void* context) noexcept;
+#endif
 
         SPoint windowPoint(float x, float y) const;
         std::optional<SDL::Window> m_window;

@@ -37,6 +37,10 @@ int main(int argc, char* argv[])
         if (!forceDemo && Settings::Instance()->GetPlayIntro())
             root->PushState(new CutSceneState("intro"));
         app->Run();
+#ifdef __EMSCRIPTEN__
+        // The browser callback owns teardown after successful registration.
+        return EXIT_SUCCESS;
+#endif
     }
     catch (const boost::python::error_already_set&)
     {

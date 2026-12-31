@@ -135,7 +135,25 @@ func _ready() -> void:
         elif argument.begins_with("--house="):
             launch_house = argument.trim_prefix("--house=").to_lower()
     if house.is_empty(): house = launch_house
-    if not observer_folder.is_empty():
+    var web_observer := false
+    if OS.has_feature("web"):
+        var window = JavaScriptBridge.get_interface("window")
+        if window != null:
+            web_observer = String(window.location.search) == "?observe-native-sdl=1"
+    if web_observer:
+        live = true
+        world_3d = true
+        bridge = preload("res://battle_link.gd").new()
+        add_child(bridge)
+        set_physics_process(false)
+        set_process_input(false)
+        set_process_unhandled_input(false)
+        for layer in get_children():
+            if layer is CanvasLayer: layer.hide()
+        var observer := preload("res://web_sdl_observer.gd").new()
+        observer.name = "WebSDLObserver"
+        add_child(observer)
+    elif not observer_folder.is_empty():
         if not program.is_empty() or not observer_folder.is_absolute_path() or not DirAccess.dir_exists_absolute(observer_folder):
             push_error("Use one existing absolute SDL observation directory without --battle-engine")
             get_tree().quit(2)

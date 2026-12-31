@@ -10,6 +10,9 @@
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "Application.h"
 #include "Colours.h"
@@ -179,70 +182,74 @@ void Application::LoadData()
 
 void Application::Run()
 {
-    uint32_t now = SDL_GetTicks();
-    uint32_t then;
-    // keep the frame rate down to around 25 fps
-    const uint32_t min_frame_duration = 40; 
-
-    uint32_t fps_start = now;
-    int fps_frames = 0;
-    const int fps_interval = 10 * 1000; // 10 seconds
-    float fps;
-
-//    Font* fnt = FontManager::Instance()->getFont("INTRO:INTRO.FNT");
-    
     m_running = true;
-
     assert(m_rootWidget != NULL);
-
-    gpaloff = 0 ;
-
-
+    gpaloff = 0;
+    m_fpsStart = SDL_GetTicks();
+    m_fpsFrames = 0;
+    m_frameClock.start(m_fpsStart);
+#ifdef __EMSCRIPTEN__
+    // The browser owns scheduling. Returning from main must not destroy the
+    // singleton; browserFrame shuts it down when the game actually exits.
+    emscripten_set_main_loop_arg(&Application::browserFrame, this, 25, false);
+#else
     while (m_running)
-    {
-        HandleEvents();
-        if (!m_running)
-            break;
-
-        m_screen->fillRect(m_clearColor);
-        SoundPlayer::Instance()->releaseFinishedSounds();
-        
-        then = now;
-        now = SDL_GetTicks();
-
-        #if 1
-        // dont steal all the processing time 
-        // FIXME: If user clicks when SDL_Delay is run, input will be ignored.
-        if (now - then < min_frame_duration)
-        {
-            SDL_Delay(min_frame_duration - (now - then));
-            now = SDL_GetTicks();
-        };
-        #endif
-        float dt = float(now - then) / 1000.0f;
-
-        if (m_rootState->Execute(dt) == -1) m_running = false;
-
-        m_rootWidget->draw(*m_screen, SPoint(0, 0));
-
-        if (!m_mouseRouter) BlitCursor();
-        doonlunacy::sdl3::presentFrame(*m_window, m_screen->getSurface());
-
-        fps_frames ++;
-
-        if (now > fps_start + fps_interval)
-        {
-            fps = fps_frames / (float(now - fps_start) / 1000.0);
-
-            printf("fps: %f\n", fps);
-
-            fps_frames = 0;
-            fps_start = now;
-        };
-    };
-    
+        runFrame(false);
     LOG(LV_INFO, "Application", "done");
+#endif
 }
+
+void Application::runFrame(bool browser)
+{
+    HandleEvents();
+    if (!m_running)
+        return;
+
+    m_screen->fillRect(m_clearColor);
+    SoundPlayer::Instance()->releaseFinishedSounds();
+
+    auto now = SDL_GetTicks();
+    if (!browser) {
+        const auto delay = m_frameClock.delay(now);
+        if (delay) SDL_Delay(delay);
+        now = SDL_GetTicks();
+    }
+    const auto dt = m_frameClock.advance(now, browser);
+    if (m_rootState->Execute(dt) == -1) m_running = false;
+
+    m_rootWidget->draw(*m_screen, SPoint(0, 0));
+    if (!m_mouseRouter) BlitCursor();
+    doonlunacy::sdl3::presentFrame(*m_window, m_screen->getSurface());
+
+    ++m_fpsFrames;
+    if (now - m_fpsStart >= 10000) {
+        printf("fps: %f\n", m_fpsFrames / (float(now - m_fpsStart) / 1000.0f));
+        m_fpsFrames = 0;
+        m_fpsStart = now;
+    }
+}
+
+#ifdef __EMSCRIPTEN__
+void Application::browserFrame(void* context) noexcept
+{
+    auto* app = static_cast<Application*>(context);
+    try {
+        app->runFrame(true);
+    } catch (const boost::python::error_already_set&) {
+        PyErr_Print();
+        app->m_running = false;
+    } catch (...) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Doon Lunacy browser frame failed");
+        app->m_running = false;
+    }
+    if (!app->m_running) {
+        emscripten_cancel_main_loop();
+        // Keep the same destruction order as the desktop entry point.
+        Application::Destroy();
+        Settings::Destroy();
+    }
+}
+#endif
 
 SDL_Point gameResolution()
 {

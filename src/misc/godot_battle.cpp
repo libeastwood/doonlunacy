@@ -2,6 +2,22 @@
 #include "BattleOrderCodec.h"
 #include "ObserverMailbox.h"
 #include <chrono>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+// Only the in-page observer transport is consulted. It has no order endpoint
+// and never uploads the user-provided asset data encoded by the native view.
+EM_JS(int, webObserverMode, (), {
+    const bridge = globalThis.DoonNativeObserver;
+    return bridge ? bridge.mode() : 0;
+});
+EM_JS(int, webObserverPublish, (const char* raw, int length), {
+    try {
+        const bridge = globalThis.DoonNativeObserver;
+        return bridge && bridge.publish(UTF8ToString(raw, length)) ? 1 : 0;
+    } catch (_) { return 0; }
+});
+#endif
 #include "Application.h"
 #include "Campaign.h"
 #include "CockpitGeometry.h"
@@ -394,7 +410,7 @@ void BattleObserver::reset() noexcept { resetObserver = true; }
 
 void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection) noexcept
 {
-#ifdef __linux__
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
     static const bool enabled = std::getenv("DOON_OBSERVER_DIR") != nullptr;
     if (!enabled || game.isCityGame()) return;
     using Clock = std::chrono::steady_clock;
@@ -419,6 +435,26 @@ void BattleObserver::present(GameMan& game, int centerX, int centerY, const Obje
         })) resetObserver = true;
     } catch (...) {
         // Never resume a delta chain after an incomplete serialization.
+        resetObserver = true;
+    }
+#elif defined(__EMSCRIPTEN__)
+    if (game.isCityGame()) { resetObserver = true; return; }
+    try {
+        const int mode = webObserverMode();
+        if (!mode) return;
+        static BattleView view;
+        static const MapClass* previous = nullptr;
+        const auto* map = game.GetMap();
+        if (!map) { resetObserver = true; return; }
+        if (mode == 1 || resetObserver || previous != map ||
+            int(view.known.size()) != map->h || view.known.empty() ||
+            int(view.known.front().size()) != map->w)
+            view = BattleView{};
+        previous = map;
+        const SPoint center(centerX, centerY);
+        const auto data = encodeSnapshot(game, view, nullptr, &center, &selection);
+        resetObserver = !webObserverPublish(data.c_str(), static_cast<int>(data.size()));
+    } catch (...) {
         resetObserver = true;
     }
 #endif
