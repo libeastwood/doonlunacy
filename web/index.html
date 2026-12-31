@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doon Lunacy · SDL3 / Godot field handoff</title>
+<style>
+html,body{margin:0;background:#201b16;color:#f1e6d6;font:16px system-ui;height:100%}main{display:flex;flex-direction:column;height:100%}header{padding:.7rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}button{padding:.6rem .9rem;color:#1b271c;background:#a4dbaa;border:0;border-radius:4px;font:inherit}button:disabled{opacity:.5}#stage{position:relative;flex:1;min-height:0}canvas,iframe{position:absolute;inset:0;height:100%;width:100%;border:0;outline:0}#godot{opacity:0;pointer-events:none}#status{font-variant-numeric:tabular-nums}small{display:block;color:#d5c0a3;padding:.3rem 1rem}
+</style><main><header><strong>Doon Lunacy · public renderer handoff</strong><button id="switch" disabled>Switch to Godot 3D (F10)</button><button id="pause" disabled>Pause (F6)</button><span id="status" aria-live="polite">Loading SDL3…</span></header><small>Left-click select · right-click move. One C++ field fixture, real SDL3 and Godot renderers. Native campaign not included.</small><div id="stage"><canvas id="canvas" width="960" height="640" tabindex="0"></canvas><iframe id="godot" title="Godot 3D field"></iframe></div></main>
+<script src="sdl-field.js"></script><script src="handoff.js"></script></html>
