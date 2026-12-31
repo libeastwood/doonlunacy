@@ -78,8 +78,9 @@ rm -f "$session/frame" "$session/writing" "$session/reset" "$session/next"
 rmdir "$session"
 ```
 
-The second window follows the center of the SDL tactical map. Keep issuing
-orders in SDL. This mode is separate from F10 and the standalone battle engine.
+The second window follows the center and current visible single/group selection
+of the SDL tactical map. Removed units and scenario changes clear stale markers;
+the observer never automatically selects a replacement. Keep issuing orders in SDL. This mode is separate from F10 and the standalone battle engine.
 The observer stops receiving updates outside the tactical map, including in
 the cockpit and city mode. Split-screen and network play are unverified.
 

@@ -42,9 +42,7 @@ func _process(dt: float) -> void:
         field.cockpit_meshes.clear()
         field.selected = -1
         field.auto_select_pending = false
-    field.apply_snapshot(data)
-    field.focus_point = Vector3(data.center[0], 0, data.center[1]) * field.TILE - field.live_origin
-    field.update_camera()
+    field.apply_snapshot(data, true)
     if frames == 0 or data.has("map"):
         DisplayServer.window_set_title("Doon Lunacy • SDL battle • 3D observer")
     frames += 1

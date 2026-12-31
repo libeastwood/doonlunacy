@@ -208,7 +208,7 @@ void writeBuildPreview(std::ostream& out, GameMan& game, const PlayerOrder& requ
 }
 
 std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* preview,
-                           const SPoint* center = nullptr)
+                           const SPoint* center = nullptr, const ObjectMap* selection = nullptr)
 {
     auto* map = game.GetMap();
     auto& known = view.known;
@@ -326,6 +326,13 @@ std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* p
                 << ",\"heading\":" << CockpitGeometry::heading(*obj)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
+            if (selection) {
+                // Only report the current widget selection on already-visible rows.
+                // Compare identity as well as ID (IDs may be recycled).
+                const auto it = selection->find(id);
+                out << ",\"observer_selected\":" << (it != selection->end() && it->second == obj &&
+                    obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE));
+            }
             if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE)) {
                 out << ",\"health\":" << obj->getHealth() << ",\"max_health\":" << obj->maxHealth();
             }
@@ -384,7 +391,7 @@ bool resetObserver = true;
 
 void BattleObserver::reset() noexcept { resetObserver = true; }
 
-void BattleObserver::present(GameMan& game, int centerX, int centerY) noexcept
+void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection) noexcept
 {
 #ifdef __linux__
     static const bool enabled = std::getenv("DOON_OBSERVER_DIR") != nullptr;
@@ -407,7 +414,7 @@ void BattleObserver::present(GameMan& game, int centerX, int centerY) noexcept
             previous = map;
             resetObserver = false;
             const SPoint center(centerX, centerY);
-            return encodeSnapshot(game, view, nullptr, &center);
+            return encodeSnapshot(game, view, nullptr, &center, &selection);
         })) resetObserver = true;
     } catch (...) {
         // Never resume a delta chain after an incomplete serialization.

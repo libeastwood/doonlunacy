@@ -23,9 +23,24 @@ func run() -> void:
             push_error("Incomplete frame")
             break
         if OS.get_cmdline_user_args().has("--synthetic"):
-            if field.battle_tiles.codes[0] != [5, 2, 1][seen-1] or \
-                    not field.focus_point.is_equal_approx(Vector3(seen * field.TILE, 0, 0)):
+            if field.battle_tiles.codes[0] != [5, 2, 1, 1, 1][seen-1] or \
+                    not field.focus_point.is_equal_approx(Vector3(mini(seen, 3) * field.TILE, 0, 0)):
                 push_error("Wrong terrain delta or SDL camera center")
+                break
+            var expected_single: int = [-1, 8, -1, 9, -1][seen - 1]
+            var expected_group: Array = [7, 8] if seen == 1 else []
+            if field.selected != expected_single or field.group_selection != expected_group or \
+                    field.group_rings.size() != expected_group.size() or field.ring.visible != (expected_single >= 0) or \
+                    field.auto_select_pending or (seen > 1 and field.actors.has(7)):
+                push_error("Selection mirror is stale or independently controlled")
+                break
+            for id in expected_group:
+                if not field.group_rings.has(id) or not field.group_rings[id].visible:
+                    push_error("Missing group marker")
+                    quit(1)
+                    return
+            if seen == 4 and field.actors[9].owned:
+                push_error("Expected enemy inspection")
                 break
         if OS.get_cmdline_user_args().has("--pixels") and seen in [1, 3]:
             # Same cell, same atlas, first hidden and then fully exposed.
@@ -43,8 +58,8 @@ func run() -> void:
                 break
             else:
                 print("SDL observer pixel check passed")
-        if seen == 3:
-            print("SDL observer passed: 3 frames, no local ticks")
+        if seen == 5:
+            print("SDL observer passed: 5 frames, group/single/clear, no local ticks")
             field.queue_free()
             await process_frame
             quit(0)

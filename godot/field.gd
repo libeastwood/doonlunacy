@@ -1384,6 +1384,7 @@ func update_camera() -> void:
         ring.scale.z = ring.scale.x
     for id in group_rings.keys():
         if id not in group_selection:
+            group_rings[id].hide()
             group_rings[id].queue_free()
             group_rings.erase(id)
     for id in group_selection:
@@ -1577,7 +1578,7 @@ func show_error(message: String) -> void:
     status.text = message
     mode_button.disabled = true
 
-func apply_snapshot(data: Dictionary) -> void:
+func apply_snapshot(data: Dictionary, observer := false) -> void:
     if data.has("checkpoint"):
         supports_checkpoint = true
         checkpoint = data.checkpoint
@@ -1685,6 +1686,7 @@ func apply_snapshot(data: Dictionary) -> void:
             a.visual.position.y = a.get("flight_height", 0.0)
     for id in actors.keys():
         if present.has(id): continue
+        actors[id].body.hide()
         actors[id].body.queue_free()
         actors.erase(id)
         if id==pilot:
@@ -1694,21 +1696,35 @@ func apply_snapshot(data: Dictionary) -> void:
         if id == selected:
             selected = -1
             auto_select_pending = true
-    group_selection.assign(group_selection.filter(func(id): return actors.has(id) and actors[id].commandable))
-    if group_selection.size() == 1:
-        selected = group_selection.pop_back()
-    for digit in shortcuts.keys():
-        var saved: Array[int] = shortcuts[digit]
-        saved.assign(saved.filter(selectable))
-        if saved.is_empty():
-            shortcuts.erase(digit)
-    if selected < 0 and auto_select_pending:
-        for id in actors:
-            if actors[id].commandable:
-                selected = id
-                auto_select_pending = false
-                focus_point = actors[id].body.position
-                break
+    if observer:
+        # The local client is a mirror, not an independent selection controller.
+        # Visibility is authoritative in the native list of actor rows.
+        selected = -1
+        auto_select_pending = false
+        group_selection.clear()
+        for row in data.objects:
+            var id := int(row[0])
+            if row.size() > 10 and bool(row[10].get("observer_selected", false)) and id not in group_selection:
+                group_selection.append(id)
+        if group_selection.size() == 1:
+            selected = group_selection.pop_back()
+        focus_point = Vector3(data.center[0], 0, data.center[1]) * TILE - live_origin
+    else:
+        group_selection.assign(group_selection.filter(func(id): return actors.has(id) and actors[id].commandable))
+        if group_selection.size() == 1:
+            selected = group_selection.pop_back()
+        for digit in shortcuts.keys():
+            var saved: Array[int] = shortcuts[digit]
+            saved.assign(saved.filter(selectable))
+            if saved.is_empty():
+                shortcuts.erase(digit)
+        if selected < 0 and auto_select_pending:
+            for id in actors:
+                if actors[id].commandable:
+                    selected = id
+                    auto_select_pending = false
+                    focus_point = actors[id].body.position
+                    break
     update_hud()
     update_camera()
 

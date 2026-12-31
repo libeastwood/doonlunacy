@@ -390,6 +390,7 @@ void MapWidget::useControlGroup(std::size_t index, KeyModifiers modifiers)
 
 void MapWidget::resetScenario(SPoint pos)
 {
+    BattleObserver::reset();
     m_overlay = Overlay::None;
     clearSelection();
     for (auto& group : m_controlGroups)
@@ -942,7 +943,7 @@ void MapWidget::draw(Image& dest, SPoint off)
     const int columns = view.w;
     const int rows = view.h;
 
-    BattleObserver::present(*gman, view.x + columns/2, view.y + rows/2);
+    BattleObserver::present(*gman, view.x + columns/2, view.y + rows/2, m_selectedList);
     LiveGraphics::beginView();
     for (int i = 0; i < columns; ++i)
         for (int j = 0; j < rows; ++j)
