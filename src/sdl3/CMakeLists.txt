@@ -1,5 +1,5 @@
 add_library(doonlunacy-sdl3-video STATIC IndexedVideo.cpp)
-target_link_libraries(doonlunacy-sdl3-video PUBLIC SDL3pp::SDL3pp ${LIBEASTWOOD_LIBRARIES})
+target_link_libraries(doonlunacy-sdl3-video PUBLIC SDL3pp::SDL3pp LibEastwood::LibEastwood)
 
 add_executable(doonlunacy-sdl3-preview Preview.cpp)
 target_link_libraries(doonlunacy-sdl3-preview PRIVATE doonlunacy-sdl3-video)

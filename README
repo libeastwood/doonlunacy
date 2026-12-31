@@ -10,11 +10,13 @@ libeastwood, Boost.Filesystem and Boost.Python built for the same Python
 version. Add private SDL installation prefixes to CMAKE_PREFIX_PATH.
 The SDL adapter license is in include/sdl3/COPYING.
 
-The game requires libeastwood with eastwood::generateDune2Map in its core.
-
-If libeastwood is installed under a private prefix, include its lib/pkgconfig
-directory in PKG_CONFIG_PATH and make its shared library available to the
-dynamic linker.
+CMake includes <eastwood/DuneMapSeed.h> and checks that a call to
+eastwood::generateDune2Map compiles and links. Older 1.0.0
+builds lack this API. For a private installation, add its prefix to
+CMAKE_PREFIX_PATH or set LibEastwood_DIR to the directory containing
+LibEastwoodConfig.cmake. Alternatively, add the directory containing
+libeastwood.pc to PKG_CONFIG_PATH. Make the shared library and its runtime
+dependencies available to the dynamic linker.
 
 From the Doon Lunacy source directory:
 
