@@ -105,3 +105,57 @@ assert.equal(b.nativeTakeView(), "");
 assert.equal(b.nativeBegin(true), false);
 b.detach(v);
 console.log("Latest camera/selection mailbox drained before SDL reacquires input");
+
+async function testPilotAndSave() {
+    const t = b.attach();
+    b.publish('{"map":["0"],"objects":[]}'); b.take(t); b.ack(t); b.nativeAvailable(true);
+    const initialGeneration = b.verificationGeneration();
+    assert.equal(b.requestHostGodot(), true); b.nativeBegin(true);
+    assert.equal(b.verificationGeneration(), initialGeneration + 1);
+    assert.equal(b.submitPilot(t-1, 500, 1, 1), false);
+    assert.equal(b.submitPilot(t, 3143, 1, 1), false);
+    assert.equal(b.submitPilot(t, 500, 2, 1), false);
+    assert.equal(b.submitPilot(t, -500, -1, 1), true);
+    assert.equal(b.nativePilot(), "-500 -1 1");
+    await new Promise(resolve => setTimeout(resolve, 225));
+    assert.equal(b.nativePilot(), "");
+    assert.equal(b.submitPilot(t, 0, 1, 0), true);
+    const g = b.verificationGeneration();
+    b.ack(t, "deadbeef", g-1, true);
+    assert.equal(b.verifiedState(), "");
+    b.ack(t, "deadbeef", g, true);
+    assert.deepEqual(JSON.parse(b.verifiedState()), {digest:"deadbeef", generation:g, paused:true, owner:true});
+    for (const command of ["attack_ground 1 2 3", "move_group 1 2 3", "cancel_training 1"]) {
+        const order = b.submit(t, command);
+        assert.ok(order > 0);
+        assert.equal(b.nativeTake(), command);
+        b.nativeResult(true);
+        assert.deepEqual(JSON.parse(b.takeResult(t)), {id:order, accepted:true});
+    }
+    const id = b.submit(t, "save_checkpoint");
+    assert.ok(id > 0);
+    assert.equal(b.nativeTake(), "save_checkpoint");
+    let finish;
+    globalThis.DoonPersistCheckpoint = () => new Promise(resolve => finish = resolve);
+    b.nativeResult(true);
+    b.requestSDL();
+    assert.equal(b.nativePilot(), "");
+    assert.equal(b.nativeBegin(true), true); // don't hand off before durable write receipt
+    assert.equal(b.takeResult(t), "");
+    await Promise.resolve(); finish(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(JSON.parse(b.takeResult(t)), {id, accepted:true});
+    assert.equal(b.nativeBegin(true), false);
+    assert.equal(b.verifiedState(), "");
+    assert.equal(b.requestHostGodot(), true); b.nativeBegin(true);
+    const denied = b.submit(t, "save_checkpoint");
+    assert.equal(b.nativeTake(), "save_checkpoint");
+    globalThis.DoonPersistCheckpoint = () => Promise.reject(new Error("storage unavailable"));
+    b.nativeResult(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(JSON.parse(b.takeResult(t)), {id:denied, accepted:false});
+    b.detach(t);
+    delete globalThis.DoonPersistCheckpoint;
+    console.log("Cockpit sample validation, expiry, generation freshness, durable checkpoint receipt and failure handling passed");
+}
+testPilotAndSave().catch(error => { console.error(error); process.exitCode = 1; });

@@ -153,7 +153,7 @@ IF(EMSCRIPTEN)
     "-sPTHREAD_POOL_SIZE=4" "-sALLOW_MEMORY_GROWTH=1"
     "-sINITIAL_MEMORY=128MB" "-sMAXIMUM_MEMORY=1GB" "-sSTACK_SIZE=4MB"
     "-sMODULARIZE=1" "-sEXPORT_NAME=createDoonLunacy"
-    "-sEXPORTED_RUNTIME_METHODS=FS,callMain" "-sFORCE_FILESYSTEM=1"
+    "-sEXPORTED_RUNTIME_METHODS=FS,callMain" "-sFORCE_FILESYSTEM=1" "-lidbfs.js"
     "SHELL:--preload-file \"${DOONLUNACY_WASM_SDK}/lib/python3.13@/usr/local/lib/python3.13\""
     "SHELL:--preload-file \"${CMAKE_SOURCE_DIR}/python@/usr/local/share/games/doonlunacy/python\""
     "SHELL:--preload-file \"${CMAKE_SOURCE_DIR}/city@/usr/local/share/games/doonlunacy/city\"")

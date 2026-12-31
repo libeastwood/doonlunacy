@@ -126,7 +126,8 @@ bool MapWidget::handleMotion(SPoint p)
 void MapWidget::cancelInput()
 {
     m_pointer.reset();
-    leaveCockpit();
+    if (BattleObserver::preserveCockpit()) neutralExternalPilot();
+    else leaveCockpit();
     m_panAnchor.reset();
     m_buildingPlacement.reset();
     m_edgeScroll = SPoint(0, 0);
@@ -792,6 +793,10 @@ void MapWidget::updateCamera(float dt)
         }
         if (!m_ordersEnabled)
             return;
+        if (BattleObserver::ownsInput()) {
+            centerMapOn(unit->getPosition());
+            return;
+        }
         const int steer = bool(m_scrollKeys & ScrollRight) - bool(m_scrollKeys & ScrollLeft);
         m_pilotHeading = std::remainder(m_pilotHeading + steer * std::min(dt,.1f) * 2.4f, 2.f * float(M_PI));
         const int throttle = bool(m_scrollKeys & ScrollUp) - bool(m_scrollKeys & ScrollDown);
@@ -833,6 +838,7 @@ void MapWidget::centerMapOn(SPoint tile)
 
 bool MapWidget::applyExternalView(int x, int y, const std::vector<uint32_t>& ids)
 {
+    if (inCockpit()) return false;
     auto& game = *GameMan::Instance();
     const auto* map = game.GetMap();
     if (!map || x < 0 || y < 0 || x >= map->w || y >= map->h || ids.size() > 64)
@@ -850,6 +856,39 @@ bool MapWidget::applyExternalView(int x, int y, const std::vector<uint32_t>& ids
     centerMapOn(SPoint(x, y));
     replaceSelection(std::move(selection));
     return true;
+}
+
+bool MapWidget::enterExternalCockpit(uint32_t id)
+{
+    if (inCockpit() || !m_allowPilot || !enabled() || !m_ordersEnabled) return false;
+    const auto unit = std::dynamic_pointer_cast<UnitClass>(GameMan::Instance()->getObject(id));
+    if (!unit || !unit->canPilot()) return false;
+    replaceSelection({{id, unit}});
+    return toggleCockpit();
+}
+
+bool MapWidget::leaveExternalCockpit()
+{
+    if (!inCockpit()) return false;
+    leaveCockpit();
+    return true;
+}
+
+void MapWidget::applyExternalPilot(float heading, int throttle, bool trigger)
+{
+    if (auto unit = m_pilot.lock(); unit && unit->canPilot() && m_ordersEnabled) {
+        m_pilotHeading = std::remainder(heading, 2.f * float(M_PI));
+        unit->pilotInput(m_pilotHeading, std::clamp(throttle, -1, 1), trigger);
+    }
+}
+
+void MapWidget::neutralExternalPilot()
+{
+    m_trigger = false;
+    m_dragX.reset();
+    releaseKeyboard();
+    if (auto unit = m_pilot.lock(); unit && unit->canPilot())
+        unit->pilotInput(m_pilotHeading, 0, false);
 }
 
 const char* MapWidget::cityOverlayName() const
@@ -955,6 +994,9 @@ void MapWidget::draw(Image& dest, SPoint off)
         return;
 
     if (auto unit = m_pilot.lock(); unit && unit->canPilot()) {
+        const auto center = visibleTiles();
+        BattleObserver::present(*gman, center.x + center.w/2, center.y + center.h/2,
+                                m_selectedList, unit->getObjectID(), m_pilotHeading);
         drawCockpit(dest, Rect(off + getPosition(), getSize()), *unit, m_pilotHeading, !m_ordersEnabled);
         return;
     }

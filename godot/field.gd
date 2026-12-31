@@ -615,7 +615,9 @@ func pilotable(a: Dictionary) -> bool:
     return a.kind in ["Trike", "Raider", "Raider Trike", "Harvester"]
 
 func on_mode_pressed() -> void:
-    if native_web_control: return
+    if native_web_control:
+        toggle_pilot()
+        return
     if live and mission_result != "Ongoing":
         open_scenario(scenario)
     else:
@@ -643,7 +645,13 @@ func show_regions(regions: Array) -> void:
         region_menu.add_child(button)
 
 func toggle_pilot() -> void:
-    if native_web_control: return
+    if native_web_control:
+        if not bridge.connected_to_battle or bridge.has_pending_order("pilot") or bridge.has_pending_order("leave"): return
+        if pilot >= 0:
+            bridge.order("leave")
+        elif not paused and actors.has(selected) and pilotable(actors[selected]):
+            bridge.order("pilot %d" % selected)
+        return
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
@@ -670,7 +678,7 @@ func reset_pilot_input() -> void:
         if Input.is_physical_key_pressed(key): blocked_control_keys.append(key)
     blocked_mouse_trigger = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
     blocked_free_look = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-    if DisplayServer.get_name() != "headless":
+    if DisplayServer.get_name() != "headless" and (not native_web_control or bridge.connected_to_battle):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if pilot >= 0 and not paused else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
@@ -681,7 +689,10 @@ func _notification(what: int) -> void:
             toggle_pause()
 
 func toggle_pause() -> void:
-    if native_web_control: return
+    if native_web_control:
+        if bridge.connected_to_battle and not bridge.has_pending_order("pause"):
+            bridge.order("pause %d" % int(not paused))
+        return
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
     paused = not paused
     selection_start = null
@@ -736,6 +747,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
+    if native_web_control and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+        bridge.return_to_sdl()
+        viewport.set_input_as_handled()
+        return
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
         if not native_web_control and event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
             world_3d = not world_3d
@@ -1440,6 +1455,10 @@ func set_native_web_input(enabled: bool) -> void:
         placing = -1
         placement_pending = false
         footprint.hide()
+        if DisplayServer.get_name() != "headless":
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    else:
+        reset_pilot_input()
     for layer in get_children():
         if layer is CanvasLayer:
             layer.visible = enabled
@@ -1533,13 +1552,14 @@ func update_hud() -> void:
     if house_menu.visible:
         hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"
     if native_web_control:
-        pause_button.hide()
         options_button.hide()
-        checkpoint_controls.hide()
         campaign_button.hide()
         region_menu.hide()
-        mode_button.hide()
-        hint.text = "Select / drag • Right click order • WASD pan • Wheel zoom • X stop"
+        load_button.hide()
+        pause_button.disabled = bridge.has_pending_order("pause")
+        save_button.disabled = bridge.has_pending_order("save_checkpoint")
+        mode_button.disabled = mode_button.disabled or bridge.has_pending_order("pilot") or bridge.has_pending_order("leave")
+        hint.text += "     F8  Return to SDL"
 
 func plan_catalog_changed(plans: Array) -> bool:
     if plans.size() != menu_plans.size():
@@ -1755,6 +1775,23 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
         if id == selected:
             selected = -1
             auto_select_pending = true
+    if native_web_control and data.has("native_paused"):
+        var next_paused := bool(data.native_paused)
+        var next_pilot := int(data.get("native_pilot", -1))
+        supports_checkpoint = bool(data.get("native_checkpoint", false))
+        if not actors.has(next_pilot):
+            next_pilot = -1
+        if next_pilot != pilot or next_paused != paused or observer:
+            var changed := next_pilot != pilot or next_paused != paused
+            pilot = next_pilot
+            paused = next_paused
+            heading = float(data.get("native_heading", heading))
+            if changed and bridge.connected_to_battle:
+                reset_pilot_input()
+            if changed:
+                selection_start = null
+                selection_box.hide()
+                following = -1
     if observer:
         # The local client is a mirror, not an independent selection controller.
         # Visibility is authoritative in the native list of actor rows.

@@ -64,6 +64,20 @@ function createRuntime() {
     });
 }
 
+async function initPersistentConfig() {
+    const fs = runtime.FS;
+    fs.mkdirTree("/doon-config");
+    fs.mount(fs.filesystems.IDBFS, {}, "/doon-config");
+    const sync = populate => new Promise((resolve, reject) =>
+        fs.syncfs(populate, error => error ? reject(error) : resolve(true)));
+    await sync(true);
+    let tail = Promise.resolve();
+    globalThis.DoonPersistCheckpoint = () => {
+        const operation = tail.then(() => sync(false));
+        tail = operation.catch(() => {});
+        return operation;
+    };
+}
 paks.addEventListener("change", () => {
     if (started) return;
     try { validate(paks.files); start.disabled = false; status.textContent = "Ready to start."; }
@@ -79,6 +93,7 @@ start.addEventListener("click", async () => {
         validate(files);
         status.textContent = "Loading native WebAssembly client…";
         runtime = await createRuntime();
+        await initPersistentConfig();
         runtime.FS.mkdirTree("/DUNE2");
         for (const file of files)
             runtime.FS.writeFile("/DUNE2/" + file.name.toUpperCase(), new Uint8Array(await file.arrayBuffer()));
@@ -98,6 +113,7 @@ start.addEventListener("click", async () => {
 if (new URLSearchParams(location.search).get("probe") === "1") {
     window.runNativeProbe = async () => {
         runtime = await createRuntime();
+        await initPersistentConfig();
         runtime.callMain(["--wasm-probe"]);
     };
 }

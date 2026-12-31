@@ -59,6 +59,10 @@ class MapWidget : public Widget {
     void updateCamera(float dt);
     void centerMapOn(SPoint tile);
     bool applyExternalView(int x, int y, const std::vector<uint32_t>& ids);
+    bool enterExternalCockpit(uint32_t id);
+    bool leaveExternalCockpit();
+    void applyExternalPilot(float heading, int throttle, bool trigger);
+    void neutralExternalPilot();
     bool hasSelection();
     void selectLocalStructure(uint32_t id);
     bool issueUnitOrder(SPoint worldPosition);

@@ -4,6 +4,13 @@
 #include "Log.h"
 
 #include <sstream>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+EM_JS(void, persistCampaignCheckpoint, (), {
+    try { globalThis.DoonPersistCheckpoint?.().catch(error => console.error("Checkpoint persistence failed", error)); }
+    catch (_) {}
+});
+#endif
 
 namespace {
 const char* cityProgressPath(CityCampaignSlot slot)
@@ -39,6 +46,9 @@ bool saveCampaignCheckpoint(HOUSETYPE house, int scenario)
     try {
         ResMan::Instance()->writeText(checkpointPath, std::to_string(house) + " " +
                                      std::to_string(scenario) + "\n");
+#ifdef __EMSCRIPTEN__
+        persistCampaignCheckpoint();
+#endif
         return true;
     } catch (const std::exception& error) {
         LOG(LV_WARNING, "Campaign", "Cannot save campaign checkpoint: %s", error.what());
