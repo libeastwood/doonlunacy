@@ -121,6 +121,56 @@ jobs:
           EOF
           node smoke.cjs
 
+
+      - name: Export clean public playtest (no test observer)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show HEAD:godot/project.godot > godot/project.godot
+          rm -f godot/web_observer.gd godot/web_observer.gd.uid
+          rm -rf godot/.godot
+          mkdir -p site-dist
+          godot --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/site-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/site-import.log"; then exit 1; fi
+          godot --headless --path godot --export-release Web "$GITHUB_WORKSPACE/site-dist/index.html" 2>&1 | tee "$RUNNER_TEMP/site-export.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/site-export.log"; then exit 1; fi
+          test -s site-dist/index.html
+          test -s site-dist/index.pck
+          test -s site-dist/index.wasm
+          python3 -c 'from pathlib import Path; assert Path("site-dist/index.wasm").read_bytes()[:4] == b"\x00asm"'
+          cp "$RUNNER_TEMP/smoke.cjs" "$RUNNER_TEMP/site-smoke.cjs"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "site-smoke.cjs"
+          s = p.read_text()
+          start = s.index("      async function expectState(") if "      async function expectState(" in s else s.index("    async function expectState(")
+          end = s.index("await page.screenshot", start)
+          s = s[:start] + "      await page.waitForTimeout(3000);\n      " + s[end:]
+          s = s.replace("wasm-smoke.png", "site-smoke.png")
+          p.write_text(s)
+          PY
+          cd "$RUNNER_TEMP"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$GITHUB_WORKSPACE/site-dist" > "$RUNNER_TEMP/site-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          for i in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8765/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node site-smoke.cjs
+          cd "$GITHUB_WORKSPACE/site-dist"
+          printf '%s\n' '9445d3617a0c03db314dd0ee3259330ca55c531d' > REVISION
+          sha256sum index.* REVISION > SHA256SUMS
+
+      - name: Upload verified public Web export
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: doonlunacy-site-wasm
+          path: site-dist/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
