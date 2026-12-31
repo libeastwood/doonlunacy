@@ -14,15 +14,7 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
 unset PKG_CONFIG_PATH
 jobs=${BUILD_JOBS:-3}
 
-fetch_git() {
-    local directory="$1" url="$2" revision="$3"
-    if [[ ! -d "$directory/.git" ]]; then
-        git init -q "$directory"
-        git -C "$directory" fetch --depth 1 "$url" "$revision"
-        git -C "$directory" checkout --detach FETCH_HEAD
-    fi
-    test "$(git -C "$directory" rev-parse HEAD)" = "$revision"
-}
+source "$src/scripts/wasm-native-git.sh"
 release() {
     local directory="$1" url="$2" sha="$3"
     curl -fLsS --retry 3 "$url" -o "$directory.tar.gz"
