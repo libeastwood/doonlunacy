@@ -11,15 +11,22 @@ battle snapshot producer; it does not create another simulation.
   Godot iframe explicitly opened with `?observe-native-sdl=1` reads the
   existing native snapshot schema, including the atlas, tiles, sheets,
   visibility, camera and selection. It is observation only, not active
-  handoff. Neither the bridge nor this increment uploads asset data.
-* The production WASM link is **not yet provided**: target builds of
-  libeastwood, SDL3pp, SDL3_mixer, CPython, Boost.Python/filesystem and the
-  client are required. Build and runtime must use the same target ABI, not
-  host Python or host libraries. Native scripts must be shipped as appropriate
-  and private PAK resources must be selected locally by the user.
-* The active Godot input path still requires exclusive, acknowledged
-  renderer ownership and native pre-tick validation of orders, plus
-  pause/scenario reset, save/restore and browser reload coverage.
+  handoff in the public Godot UI. A control-lease seam is now implemented
+  in the transport and native frame loop, pending full Godot UI integration.
+  Neither the bridge nor this increment uploads asset data.
+* The pinned `native-wasm-client.yml` workflow cross-compiles the graphics
+  and Python SDKs, links the production client and probes the result in
+  Chromium. All target archives must have wasm32 objects. Graphics SDK
+  and CPython have reached the archive gate; Boost and the complete client
+  link still need CI verification. Private PAK resources are selected
+  locally by the user, never packaged in CI.
+* The JS/native control seam requests exclusive ownership only after a full
+  snapshot acknowledgement, commits changes before SDL events, and drains
+  bounded tactical orders through the existing native validator before the
+  authoritative single-player combat tick. Scenario invalidation revokes
+  ownership. The UI is still read-only until Godot command/selection/camera
+  wiring and the complete integration test are finished. Pause, save/restore,
+  browser reload and cockpit/city/multiplayer handoffs remain release gates.
 * Publish only a genuine browser build of the client after full CI,
   independent review, and browser acceptance: 100 SDL/Godot/SDL switches
   without lost or duplicated orders or divergent native simulation hashes,

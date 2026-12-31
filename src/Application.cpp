@@ -1,4 +1,5 @@
 #include "LiveGraphics.h"
+#include "BattleObserver.h"
 #include <boost/python.hpp>
 #include <assert.h>
 
@@ -201,6 +202,7 @@ void Application::Run()
 
 void Application::runFrame(bool browser)
 {
+    if (BattleObserver::beginFrame()) m_rootWidget->cancelInput();
     HandleEvents();
     if (!m_running)
         return;
@@ -216,6 +218,7 @@ void Application::runFrame(bool browser)
     }
     const auto dt = m_frameClock.advance(now, browser);
     if (m_rootState->Execute(dt) == -1) m_running = false;
+    BattleObserver::finishFrame();
 
     m_rootWidget->draw(*m_screen, SPoint(0, 0));
     if (!m_mouseRouter) BlitCursor();
@@ -276,6 +279,18 @@ void Application::setSplitMouseRouter(MouseRouter router)
 void Application::HandleEvents()
 {
     while (const auto event = SDL::PollEvent()) {
+        if (BattleObserver::ownsInput()) {
+            switch (event->type) {
+            case SDL::EVENT_MOUSE_MOTION:
+            case SDL::EVENT_MOUSE_BUTTON_DOWN:
+            case SDL::EVENT_MOUSE_BUTTON_UP:
+            case SDL::EVENT_MOUSE_WHEEL:
+            case SDL::EVENT_KEY_DOWN:
+            case SDL::EVENT_KEY_UP:
+                continue;
+            default: break;
+            }
+        }
         if (m_mouseRouter) {
             const auto frame = gameResolution();
             const auto viewport = doonlunacy::sdl3::frameViewport(frame, m_window->GetSize());

@@ -5,8 +5,8 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 
-// Only the in-page observer transport is consulted. It has no order endpoint
-// and never uploads the user-provided asset data encoded by the native view.
+// The same-page transport never uploads the user-provided asset data.
+// Native frame boundaries and applyPlayerOrder remain authoritative.
 EM_JS(int, webObserverMode, (), {
     const bridge = globalThis.DoonNativeObserver;
     return bridge ? bridge.mode() : 0;
@@ -16,6 +16,27 @@ EM_JS(int, webObserverPublish, (const char* raw, int length), {
         const bridge = globalThis.DoonNativeObserver;
         return bridge && bridge.publish(UTF8ToString(raw, length)) ? 1 : 0;
     } catch (_) { return 0; }
+});
+EM_JS(int, webBeginControlFrame, (int eligible), {
+    try { return globalThis.DoonNativeObserver?.nativeBegin(!!eligible) ? 1 : 0; }
+    catch (_) { return 0; }
+});
+EM_JS(void, webControlAvailable, (int eligible), {
+    try { globalThis.DoonNativeObserver?.nativeAvailable(!!eligible); } catch (_) {}
+});
+EM_JS(void, webInvalidateControl, (), {
+    try { globalThis.DoonNativeObserver?.nativeInvalidate(); } catch (_) {}
+});
+EM_JS(int, webTakeOrder, (char* buffer, int capacity), {
+    try {
+        const command = globalThis.DoonNativeObserver?.nativeTake();
+        if (!command) return 0;
+        stringToUTF8(command, buffer, capacity);
+        return lengthBytesUTF8(command);
+    } catch (_) { return 0; }
+});
+EM_JS(void, webOrderResult, (int accepted), {
+    try { globalThis.DoonNativeObserver?.nativeResult(!!accepted); } catch (_) {}
 });
 #endif
 #include "Application.h"
@@ -406,7 +427,78 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
 bool resetObserver = true;
 }
 
-void BattleObserver::reset() noexcept { resetObserver = true; }
+#ifdef __EMSCRIPTEN__
+namespace {
+bool webEligible = false;
+bool webOwns = false;
+}
+#endif
+
+void BattleObserver::reset() noexcept {
+    resetObserver = true;
+#ifdef __EMSCRIPTEN__
+    webEligible = false;
+    webOwns = false;
+    webInvalidateControl();
+#endif
+}
+
+bool BattleObserver::beginFrame() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    const bool previous = webOwns;
+    webOwns = webBeginControlFrame(webEligible) != 0;
+    webEligible = false;
+    return previous != webOwns;
+#else
+    return false;
+#endif
+}
+
+bool BattleObserver::ownsInput() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    return webOwns;
+#else
+    return false;
+#endif
+}
+
+void BattleObserver::finishFrame() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    webControlAvailable(webEligible);
+    if (!webEligible) webOwns = false;
+#endif
+}
+
+void BattleObserver::beforeBattleTick(GameMan& game, bool eligible) noexcept
+{
+#ifdef __EMSCRIPTEN__
+    webEligible = eligible && game.GetMap() && !game.isCityGame();
+    if (!webEligible || !webOwns) return;
+    // Limit work per tick. The text grammar checks numeric ranges; the
+    // native game checks object ownership, visibility, bounds and validity.
+    for (unsigned i = 0; i < 64; ++i) {
+        char command[BattleOrderCodec::maxCommandBytes + 1]{};
+        const int size = webTakeOrder(command, sizeof(command));
+        if (!size) break;
+        bool accepted = false;
+        try {
+            if (size > 0 && size <= int(BattleOrderCodec::maxCommandBytes)) {
+                const auto order = BattleOrderCodec::decode(std::string_view(command, size));
+                accepted = order && applyPlayerOrder(game, *order);
+            }
+        } catch (...) {
+            accepted = false;
+        }
+        webOrderResult(accepted);
+    }
+#else
+    (void)game;
+    (void)eligible;
+#endif
+}
 
 void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection) noexcept
 {

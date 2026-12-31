@@ -1,4 +1,5 @@
 #include "states/SkirmishGame.h"
+#include "BattleObserver.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -316,6 +317,11 @@ int SkirmishGameState::Execute(float dt)
         return result;
     }
 
+    // No browser control in demo, city, cockpit, placement or modal states.
+    // Apply accepted tactical orders before the existing authoritative tick.
+    BattleObserver::beforeBattleTick(*GameMan::Instance(), !m_drawMenu && !m_demo &&
+        !m_briefingPending && !cityGame() && m_mapWidget &&
+        !m_mapWidget->inCockpit() && !m_mapWidget->isPlacingBuilding());
     const int result = GameMenuState::Execute(dt);
     m_mapWidget->updateCamera(dt);
     if (m_briefingPending) {
@@ -354,6 +360,7 @@ int SkirmishGameState::Execute(float dt)
 
 void SkirmishGameState::JustMadeInactive()
 {
+    BattleObserver::reset();
     if (!m_drawMenu)
         m_mapWidget->cancelInput();
     MenuBaseState::JustMadeInactive();

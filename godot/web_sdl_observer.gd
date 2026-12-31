@@ -36,6 +36,7 @@ func _process(_dt: float) -> void:
         field.auto_select_pending = false
     field.apply_snapshot(data, true)
     frames += 1
+    transport.ack(token)
 
 func _exit_tree() -> void:
     if transport != null and token != 0:
