@@ -40,14 +40,21 @@ build_dep() {
 }
 verify_archive() {
     local archive="$1"
-    test -s "$archive"
+    if [[ ! -s "$archive" ]]; then
+        echo "Required target archive missing or empty: $archive" >&2
+        return 1
+    fi
     "$EMSDK/upstream/bin/llvm-readobj" --file-headers "$archive" > "$archive.headers"
-    grep -q 'Format: WASM' "$archive.headers"
+    if ! grep -q 'Format: WASM' "$archive.headers"; then
+        echo "No WebAssembly objects in $archive" >&2
+        return 1
+    fi
     # Reject mixed-architecture archives rather than trusting file extensions.
     if grep -E 'Format:' "$archive.headers" | grep -v 'Format: WASM'; then
         echo "non-WebAssembly object in $archive" >&2; return 1
     fi
     rm "$archive.headers"
+    echo "Verified wasm32 archive: $archive"
 }
 
 case "$mode" in
@@ -112,7 +119,7 @@ python)
     fetch_git boost https://github.com/boostorg/boost.git 199ef13d6034c85232431130142159af3adfce22
     git -C boost submodule update --init --recursive --depth 1 --jobs 4
     build_dep boost '-DBOOST_INCLUDE_LIBRARIES=filesystem;python' \
-        -DBOOST_ENABLE_CMAKE=ON -DPython_ROOT_DIR="$prefix" -DPython_USE_STATIC_LIBS=ON \
+        -DBOOST_ENABLE_CMAKE=ON -DBOOST_ENABLE_PYTHON=ON -DPython_ROOT_DIR="$prefix" -DPython_USE_STATIC_LIBS=ON \
         -DPython_LIBRARY="$prefix/lib/libpython3.13.a" \
         -DPython_INCLUDE_DIR="$prefix/include/python3.13" \
         -DPython_FIND_STRATEGY=LOCATION -DPython_FIND_REGISTRY=NEVER
