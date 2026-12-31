@@ -146,6 +146,18 @@ TARGET_COMPILE_DEFINITIONS(doonlunacy-game-objects PRIVATE RELATIVE_GAME_DIR="${
 
 ADD_EXECUTABLE(doonlunacy main.cpp)
 TARGET_LINK_LIBRARIES(doonlunacy PRIVATE doonlunacy-game-objects)
+IF(EMSCRIPTEN)
+  SET_TARGET_PROPERTIES(doonlunacy PROPERTIES SUFFIX ".js")
+  TARGET_LINK_OPTIONS(doonlunacy PRIVATE
+    "-pthread" "-fexceptions" "-sUSE_ZLIB=1"
+    "-sPTHREAD_POOL_SIZE=4" "-sALLOW_MEMORY_GROWTH=1"
+    "-sINITIAL_MEMORY=128MB" "-sMAXIMUM_MEMORY=1GB" "-sSTACK_SIZE=4MB"
+    "-sMODULARIZE=1" "-sEXPORT_NAME=createDoonLunacy"
+    "-sEXPORTED_RUNTIME_METHODS=FS,callMain" "-sFORCE_FILESYSTEM=1"
+    "SHELL:--preload-file \"${DOONLUNACY_WASM_SDK}/lib/python3.13@/usr/local/lib/python3.13\""
+    "SHELL:--preload-file \"${CMAKE_SOURCE_DIR}/python@/usr/local/share/games/doonlunacy/python\""
+    "SHELL:--preload-file \"${CMAKE_SOURCE_DIR}/city@/usr/local/share/games/doonlunacy/city\"")
+ENDIF()
 INSTALL(TARGETS doonlunacy DESTINATION ${CMAKE_INSTALL_BINDIR})
 IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   INSTALL(FILES ${CMAKE_SOURCE_DIR}/godot/project.godot ${CMAKE_SOURCE_DIR}/godot/live_view.gd ${CMAKE_SOURCE_DIR}/godot/live_catalog.gd

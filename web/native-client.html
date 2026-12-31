@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doon Lunacy – native client build</title>
+<style>
+body{background:#111820;color:#e4e7eb;font:16px system-ui;margin:24px}main{max-width:1000px;margin:auto}
+canvas{width:100%;height:auto;background:#080b0f;image-rendering:pixelated}
+button,input{margin:8px 8px 8px 0}#status{white-space:pre-wrap;color:#e3bf7d}
+</style>
+</head>
+<body><main><h1>Doon Lunacy</h1>
+<p>Select your own game data files. They remain in this browser session; this build does not upload them.</p>
+<label>Game data (.PAK) <input id="paks" type="file" accept=".pak,.PAK" multiple></label>
+<button id="start" disabled>Start native client</button>
+<p id="status" role="status">Select game data to start.</p>
+<canvas id="canvas" width="640" height="480" tabindex="0"></canvas>
+</main>
+<script src="native_observer.js"></script>
+<script src="doonlunacy.js"></script>
+<script src="native-client.js"></script>
+</body></html>

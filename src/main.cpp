@@ -10,6 +10,11 @@
 #include "Application.h"
 #include "Settings.h"
 #include "ResMan.h"
+#ifdef __EMSCRIPTEN__
+#include <SDL3/SDL.h>
+#include <boost/filesystem.hpp>
+#include "PythonObjects.h"
+#endif
 #include "states/MainMenu.h"
 #include "states/SkirmishGame.h"
 #include "states/CutSceneState2.h"
@@ -19,6 +24,33 @@ int main(int argc, char* argv[])
     int result = EXIT_SUCCESS;
     try
     {
+#ifdef __EMSCRIPTEN__
+        setenv("PYTHONHOME", "/usr/local", 1);
+        setenv("DOONLUNACY_CONFIG_DIR", "/doon-config", 1);
+        // CI runs this on the same linked program, without any game assets.
+        // Normal play below still enters the native Application and menus.
+        if (argc == 2 && std::string(argv[1]) == "--wasm-probe") {
+            InitPython();
+            if (!boost::filesystem::is_regular_file(
+                    "/usr/local/share/games/doonlunacy/python/settings.py"))
+                throw std::runtime_error("Missing packaged game scripts");
+            const auto json = boost::python::import("json");
+            if (boost::python::extract<int>(json.attr("loads")("42"))() != 42)
+                throw std::runtime_error("Target CPython/Boost.Python probe failed");
+            if (!SDL_Init(SDL_INIT_VIDEO))
+                throw std::runtime_error(SDL_GetError());
+            SDL_Window* window = SDL_CreateWindow("Doon Lunacy native probe", 320, 240, 0);
+            if (!window) throw std::runtime_error(SDL_GetError());
+            SDL_Surface* surface = SDL_GetWindowSurface(window);
+            if (!surface || !SDL_FillSurfaceRect(surface, nullptr, SDL_MapSurfaceRGB(surface, 15, 40, 70)) ||
+                !SDL_UpdateWindowSurface(window))
+                throw std::runtime_error(SDL_GetError());
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            std::cout << "DOON_NATIVE_WASM_PROBE_OK" << std::endl;
+            return EXIT_SUCCESS;
+        }
+#endif
         const bool forceDemo = argc == 2 && std::string(argv[1]) == "--demo";
         if (argc > 1 && !forceDemo)
             throw std::invalid_argument("Usage: doonlunacy [--demo]");

@@ -1,0 +1,71 @@
+"use strict";
+const paks = document.getElementById("paks");
+const start = document.getElementById("start");
+const status = document.getElementById("status");
+const canvas = document.getElementById("canvas");
+let runtime;
+let started = false;
+
+function validate(files) {
+    const names = new Set();
+    let bytes = 0;
+    for (const file of files) {
+        const name = file.name.toUpperCase();
+        if (!/^[A-Z0-9_]{1,32}\.PAK$/.test(name) || names.has(name))
+            throw new Error("Invalid or duplicate game-data filename: " + file.name);
+        names.add(name);
+        bytes += file.size;
+        if (bytes > 256 * 1024 * 1024)
+            throw new Error("Game data exceeds the 256 MiB import limit.");
+    }
+    if (!names.has("DUNE.PAK")) throw new Error("DUNE.PAK is required.");
+    return names;
+}
+
+function createRuntime() {
+    if (!globalThis.crossOriginIsolated)
+        return Promise.reject(new Error("This threaded WebAssembly build requires a cross-origin isolated origin."));
+    return createDoonLunacy({
+        canvas, noInitialRun: true,
+        print: line => { console.log(line); if (line.includes("DOON_NATIVE_WASM_PROBE_OK")) status.textContent = line; },
+        printErr: line => console.error(line),
+        onAbort: message => { status.textContent = "Native client stopped: " + message; }
+    });
+}
+
+paks.addEventListener("change", () => {
+    if (started) return;
+    try { validate(paks.files); start.disabled = false; status.textContent = "Ready to start."; }
+    catch (error) { start.disabled = true; status.textContent = error.message; }
+});
+start.addEventListener("click", async () => {
+    if (started) return;
+    const files = [...paks.files];
+    started = true;
+    start.disabled = true;
+    paks.disabled = true;
+    try {
+        validate(files);
+        status.textContent = "Loading native WebAssembly client…";
+        runtime = await createRuntime();
+        runtime.FS.mkdirTree("/DUNE2");
+        for (const file of files)
+            runtime.FS.writeFile("/DUNE2/" + file.name.toUpperCase(), new Uint8Array(await file.arrayBuffer()));
+        status.textContent = "Starting native client.";
+        canvas.focus();
+        const result = runtime.callMain([]);
+        if (typeof result === "number" && result !== 0)
+            throw new Error("Native client returned " + result);
+    } catch (error) {
+        status.textContent = "Could not start native client: " + error.message + ". Reload to retry.";
+    }
+});
+
+// CI entry point is enabled only on an explicit test URL and does not start
+// a substitute game. It calls main() in the real production binary.
+if (new URLSearchParams(location.search).get("probe") === "1") {
+    window.runNativeProbe = async () => {
+        runtime = await createRuntime();
+        runtime.callMain(["--wasm-probe"]);
+    };
+}
