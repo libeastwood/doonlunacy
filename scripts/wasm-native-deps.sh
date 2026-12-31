@@ -103,6 +103,7 @@ python)
             --build="$("$root/cpython/config.guess")" \
             --with-build-python="$root/python-host/python" --with-emscripten-target=browser \
             --enable-wasm-pthreads --disable-wasm-dynamic-linking --disable-test-modules \
+            --without-system-libmpdec --without-system-expat \
             --without-ensurepip --disable-shared --prefix=/usr/local
         emmake make -j"$jobs" libpython3.13.a
     )
@@ -110,12 +111,20 @@ python)
     cp -a cpython/Include/. "$prefix/include/python3.13/"
     cp python-wasm/pyconfig.h "$prefix/include/python3.13/"
     cp python-wasm/libpython3.13.a "$prefix/lib/"
+    # CPython's Makefile builds these target archives beside libpython,
+    # rather than incorporating their symbols into libpython itself.
+    # Use distinct names so the graphics SDK cannot overwrite them.
+    cp python-wasm/Modules/_decimal/libmpdec/libmpdec.a "$prefix/lib/libdoon_python_mpdec.a"
+    cp python-wasm/Modules/_hacl/libHacl_Hash_SHA2.a "$prefix/lib/libdoon_python_hacl_sha2.a"
+    cp python-wasm/Modules/expat/libexpat.a "$prefix/lib/libdoon_python_expat.a"
     cp -a cpython/Lib/. "$prefix/lib/python3.13/"
     # Only stdlib source, not host extensions/test data.
     find "$prefix/lib/python3.13" -type d -name __pycache__ -prune -exec rm -rf {} +
     rm -rf "$prefix/lib/python3.13/test" "$prefix/lib/python3.13/idlelib"
     cp cpython/LICENSE "$prefix/lib/python3.13/LICENSE"
-    verify_archive "$prefix/lib/libpython3.13.a"
+    for archive in libpython3.13.a libdoon_python_mpdec.a libdoon_python_hacl_sha2.a libdoon_python_expat.a; do
+        verify_archive "$prefix/lib/$archive"
+    done
     fetch_git boost https://github.com/boostorg/boost.git 199ef13d6034c85232431130142159af3adfce22
     git -C boost submodule update --init --recursive --depth 1 --jobs 4
     # Boost's generic FindPython Development/NumPy discovery fails for the

@@ -8,7 +8,11 @@ function(doon_import_wasm_python prefix)
   get_filename_component(prefix "${prefix}" ABSOLUTE)
   set(headers "${prefix}/include/python3.13")
   set(archive "${prefix}/lib/libpython3.13.a")
-  foreach(path IN ITEMS "${headers}/Python.h" "${headers}/pyconfig.h" "${archive}")
+  set(runtime_archives
+    "${prefix}/lib/libdoon_python_mpdec.a"
+    "${prefix}/lib/libdoon_python_hacl_sha2.a"
+    "${prefix}/lib/libdoon_python_expat.a")
+  foreach(path IN ITEMS "${headers}/Python.h" "${headers}/pyconfig.h" "${archive}" ${runtime_archives})
     if(NOT EXISTS "${path}")
       message(FATAL_ERROR "Missing CPython target input: ${path}")
     endif()
@@ -20,11 +24,14 @@ function(doon_import_wasm_python prefix)
   # The pinned CPython archive includes the built-in zlib and _bz2
   # modules. Carry both Emscripten port dependencies to every consumer,
   # including the final client and the executable ABI probe.
+  # CPython also emits three separate static archives for its bundled
+  # decimal, SHA2 and XML modules. Link them after libpython.
   add_library(Python::Python STATIC IMPORTED GLOBAL)
   set_target_properties(Python::Python PROPERTIES
     IMPORTED_LOCATION "${archive}"
     INTERFACE_INCLUDE_DIRECTORIES "${headers}"
     INTERFACE_COMPILE_OPTIONS "-pthread;-fexceptions"
+    INTERFACE_LINK_LIBRARIES "${runtime_archives}"
     INTERFACE_LINK_OPTIONS "-pthread;-fexceptions;-sUSE_ZLIB=1;-sUSE_BZIP2=1")
   add_library(Python::Module INTERFACE IMPORTED GLOBAL)
   set_target_properties(Python::Module PROPERTIES
@@ -51,6 +58,7 @@ int main() {
     "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/doon-wasm-python-link"
     "${probe}"
     LINK_LIBRARIES Python::Python
+    LINK_OPTIONS "-Wl,--error-limit=0"
     OUTPUT_VARIABLE probe_output)
   if(NOT DOON_WASM_PYTHON_LINK)
     message(FATAL_ERROR "Cannot link pinned wasm32 CPython 3.13.7: ${archive}\n${probe_output}")

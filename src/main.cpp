@@ -34,6 +34,11 @@ int main(int argc, char* argv[])
             if (!boost::filesystem::is_regular_file(
                     "/usr/local/share/games/doonlunacy/python/settings.py"))
                 throw std::runtime_error("Missing packaged game scripts");
+            // These built-in modules require the SDK's separate static
+            // mpdecimal, HACL and vendored Expat archives at link/runtime.
+            boost::python::import("_decimal");
+            boost::python::import("_sha2");
+            boost::python::import("pyexpat");
             const auto json = boost::python::import("json");
             if (boost::python::extract<int>(json.attr("loads")("42"))() != 42)
                 throw std::runtime_error("Target CPython/Boost.Python probe failed");
