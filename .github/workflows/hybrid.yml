@@ -99,7 +99,7 @@ jobs:
       # Only public build inputs and test executables leave this runner.
       # Run with user-supplied data separately, outside Actions.
       - name: Stage native test kit for isolated verification
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/hybrid-10a8516'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/dl12g-live-control'
         shell: bash
         env:
           LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
@@ -128,7 +128,7 @@ jobs:
           tar -C "$kit" -czf "$RUNNER_TEMP/native-tests.tar.gz" REVISION bin lib share
           sha256sum "$RUNNER_TEMP/native-tests.tar.gz"
       - name: Retain public test kit for one day
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/hybrid-10a8516'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/dl12g-live-control'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-tests-${{ github.sha }}
