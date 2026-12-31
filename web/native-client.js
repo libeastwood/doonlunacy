@@ -5,6 +5,37 @@ const status = document.getElementById("status");
 const canvas = document.getElementById("canvas");
 let runtime;
 let started = false;
+const stage = document.getElementById("stage");
+const changeView = document.getElementById("change-view");
+let godotFrame, showingGodot = false;
+
+function createGodotView() {
+    if (godotFrame) return;
+    godotFrame = document.createElement("iframe");
+    godotFrame.id = "godot-view";
+    godotFrame.title = "3D battlefield";
+    godotFrame.tabIndex = -1;
+    godotFrame.src = "godot/index.html?control-native-sdl=1";
+    stage.appendChild(godotFrame);
+    requestAnimationFrame(updateView);
+}
+function updateView() {
+    const state = JSON.parse(DoonNativeObserver.controlState());
+    changeView.disabled = !state.available && !state.requested && !state.owner;
+    changeView.textContent = state.requested || state.owner ? "Return to SDL" : "Switch to 3D";
+    if (state.owner !== showingGodot) {
+        showingGodot = state.owner;
+        stage.classList.toggle("godot", showingGodot);
+        if (showingGodot) godotFrame.focus();
+        else canvas.focus();
+    }
+    requestAnimationFrame(updateView);
+}
+changeView.addEventListener("click", () => {
+    const state = JSON.parse(DoonNativeObserver.controlState());
+    if (state.requested || state.owner) DoonNativeObserver.requestSDL();
+    else DoonNativeObserver.requestHostGodot();
+});
 
 function validate(files) {
     const names = new Set();
@@ -52,6 +83,7 @@ start.addEventListener("click", async () => {
         for (const file of files)
             runtime.FS.writeFile("/DUNE2/" + file.name.toUpperCase(), new Uint8Array(await file.arrayBuffer()));
         status.textContent = "Starting native client.";
+        createGodotView();
         canvas.focus();
         const result = runtime.callMain([]);
         if (typeof result === "number" && result !== 0)

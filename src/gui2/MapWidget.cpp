@@ -831,6 +831,27 @@ void MapWidget::centerMapOn(SPoint tile)
     m_view.y = std::clamp(tile.y - view.h / 2, 0, map->h - view.h);
 }
 
+bool MapWidget::applyExternalView(int x, int y, const std::vector<uint32_t>& ids)
+{
+    auto& game = *GameMan::Instance();
+    const auto* map = game.GetMap();
+    if (!map || x < 0 || y < 0 || x >= map->w || y >= map->h || ids.size() > 64)
+        return false;
+    ObjectMap selection;
+    for (const auto id : ids) {
+        const auto object = game.getObject(id);
+        if (!object || object->getOwner() != game.LocalPlayer() ||
+            !object->getStatus(STATUS_ACTIVE) ||
+            object->getStatus(STATUS_DESTROYED | STATUS_PICKEDUP) ||
+            !object->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE))
+            continue;
+        selection.emplace(id, object);
+    }
+    centerMapOn(SPoint(x, y));
+    replaceSelection(std::move(selection));
+    return true;
+}
+
 const char* MapWidget::cityOverlayName() const
 {
     static constexpr const char* labels[] = {"Map", "Power", "Traffic", "Pollution", "Land value", "Crime", "Population", "Windtraps"};

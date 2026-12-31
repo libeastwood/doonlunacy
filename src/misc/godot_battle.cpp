@@ -1,5 +1,7 @@
 #include "BattleObserver.h"
 #include "BattleOrderCodec.h"
+#include "BattleViewCodec.h"
+#include "gui2/MapWidget.h"
 #include "ObserverMailbox.h"
 #include <chrono>
 #ifdef __EMSCRIPTEN__
@@ -26,6 +28,14 @@ EM_JS(void, webControlAvailable, (int eligible), {
 });
 EM_JS(void, webInvalidateControl, (), {
     try { globalThis.DoonNativeObserver?.nativeInvalidate(); } catch (_) {}
+});
+EM_JS(int, webTakeView, (char* buffer, int capacity), {
+    try {
+        const raw = globalThis.DoonNativeObserver?.nativeTakeView();
+        if (!raw) return 0;
+        stringToUTF8(raw, buffer, capacity);
+        return lengthBytesUTF8(raw);
+    } catch (_) { return 0; }
 });
 EM_JS(int, webTakeOrder, (char* buffer, int capacity), {
     try {
@@ -472,22 +482,66 @@ void BattleObserver::finishFrame() noexcept
 #endif
 }
 
-void BattleObserver::beforeBattleTick(GameMan& game, bool eligible) noexcept
+void BattleObserver::beforeBattleTick(GameMan& game, MapWidget* widget, bool eligible) noexcept
 {
 #ifdef __EMSCRIPTEN__
     webEligible = eligible && game.GetMap() && !game.isCityGame();
-    if (!webEligible || !webOwns) return;
+    if (!webEligible || !webOwns || !widget) return;
+    try {
+        char raw[BattleViewCodec::maxBytes + 1]{};
+        const int size = webTakeView(raw, sizeof(raw));
+        if (size > 0 && size <= int(BattleViewCodec::maxBytes)) {
+            const auto view = BattleViewCodec::decode(std::string_view(raw, size));
+            if (view) widget->applyExternalView(view->x, view->y, view->selection);
+        }
+    } catch (...) { /* Keep native input and simulation intact. */ }
     // Limit work per tick. The text grammar checks numeric ranges; the
     // native game checks object ownership, visibility, bounds and validity.
     for (unsigned i = 0; i < 64; ++i) {
-        char command[BattleOrderCodec::maxCommandBytes + 1]{};
+        char command[BattleViewCodec::maxBytes + 1]{};
         const int size = webTakeOrder(command, sizeof(command));
         if (!size) break;
         bool accepted = false;
         try {
-            if (size > 0 && size <= int(BattleOrderCodec::maxCommandBytes)) {
-                const auto order = BattleOrderCodec::decode(std::string_view(command, size));
-                accepted = order && applyPlayerOrder(game, *order);
+            if (size > 0 && size <= int(BattleViewCodec::maxBytes)) {
+                const std::string_view raw(command, size);
+                auto args = raw;
+                const auto verb = BattleOrderCodec::token(args);
+                if (verb == "move_group") {
+                    int x = -1, y = -1;
+                    auto* map = game.GetMap();
+                    if (BattleOrderCodec::integer(args, x) && BattleOrderCodec::integer(args, y) &&
+                        x >= 0 && y >= 0 && x < map->w * BLOCKSIZE && y < map->h * BLOCKSIZE) {
+                        std::vector<UnitClass*> units;
+                        std::set<uint32_t> unique;
+                        bool valid = true;
+                        while (args.find_first_not_of(" \t\r") != std::string_view::npos) {
+                            uint32_t id;
+                            if (!BattleOrderCodec::integer(args, id) ||
+                                unique.size() >= BattleViewCodec::maxSelection || !unique.insert(id).second) {
+                                valid = false;
+                                break;
+                            }
+                            const auto unit = std::dynamic_pointer_cast<UnitClass>(game.getObject(id));
+                            if (!unit || unit->getOwner() != game.LocalPlayer() || !unit->canPilot()) {
+                                valid = false;
+                                break;
+                            }
+                            units.push_back(unit.get());
+                        }
+                        accepted = valid && !units.empty() &&
+                            moveUnitGroup(*map, SPoint(x / BLOCKSIZE, y / BLOCKSIZE), std::move(units));
+                    }
+                } else if (verb == "cancel_training") {
+                    uint32_t id;
+                    if (BattleOrderCodec::integer(args, id) && BattleOrderCodec::token(args).empty()) {
+                        const auto builder = std::dynamic_pointer_cast<BuilderClass>(game.getObject(id));
+                        accepted = builder && builder->cancelUnitProduction(game.LocalPlayer());
+                    }
+                } else {
+                    const auto order = BattleOrderCodec::decode(raw);
+                    accepted = order && applyPlayerOrder(game, *order);
+                }
             }
         } catch (...) {
             accepted = false;
@@ -496,6 +550,7 @@ void BattleObserver::beforeBattleTick(GameMan& game, bool eligible) noexcept
     }
 #else
     (void)game;
+    (void)widget;
     (void)eligible;
 #endif
 }

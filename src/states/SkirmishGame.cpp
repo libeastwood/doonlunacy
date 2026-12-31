@@ -319,7 +319,7 @@ int SkirmishGameState::Execute(float dt)
 
     // No browser control in demo, city, cockpit, placement or modal states.
     // Apply accepted tactical orders before the existing authoritative tick.
-    BattleObserver::beforeBattleTick(*GameMan::Instance(), !m_drawMenu && !m_demo &&
+    BattleObserver::beforeBattleTick(*GameMan::Instance(), m_drawMenu ? nullptr : m_mapWidget, !m_drawMenu && !m_demo &&
         !m_briefingPending && !cityGame() && m_mapWidget &&
         !m_mapWidget->inCockpit() && !m_mapWidget->isPlacingBuilding());
     const int result = GameMenuState::Execute(dt);

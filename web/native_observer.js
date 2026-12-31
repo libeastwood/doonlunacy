@@ -5,13 +5,14 @@
     let session = 0, active = false, full = true, pending = null;
     let deliveredFull = false, ready = false, available = false;
     let requested = false, owner = false, sequence = 0, inFlight = null;
-    let queue = [], receipts = [], lastResult = null;
+    let queue = [], receipts = [], lastResult = null, view = null;
     const valid = token => active && token === session;
     function revoke() {
         requested = false;
         owner = false;
         available = false;
         queue = [];
+        view = null;
         inFlight = null;
         lastResult = null;
         receipts = [];
@@ -61,12 +62,14 @@
             return true;
         },
         requestSDL() { requested = false; },
+        requestHostGodot() { return bridge.requestGodot(session); },
+        controlState() { return JSON.stringify({available, requested, owner}); },
         owns(token) { return valid(token) && owner; },
         nativeBegin(eligible) {
             if (!eligible || !active || !ready) { revoke(); return false; }
             available = true;
             // Drain previously submitted orders before a requested return.
-            owner = requested || (owner && (queue.length > 0 || inFlight !== null));
+            owner = requested || (owner && (queue.length > 0 || inFlight !== null || view !== null));
             return owner;
         },
         nativeAvailable(eligible) {
@@ -77,11 +80,23 @@
         submit(token, command) {
             if (!valid(token) || !owner || !requested || queue.length >= 64 ||
                 queue.length + receipts.length + Number(inFlight !== null) >= 128 ||
-                typeof command !== "string" || !/^[a-z0-9 \t-]{1,128}$/.test(command))
+                typeof command !== "string" || !/^[a-z0-9 \t-]{1,1024}$/.test(command))
                 return 0;
             const id = ++sequence;
             queue.push({id, command});
             return id;
+        },
+        submitView(token, raw) {
+            if (!valid(token) || !owner || !requested || typeof raw !== "string" ||
+                !/^[0-9 ]{1,1024}$/.test(raw)) return false;
+            view = raw;
+            return true;
+        },
+        nativeTakeView() {
+            if (!owner || view === null) return "";
+            const raw = view;
+            view = null;
+            return raw;
         },
         nativeTake() {
             if (!owner || inFlight !== null || !queue.length) return "";

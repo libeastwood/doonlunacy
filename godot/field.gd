@@ -114,6 +114,7 @@ const BattleTerrain = preload("res://battle_terrain.gd")
 var battle_tiles: BattleTerrain
 var sheets: Dictionary = {}
 var bridge: Node
+var native_web_control := false
 var live := false
 var world_3d := false
 var live_clock := 0.0
@@ -139,20 +140,15 @@ func _ready() -> void:
     if OS.has_feature("web"):
         var window = JavaScriptBridge.get_interface("window")
         if window != null:
-            web_observer = String(window.location.search) == "?observe-native-sdl=1"
+            native_web_control = String(window.location.search) == "?control-native-sdl=1"
+            web_observer = native_web_control or String(window.location.search) == "?observe-native-sdl=1"
     if web_observer:
         live = true
         world_3d = true
-        bridge = preload("res://battle_link.gd").new()
+        bridge = preload("res://web_sdl_observer.gd").new()
+        bridge.name = "WebSDLObserver"
+        set_native_web_input(false)
         add_child(bridge)
-        set_physics_process(false)
-        set_process_input(false)
-        set_process_unhandled_input(false)
-        for layer in get_children():
-            if layer is CanvasLayer: layer.hide()
-        var observer := preload("res://web_sdl_observer.gd").new()
-        observer.name = "WebSDLObserver"
-        add_child(observer)
     elif not observer_folder.is_empty():
         if not program.is_empty() or not observer_folder.is_absolute_path() or not DirAccess.dir_exists_absolute(observer_folder):
             push_error("Use one existing absolute SDL observation directory without --battle-engine")
@@ -619,12 +615,14 @@ func pilotable(a: Dictionary) -> bool:
     return a.kind in ["Trike", "Raider", "Raider Trike", "Harvester"]
 
 func on_mode_pressed() -> void:
+    if native_web_control: return
     if live and mission_result != "Ongoing":
         open_scenario(scenario)
     else:
         toggle_pilot()
 
 func open_scenario(number: int, campaign_house := "") -> void:
+    if native_web_control: return
     var next = load(scene_file_path).instantiate()
     next.world_3d = world_3d
     next.scenario = number
@@ -645,6 +643,7 @@ func show_regions(regions: Array) -> void:
         region_menu.add_child(button)
 
 func toggle_pilot() -> void:
+    if native_web_control: return
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
@@ -682,6 +681,7 @@ func _notification(what: int) -> void:
             toggle_pause()
 
 func toggle_pause() -> void:
+    if native_web_control: return
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
     paused = not paused
     selection_start = null
@@ -694,6 +694,7 @@ func toggle_pause() -> void:
     update_camera()
 
 func handle_campaign_key(event: InputEventKey) -> bool:
+    if native_web_control: return false
     if not event.pressed or event.echo or event.get_modifiers_mask() != 0:
         return false
     if event.keycode == KEY_N and campaign_button.visible:
@@ -736,7 +737,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
-        if event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
+        if not native_web_control and event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
             world_3d = not world_3d
             update_camera()
             viewport.set_input_as_handled()
@@ -1428,6 +1429,38 @@ func update_camera() -> void:
             footprint.scale = Vector3(plan.width * TILE, 1, plan.height * TILE)
             footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
 
+func set_native_web_input(enabled: bool) -> void:
+    set_physics_process(enabled)
+    set_process_input(enabled)
+    set_process_unhandled_input(enabled)
+    selection_start = null
+    selection_box.hide()
+    following = -1
+    if not enabled:
+        placing = -1
+        placement_pending = false
+        footprint.hide()
+    for layer in get_children():
+        if layer is CanvasLayer:
+            layer.visible = enabled
+
+func native_view_payload() -> String:
+    var world: Vector3 = (focus_point + live_origin) / TILE
+    var limit := Vector2i(map_bounds.size / TILE) - Vector2i.ONE
+    var x := clampi(roundi(world.x), 0, maxi(0, limit.x))
+    var y := clampi(roundi(world.z), 0, maxi(0, limit.y))
+    var ids: Array[int] = []
+    if selected >= 0 and selectable(selected):
+        ids.append(selected)
+    for id in group_selection:
+        if ids.size() >= 64: break
+        if selectable(id) and id not in ids:
+            ids.append(id)
+    var words := PackedStringArray([str(x), str(y), str(ids.size())])
+    for id in ids:
+        words.append(str(id))
+    return " ".join(words)
+
 func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
@@ -1499,6 +1532,14 @@ func update_hud() -> void:
 
     if house_menu.visible:
         hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"
+    if native_web_control:
+        pause_button.hide()
+        options_button.hide()
+        checkpoint_controls.hide()
+        campaign_button.hide()
+        region_menu.hide()
+        mode_button.hide()
+        hint.text = "Select / drag • Right click order • WASD pan • Wheel zoom • X stop"
 
 func plan_catalog_changed(plans: Array) -> bool:
     if plans.size() != menu_plans.size():
@@ -1736,7 +1777,7 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
             saved.assign(saved.filter(selectable))
             if saved.is_empty():
                 shortcuts.erase(digit)
-        if selected < 0 and auto_select_pending:
+        if selected < 0 and auto_select_pending and not native_web_control:
             for id in actors:
                 if actors[id].commandable:
                     selected = id
