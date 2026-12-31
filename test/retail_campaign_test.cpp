@@ -1,6 +1,9 @@
+#include "LiveGraphics.h"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <sstream>
+#include <string>
 #include <stdexcept>
 #include <string_view>
 #include <eastwood/Exception.h>
@@ -274,7 +277,7 @@ void checkCity()
     frame();
     auto* settings = Settings::Instance();
     const auto sound = settings->GetSound();
-    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (11 * 22 + 55)) + 55;
+    const int optionsRow = std::min(screen.y / 2 + 36, screen.y - (12 * 22 + 55)) + 55;
     const SPoint soundToggle(screen.x / 2, optionsRow + 2 * 22);
     click(soundToggle);
     require(settings->GetSound() != sound, "in-battle sound setting did not change");
@@ -292,9 +295,12 @@ void checkCity()
     require(active("SkirmishGameState") && game.GetMap() == map &&
             player.getCredits() == creditsBeforeOptions && yard->getStatus(STATUS_SELECTED),
             "leaving options lost the battle, credits or selection");
-    const auto keyPress = [&](SDL_Keycode key, SDL_Keymod modifiers = SDL_KMOD_NONE) {
+    const auto keyPress = [&](SDL_Keycode key, SDL_Keymod modifiers = SDL_KMOD_NONE,
+                              SDL_EventType type = SDL_EVENT_KEY_DOWN, bool repeat = false) {
         SDL_Event event{};
-        event.type = SDL_EVENT_KEY_DOWN;
+        event.type = type;
+        event.key.down = type == SDL_EVENT_KEY_DOWN;
+        event.key.repeat = repeat;
         event.key.key = key;
         event.key.mod = modifiers;
         require(SDL_PushEvent(&event), "could not send battle shortcut");
@@ -303,6 +309,31 @@ void checkCity()
     keyPress(SDLK_F6);
     scroll(planButton, -1);
     const auto pausedBattle = matchStateDigest(game);
+    const auto pausedRng = randomEngine;
+    const auto* battleRoot = Application::Instance()->RootWidget();
+    const auto graphicsKey = LiveGraphics::shortcut();
+    const auto checkBattle = [&](bool expected) {
+        require(LiveGraphics::requested() == expected, "unexpected graphics shortcut state");
+        require(active("SkirmishGameState") && Application::Instance()->RootWidget() == battleRoot &&
+                game.GetMap() == map, "graphics shortcut replaced the battle view");
+        require(yard->getStatus(STATUS_SELECTED), "graphics shortcut lost the selected yard");
+        require(matchStateDigest(game) == pausedBattle && randomEngine == pausedRng,
+                "graphics shortcut changed paused simulation or RNG");
+    };
+    checkBattle(false);
+    for (int i = 0; i < 8; ++i) {
+        const bool enhanced = i % 2 == 0;
+        keyPress(graphicsKey, SDL_KMOD_CTRL);
+        checkBattle(!enhanced);
+        keyPress(graphicsKey, SDL_KMOD_CTRL, SDL_EVENT_KEY_UP);
+        checkBattle(!enhanced);
+        keyPress(graphicsKey);
+        checkBattle(enhanced);
+        keyPress(graphicsKey, SDL_KMOD_NONE, SDL_EVENT_KEY_DOWN, true);
+        checkBattle(enhanced);
+        keyPress(graphicsKey, SDL_KMOD_NONE, SDL_EVENT_KEY_UP);
+        checkBattle(enhanced);
+    }
     frame(2.0f);
     require(matchStateDigest(game) == pausedBattle, "F6 left the battle running");
     keyPress(SDLK_O, SDL_KMOD_CTRL);
@@ -1358,6 +1389,161 @@ int main(int argc, char** argv) try
 {
     Application::Instance()->Init();
     auto& game = *GameMan::Instance();
+    if (argc >= 3 && std::string_view(argv[1]) == "trace") {
+        // Destroy the viewport before Application tears down the renderer and SDL,
+        // including when an assertion throws during the trace.
+        struct TraceCleanup {
+            ~TraceCleanup() {
+                Application::Destroy();
+                Settings::Destroy();
+            }
+        } cleanup;
+        // Godot inherits stdout and may print its banner mid-digest. Keep
+        // machine-readable trace records on a separate, non-shared stream.
+        const char* path = SDL_getenv("DOON_TEST_TRACE_PATH");
+        require(path && *path, "missing private trace path");
+        std::ofstream trace(path);
+        trace.exceptions(std::ios::failbit | std::ios::badbit);
+        const int count = std::stoi(argv[2]);
+        require(count == 4096 && (argc == 3 || argc == 103), "invalid trace schedule");
+        // Test-only city 1 journal, fixed seed and one tax opcode per tick.
+        // Validate the entire input before starting a replay.
+        const char* ordersPath = SDL_getenv("DOON_TEST_ORDERS_PATH");
+        require(ordersPath && *ordersPath, "missing private orders path");
+        const bool recording = argc == 3;
+        constexpr std::string_view header = "DLTAX1\n";
+        std::string orders(count, '.');
+        if (!recording) {
+            std::ifstream input(ordersPath, std::ios::binary);
+            std::string tag(header.size(), ' ');
+            require(input.read(tag.data(), tag.size()) && tag == header &&
+                    input.read(orders.data(), count) && input.peek() == std::char_traits<char>::eof() &&
+                    !input.bad() && orders.find_first_not_of(".+-") == std::string::npos,
+                    "invalid tax order journal");
+        }
+        int next = 3;
+        bool enhanced = false;
+        // Both processes must start from the same simulation RNG state.
+        // The renderer switch schedule uses its own generator in Python.
+        randomEngine.seed(0x444C3330u);
+        require(game.LoadScenario(cityCampaignPath(1), HOUSE_ATREIDES, true, 0, true), "trace scenario");
+        MapWidget map;
+        map.setSize({320,200});
+        const auto yard = localYard(game);
+        map.centerMapOn(yard->getPosition());
+        map.selectLocalStructure(yard->getObjectID());
+        require(map.getSelectedBuilder() == yard && yard->getStatus(STATUS_SELECTED),
+                "trace fixture did not select the construction yard");
+        const auto focus = map.visibleTiles().getPosition();
+        const auto shortcut = LiveGraphics::shortcut();
+        require(shortcut != SDLK_UNKNOWN && !LiveGraphics::requested(), "invalid initial renderer state");
+        const auto* configuredKey = SDL_getenv("DOON_GRAPHICS_KEY");
+        if (!configuredKey || !*configuredKey)
+            require(shortcut == SDLK_F10, "default graphics shortcut is not F10");
+        int selectedTransitions = 0;
+        // Exercise the same global SDL event handler as the native application.
+        // This trace's map is a separate viewport; the interactive city test
+        // separately checks selection in the actual battle root widget.
+        const auto sendKey = [&](SDL_EventType type, bool repeat, SDL_Keymod modifiers, bool expected) {
+            SDL_Event event{};
+            event.type = type;
+            event.key.key = shortcut;
+            event.key.mod = modifiers;
+            event.key.repeat = repeat;
+            event.key.down = type == SDL_EVENT_KEY_DOWN;
+            require(SDL_PushEvent(&event), "could not send graphics shortcut");
+            Application::Instance()->HandleEvents();
+            require(LiveGraphics::requested() == expected, "graphics shortcut state mismatch");
+        };
+        for (int tick = 1; tick <= count; ++tick) {
+            // Both traces perform identical city progress I/O. The schedule
+            // anchors at 255 and 256 guarantee two opposite transitions.
+            const bool checkProgress = tick == 255 || tick == 256;
+            const int mission = tick == 255 ? 2 : 3;
+            const auto difficulty = tick == 255 ? CityDifficulty::Hard : CityDifficulty::Medium;
+            const bool viewBeforeSave = enhanced;
+            if (checkProgress) {
+                require(LiveGraphics::renderedInView() == viewBeforeSave,
+                        "wrong view before city save");
+                saveCityCheckpoint(mission, difficulty);
+            }
+            if (next < argc && tick == std::stoi(argv[next])) {
+                const auto before = matchStateDigest(game);
+                const auto beforeRng = randomEngine;
+                const auto selected = map.getSelectedBuilder();
+                const bool selectedBefore = map.hasSelection();
+                require(selectedBefore && selected == yard && yard->getStatus(STATUS_SELECTED),
+                        "trace fixture lost selection before transition");
+                ++selectedTransitions;
+                // Modifier chords, auto-repeat and release must not toggle.
+                sendKey(SDL_EVENT_KEY_DOWN, false, SDL_KMOD_CTRL, enhanced);
+                sendKey(SDL_EVENT_KEY_UP, false, SDL_KMOD_CTRL, enhanced);
+                enhanced = !enhanced;
+                sendKey(SDL_EVENT_KEY_DOWN, false, SDL_KMOD_NONE, enhanced);
+                sendKey(SDL_EVENT_KEY_DOWN, true, SDL_KMOD_NONE, enhanced);
+                sendKey(SDL_EVENT_KEY_UP, false, SDL_KMOD_NONE, enhanced);
+                ++next;
+                // Allow asynchronous rendering to finish without advancing the game.
+                const auto deadline = SDL_GetTicks() + 12000;
+                do {
+                    map.draw(Application::Instance()->Screen(), {});
+                    require(LiveGraphics::requested() == enhanced, "unexpected renderer fallback");
+                    require(map.hasSelection() == selectedBefore && map.getSelectedBuilder() == selected &&
+                            (!selected || selected->getStatus(STATUS_SELECTED)),
+                            "renderer transition changed selection");
+                    require(map.visibleTiles().getPosition() == focus, "renderer transition moved camera");
+                    if (LiveGraphics::renderedInView() == enhanced) break;
+                    SDL_Delay(5);
+                } while (SDL_GetTicks() < deadline);
+                require(LiveGraphics::renderedInView() == enhanced, "renderer transition timed out");
+                require(randomEngine == beforeRng, "renderer consumed simulation randomness");
+                require(matchStateDigest(game) == before, "presentation changed simulation state");
+                trace << "transition " << tick
+                          << (LiveGraphics::renderedInView() ? " enhanced" : " classic") << '\n';
+            }
+            if (checkProgress || tick == 257) {
+                // At 257 verify the second save survives a further transition.
+                const bool expectedView = argc > 3 ? !viewBeforeSave : false;
+                require(enhanced == expectedView && LiveGraphics::renderedInView() == expectedView,
+                        "wrong view before city progress reload");
+                const auto progress = loadCityProgress();
+                require(progress.mission == mission && progress.difficulty == difficulty,
+                        "city progress lost or stale after reload");
+            }
+            const char opcode = recording ? (tick == 10 ? '+' : tick == 62 ? '-' : '.')
+                                          : orders[tick - 1];
+            if (opcode != '.') {
+                require(applyPlayerOrder(game, {OrderKind::Tax, 0, opcode == '+' ? 1 : -1}),
+                        "tax order rejected");
+                if (recording) orders[tick - 1] = opcode;
+            }
+            game.Update(.04f);
+            const auto beforeDraw = randomEngine;
+            const auto beforeDrawDigest = matchStateDigest(game);
+            const auto selectedBeforeDraw = map.getSelectedBuilder();
+            const bool hadSelection = map.hasSelection();
+            map.draw(Application::Instance()->Screen(), {});
+            require(randomEngine == beforeDraw, "drawing consumed simulation randomness");
+            require(matchStateDigest(game) == beforeDrawDigest, "drawing changed simulation state");
+            require(map.hasSelection() == hadSelection && map.getSelectedBuilder() == selectedBeforeDraw &&
+                    (!selectedBeforeDraw || selectedBeforeDraw->getStatus(STATUS_SELECTED)),
+                    "drawing changed selection");
+            require(LiveGraphics::requested() == enhanced, "renderer changed between switches");
+            require(map.visibleTiles().getPosition() == focus, "camera moved");
+            trace << "digest " << tick << ' ' << matchStateDigest(game) << '\n';
+        }
+        trace.close();
+        require(next == argc && !enhanced, "incomplete switch schedule");
+        require(selectedTransitions == argc - 3, "not every switch exercised a selected object");
+        if (recording) {
+            std::ofstream journal;
+            journal.exceptions(std::ios::badbit | std::ios::failbit);
+            journal.open(ordersPath, std::ios::binary);
+            journal << header << orders;
+            journal.close();
+        }
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "cockpit") {
         checkManualHarvestCockpit();
         checkAircraftCockpit();

@@ -1,4 +1,5 @@
 #include "MusicTrack.h"
+#include "AdlInstruments.h"
 #include <eastwood/XmidiOpl.h>
 #include <eastwood/PakFile.h>
 #include <fstream>
@@ -124,7 +125,9 @@ void campaign(int argc, char** argv)
                 heard = true;
                 break;
             }
-            std::this_thread::sleep_for(milliseconds(2));
+            // Pace the dummy consumer at the device rate. Polling every 2 ms
+            // drains 512 stereo frames over ten times faster than playback.
+            std::this_thread::sleep_for(duration<double>(512.0 / audio::musicSpec.freq));
         }
         if (!heard)
             throw std::runtime_error("Silent campaign music " + name + " #" + argv[i + 1]);
@@ -137,8 +140,34 @@ void campaign(int argc, char** argv)
     std::cout << adlCount << " ADL and " << xmiCount << " XMIDI starts from SOUND.PAK\n";
 }
 
+void checkMissingInstruments()
+{
+    std::string bank(120 + 1024, 0);
+    bank[120] = char(0xe8);
+    bank[121] = 3; // program zero starts at offset 1000
+    const auto mark = [&](int id) { bank.replace(620 + id * 2, 2, 2, char(0xff)); };
+    mark(181);
+    mark(249);
+    const auto original = bank;
+    audio::silenceMissingAdlInstruments(bank);
+    check(bank.size() == original.size() + 11, "missing ADL instruments must share one record");
+    for (int id : {181, 249})
+        check(bank[620 + id * 2] == 0 && bank[621 + id * 2] == 4, "wrong ADL offset");
+    check(bank[original.size() + 5] == 63 && bank[original.size() + 6] == 63,
+          "missing ADL instrument was not muted");
+    const auto normalized = bank;
+    audio::silenceMissingAdlInstruments(bank);
+    check(bank == normalized, "ADL normalization not idempotent");
+    auto compact = original;
+    compact[120] = 0;
+    const auto unchanged = compact;
+    audio::silenceMissingAdlInstruments(compact);
+    check(compact == unchanged, "compact ADL bank modified");
+}
+
 void exercise(int argc, char** argv)
 {
+    checkMissingInstruments();
     SDL::Mixer mixer(audio::musicSpec);
     audio::MusicTrack player(mixer);
     SDL_setenv_unsafe("DOONLUNACY_MIDI", "opl2", 1);

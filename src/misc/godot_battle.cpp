@@ -1,3 +1,6 @@
+#include "BattleObserver.h"
+#include "ObserverMailbox.h"
+#include <chrono>
 #include "Application.h"
 #include "Campaign.h"
 #include "CockpitGeometry.h"
@@ -46,7 +49,7 @@ void emitTexture(std::ostream& out, const Image& image, int frameWidth, bool tra
     bytes.reserve(size.x * size.y * 8);
     for (int y=0; y<size.y; ++y) {
         for (int x=0; x<size.x; ++x) {
-            const auto index = image.getPixel({x,y});
+            const auto index = image.getPixel(UPoint(x, y));
             const auto color = palette[index];
             hexByte(bytes,color.r);
             hexByte(bytes,color.g);
@@ -69,7 +72,7 @@ void emitMmpx(std::ostream& out, const Image& sheet, int width)
         eastwood::Surface tile(width,size.y,8,palette);
         for (int y=0; y<size.y; ++y)
             for (int x=0; x<width; ++x)
-                static_cast<uint8_t*>(tile)[y*tile.pitch()+x] = sheet.getPixel({frame*width+x,y});
+                static_cast<uint8_t*>(tile)[y*tile.pitch()+x] = sheet.getPixel(UPoint(frame*width+x, y));
         const auto scaled = tile.getScaled(eastwood::Mmpx2X);
         for (int y=0; y<scaled.height(); ++y)
             std::copy_n(static_cast<const uint8_t*>(scaled)+y*scaled.pitch(),scaled.width(),
@@ -141,7 +144,7 @@ void spriteGuides()
             int left=frameWidth,right=-1,top=size.y,bottom=-1;
             for (int y=0; y<size.y; ++y)
                 for (int x=0; x<frameWidth; ++x)
-                    if (sheet->getPixel({frame*frameWidth+x,y})) {
+                    if (sheet->getPixel(UPoint(frame*frameWidth+x, y))) {
                         left=std::min(left,x); right=std::max(right,x);
                         top=std::min(top,y); bottom=std::max(bottom,y);
                     }
@@ -204,7 +207,8 @@ void writeBuildPreview(std::ostream& out, GameMan& game, const PlayerOrder& requ
         << yard->canPlaceBuilding(SPoint(request.x, request.y), request.argument) << "],";
 }
 
-void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = nullptr)
+std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* preview,
+                           const SPoint* center = nullptr, const ObjectMap* selection = nullptr)
 {
     auto* map = game.GetMap();
     auto& known = view.known;
@@ -215,31 +219,35 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
     }
     const auto& player = game.LocalPlayer();
     std::ostringstream out;
-    const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
-                         view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
-    out << "{\"credits\":" << player.getCredits() << ",\"spice\":" << player.getStoredSpice()
-        << ",\"quota\":" << game.campaignObjective().quota << ",\"result\":" << std::quoted(result) << ',';
-    out << "\"scenario\":" << view.scenario << ",\"mission\":" << campaignMission(view.scenario) << ',';
-    if (view.outcome == SkirmishOutcome::Victory) {
-        out << "\"regions\":[";
-        bool first = true;
-        for (const auto &region : nextCampaignRegions(view.house, campaignMission(view.scenario))) {
-            if (!first) out << ',';
-            out << '[' << region.number << ',' << region.scenario << ']';
-            first = false;
+    if (center) {
+        out << "{\"center\":[" << center->x << ',' << center->y << "],";
+    } else {
+        const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
+                             view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
+        out << "{\"credits\":" << player.getCredits() << ",\"spice\":" << player.getStoredSpice()
+            << ",\"quota\":" << game.campaignObjective().quota << ",\"result\":" << std::quoted(result) << ',';
+        out << "\"scenario\":" << view.scenario << ",\"mission\":" << campaignMission(view.scenario) << ',';
+        if (view.outcome == SkirmishOutcome::Victory) {
+            out << "\"regions\":[";
+            bool first = true;
+            for (const auto &region : nextCampaignRegions(view.house, campaignMission(view.scenario))) {
+                if (!first) out << ',';
+                out << '[' << region.number << ',' << region.scenario << ']';
+                first = false;
+            }
+            out << "],";
         }
-        out << "],";
+        if (!view.orderFeedback.empty()) {
+            out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
+            view.orderFeedback.clear();
+        }
+        if (preview && view.outcome == SkirmishOutcome::Ongoing) writeBuildPreview(out, game, *preview);
     }
-    if (!view.orderFeedback.empty()) {
-        out << "\"order_feedback\":" << std::quoted(view.orderFeedback) << ',';
-        view.orderFeedback.clear();
-    }
-    if (preview && view.outcome == SkirmishOutcome::Ongoing) writeBuildPreview(out, game, *preview);
     if (!initial) out << "\"tiles\":[";
     bool comma = false;
     for (int y=0; y<map->h; ++y) {
         for (int x=0; x<map->w; ++x) {
-            auto& cell = *map->getCell({x,y});
+            auto& cell = *map->getCell(SPoint(x, y));
             const char code = cell.isExplored(player.getPlayerNumber()) ? terrainCode(cell) : '5';
             const int tile = code=='5' ? 0 : cell.getTile();
             if (!initial && (known[y][x] != code || view.tiles[y][x] != tile)) {
@@ -259,8 +267,10 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
     }
     out << ']';
     if (initial) {
-        out << ',';
-        writeCheckpoint(out);
+        if (!center) {
+            out << ',';
+            writeCheckpoint(out);
+        }
         out << ",\"atlas\":";
         emitTexture(out,*DataCache::Instance()->getGameData("ObjPic_AllTerrain")->getImage(),BLOCKSIZE,false);
         out << ",\"texture_map\":[";
@@ -316,6 +326,13 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
                 << ",\"heading\":" << CockpitGeometry::heading(*obj)
                 << ",\"hostile\":" << (obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE) &&
                                        obj->getOwner().getTeam() != player.getTeam());
+            if (selection) {
+                // Only report the current widget selection on already-visible rows.
+                // Compare identity as well as ID (IDs may be recycled).
+                const auto it = selection->find(id);
+                out << ",\"observer_selected\":" << (it != selection->end() && it->second == obj &&
+                    obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE));
+            }
             if (obj->getOwner() == player && obj->hasAttribute(OBJECT_UNIT | OBJECT_STRUCTURE)) {
                 out << ",\"health\":" << obj->getHealth() << ",\"max_health\":" << obj->maxHealth();
             }
@@ -360,11 +377,53 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
             comma = true;
         }
     }
-    std::cout << out.str() << "],\"sheets\":{" << sheets.str() << "}}" << std::endl;
-}
+    out << "],\"sheets\":{" << sheets.str() << "}}";
+    return out.str();
 }
 
-int main(int argc,char** argv) try
+void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = nullptr)
+{
+    std::cout << encodeSnapshot(game, view, preview) << std::endl;
+}
+
+bool resetObserver = true;
+}
+
+void BattleObserver::reset() noexcept { resetObserver = true; }
+
+void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection) noexcept
+{
+#ifdef __linux__
+    static const bool enabled = std::getenv("DOON_OBSERVER_DIR") != nullptr;
+    if (!enabled || game.isCityGame()) return;
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point next;
+    const auto now = Clock::now();
+    if (now < next) return;
+    next = now + std::chrono::milliseconds(50);
+    try {
+        static Mailbox mailbox(std::getenv("DOON_OBSERVER_DIR"));
+        static BattleView view;
+        static const MapClass* previous = nullptr;
+        const auto* map = game.GetMap();
+        if (!map) return;
+        if (!mailbox.pump([&](bool fresh) {
+            if (fresh || resetObserver || previous != map || int(view.known.size()) != map->h ||
+                view.known.empty() || int(view.known.front().size()) != map->w)
+                view = BattleView{};
+            previous = map;
+            resetObserver = false;
+            const SPoint center(centerX, centerY);
+            return encodeSnapshot(game, view, nullptr, &center, &selection);
+        })) resetObserver = true;
+    } catch (...) {
+        // Never resume a delta chain after an incomplete serialization.
+        resetObserver = true;
+    }
+#endif
+}
+
+int runBattleEngine(int argc,char** argv) try
 {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");

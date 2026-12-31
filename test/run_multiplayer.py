@@ -30,7 +30,8 @@ with tempfile.TemporaryDirectory() as directory:
                 raise RuntimeError("host failed to publish its port")
             time.sleep(.02)
         subprocess.run(command + ["mismatched-guest", str(port), mode], check=True, timeout=15)
-        subprocess.run(command + ["guest", str(port), mode], check=True, timeout=55)
+        # Absolute replay limit, independent of the native per-stall deadline.
+        subprocess.run(command + ["guest", str(port), mode], check=True, timeout=150)
         if host.wait(timeout=115 if mode == "coop-timeout" else 10):
             raise RuntimeError("host failed")
         if read_trace(port.with_suffix(".host")) != read_trace(port.with_suffix(".guest")):

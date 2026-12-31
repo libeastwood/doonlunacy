@@ -1,0 +1,137 @@
+name: Hybrid renderer
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  live-view:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check geometry and reproduce all four models
+        run: |
+          PYTHONPATH=tools python3 test/geometry_orbit_test.py
+          python3 tools/mentat_models.py --glb-dir godot/models
+          git diff --exit-code -- godot/models
+      - name: Fetch pinned Godot and SDL releases
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o godot.zip
+          curl -fLsS --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz -o sdl.tar.gz
+          echo '02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  godot.zip' | sha256sum -c -
+          echo '60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  sdl.tar.gz' | sha256sum -c -
+          unzip -q godot.zip
+          mv Godot_v4.5.1-stable_linux.x86_64 godot4
+          tar -xzf sdl.tar.gz
+      - name: Test headless field
+        run: |
+          "$RUNNER_TEMP/godot4" --headless --path godot --import
+          "$RUNNER_TEMP/godot4" --headless --path godot --script res://tests/field_test.gd
+      - name: Build SDL and live view
+        run: |
+          cmake -S "$RUNNER_TEMP/SDL3-3.4.22" -B build/sdl -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix"
+          cmake --build build/sdl --parallel 4
+          cmake --install build/sdl
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/prefix/lib/pkgconfig"
+          g++ -std=c++23 -DGAME_DIR='"."' -DBUILD_GAME_DIR='"."' -Iinclude src/LiveGraphics.cpp test/live_graphics_test.cpp $(pkg-config --cflags --libs sdl3) -o build/live-view
+      - name: Test fallback, split views and 100 real renderer transitions
+        env:
+          DOON_GODOT_PROJECT: ${{ github.workspace }}/godot
+          LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
+        run: |
+          build/live-view
+          build/live-view --godot "$RUNNER_TEMP/godot4"
+      - name: Install native client build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri g++-14 libsamplerate0-dev libboost-filesystem-dev libboost-python-dev python3-dev
+      - name: Build pinned SDL_mixer, SDL3pp and libeastwood
+        working-directory: ${{ runner.temp }}
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          curl -fLsS --retry 3 https://github.com/libsdl-org/SDL_mixer/releases/download/release-3.2.6/SDL3_mixer-3.2.6.tar.gz -o mixer.tar.gz
+          echo '21ae2d101350e0aae075383c01a51aa5a66f18bf87181fd83df1707926b50569  mixer.tar.gz' | sha256sum -c -
+          mkdir mixer pp eastwood
+          tar -xf mixer.tar.gz -C mixer --strip-components=1
+          git -C pp init -q
+          git -C pp fetch --depth 1 https://github.com/talesm/SDL3pp.git 848ac64b87c3f8ce47195966a9a1aa077df2f7bb
+          git -C pp checkout --detach FETCH_HEAD
+          git -C eastwood init -q
+          git -C eastwood fetch --depth 1 https://github.com/libeastwood/libeastwood.git ffdf5d9d60bb10a178c7c2242424c1602a458fc0
+          git -C eastwood checkout --detach FETCH_HEAD
+          build_dep() {
+            local dep="$1"
+            shift
+            cmake -S "$dep" -B "$dep-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" "$@"
+            cmake --build "$dep-build" --parallel 3
+            cmake --install "$dep-build"
+          }
+          build_dep mixer -DSDLMIXER_VENDORED=OFF -DSDLMIXER_SAMPLES=OFF -DSDLMIXER_TESTS=OFF
+          build_dep pp -DSDL3PP_ENABLE_IMAGE=OFF -DSDL3PP_ENABLE_MIXER=ON
+          test -s "$RUNNER_TEMP/prefix/lib/cmake/SDL3pp/SDL3ppConfig.cmake"
+          build_dep eastwood -DLIBEASTWOOD_BUILD_PYTHON=OFF -DBUILD_TESTING=OFF
+      - name: Build client and run all tests available without retail data
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          PKG_CONFIG_PATH: ${{ runner.temp }}/prefix/lib/pkgconfig
+          LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
+        run: |
+          cmake -S . -B build/client -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" -DPython3_EXECUTABLE=/usr/bin/python3 -DDOONLUNACY_GODOT_EXECUTABLE="$RUNNER_TEMP/godot4" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
+          cmake --build build/client --parallel 3
+          ctest --test-dir build/client --no-tests=error --output-on-failure --timeout 180
+
+      - name: Verify rendered SDL observer pixels with software OpenGL
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          xvfb-run -a python3 test/run_observer.py "$PWD/build/client/src/doonlunacy-observer-test" "$RUNNER_TEMP/godot4" "$PWD/godot" --screen
+
+      # Only public build inputs and test executables leave this runner.
+      # Run with user-supplied data separately, outside Actions.
+      - name: Stage native test kit for isolated verification
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/hybrid-10a8516'
+        shell: bash
+        env:
+          LD_LIBRARY_PATH: ${{ runner.temp }}/prefix/lib
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/native-kit"
+          game="$kit/share/games/doonlunacy"
+          mkdir -p "$kit/bin" "$kit/lib" "$game"
+          git rev-parse HEAD > "$kit/REVISION"
+          test "$(cat "$kit/REVISION")" = "$GITHUB_SHA"
+          git archive HEAD -- python city menu godot test/run_retail_campaign.py \
+            test/run_multiplayer.py test/compare_switch.py test/renderer_switch_vectors.py \
+            test/run_music.py | tar -x -C "$game"
+          for kind in multiplayer retail music; do
+            install -s "build/client/src/doonlunacy-$kind-test" "$kit/bin/"
+          done
+          install -s build/client/src/doonlunacy-godot-battle "$kit/bin/"
+          ldd "$kit"/bin/* > "$RUNNER_TEMP/native-deps.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/native-deps.txt"; then exit 1; fi
+          awk '$2 == "=>" && $1 ~ /^lib(SDL3|eastwood|boost_|enet)/ {print $1, $3}' \
+            "$RUNNER_TEMP/native-deps.txt" | sort -u |
+          while read -r soname file; do
+            install -s "$file" "$kit/lib/$soname"
+          done
+          if find "$kit" -iname '*.pak' -print -quit | grep -q .; then exit 1; fi
+          tar -C "$kit" -czf "$RUNNER_TEMP/native-tests.tar.gz" REVISION bin lib share
+          sha256sum "$RUNNER_TEMP/native-tests.tar.gz"
+      - name: Retain public test kit for one day
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci/hybrid-10a8516'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-tests-${{ github.sha }}
+          path: ${{ runner.temp }}/native-tests.tar.gz
+          if-no-files-found: error
+          retention-days: 1

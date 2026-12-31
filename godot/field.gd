@@ -2,6 +2,18 @@ extends Node3D
 
 const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
+const MESH_VIEW_LIMIT := 36.0
+const LOD_MAP_DETAIL_VIEW := 24.0
+const LOD_COCKPIT_DETAIL_DISTANCE := 18.0
+const SHADOW_VIEW_LIMIT := 30.0
+const SHADOW_DISTANCE := 34.0
+const DETAIL_PART_TOKENS := [
+    "lug nuts", "tread", "cap", "grille slat", "cooling fins",
+    "step bracket", "cupola hatch", "headlamp", "gun sight",
+    "intake louver", "fan blades", "fan hub", "service vent", "ridge cap",
+    "road wheels", "hopper side ribs", "marker light", "collector teeth", "cab slit", "roof vents",
+    "tank bands", "separator caps", "gantry brace", "stack rim", "loading hose",
+]
 var models: Dictionary = {}
 var cockpit_meshes: Dictionary = {}
 var silhouette_material := StandardMaterial3D.new()
@@ -98,11 +110,12 @@ var house_menu := HBoxContainer.new()
 var mission_result := "Ongoing"
 var ring := MeshInstance3D.new()
 var blockers: Array[Rect2] = []
-var battle_tiles: MultiMesh
-var battle_width := 0
+const BattleTerrain = preload("res://battle_terrain.gd")
+var battle_tiles: BattleTerrain
 var sheets: Dictionary = {}
 var bridge: Node
 var live := false
+var world_3d := false
 var live_clock := 0.0
 var live_origin := Vector3.ZERO
 
@@ -111,15 +124,37 @@ func _ready() -> void:
     load_models()
     build_environment()
     build_hud()
+    var observer_folder := ""
     var program := ""
     var launch_house := "atreides"
     for argument in OS.get_cmdline_user_args():
-        if argument.begins_with("--battle-engine="):
+        if argument.begins_with("--observe-sdl="):
+            observer_folder = argument.trim_prefix("--observe-sdl=")
+        elif argument.begins_with("--battle-engine="):
             program = argument.trim_prefix("--battle-engine=")
         elif argument.begins_with("--house="):
             launch_house = argument.trim_prefix("--house=").to_lower()
     if house.is_empty(): house = launch_house
-    if program.is_empty():
+    if not observer_folder.is_empty():
+        if not program.is_empty() or not observer_folder.is_absolute_path() or not DirAccess.dir_exists_absolute(observer_folder):
+            push_error("Use one existing absolute SDL observation directory without --battle-engine")
+            get_tree().quit(2)
+            return
+        live = true
+        world_3d = true
+        # Disconnected command endpoint. The observer has no simulation pipe.
+        bridge = preload("res://battle_link.gd").new()
+        add_child(bridge)
+        set_physics_process(false)
+        set_process_input(false)
+        set_process_unhandled_input(false)
+        for layer in get_children():
+            if layer is CanvasLayer: layer.hide()
+        var observer := preload("res://sdl_observer.gd").new()
+        observer.name = "SDLObserver"
+        observer.folder = observer_folder
+        add_child(observer)
+    elif program.is_empty():
         build_field()
     else:
         live = true
@@ -463,12 +498,60 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
             visual = marker
     body.add_child(visual)
     visual.scale = Vector3.ONE*size
+    var mesh_parts: Array[MeshInstance3D] = []
+    var detail_parts: Array[MeshInstance3D] = []
+    collect_mesh_parts(visual, mesh_parts, detail_parts)
     var actor := {"id":id,"kind":kind,"body":body,"visual":visual,"size":size,"owned":owned,
+        "mesh_parts":mesh_parts,"detail_parts":detail_parts,"lod_tier":-1,
         "route":[],"waypoint":0,"order":null,"stopped":false,"health":3,"max_health":3,"heading":0.0,"gun_ready_at":0.0,
-        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","production_percent":-1,"exit_blocked":false}
+        "building_size":Vector2.ZERO,"commandable":false,"hostile":false,"plans":[],"queued":"","production_percent":-1,"exit_blocked":false,
+        "prev_position":position_3d,"prev_heading":0.0,"wheel_phase":0.0,"drum_phase":0.0,"steer_angle":0.0,"recoil":0.0,"gun_barrel_rest_x":0.0}
+    bind_rig(actor, visual)
     actor.commandable = pilotable(actor)
     actors[id] = actor
     return actor
+
+func bind_rig(actor: Dictionary, visual: Node3D) -> void:
+    var players := visual.find_children("*", "AnimationPlayer", true, false)
+    var anim_player: AnimationPlayer = players[0] as AnimationPlayer if not players.is_empty() else null
+    if anim_player != null:
+        for anim_name in anim_player.get_animation_list():
+            var anim := anim_player.get_animation(anim_name)
+            if anim != null and anim_name in ["idle", "drive"]:
+                anim.loop_mode = Animation.LOOP_LINEAR
+    var rig := {}
+    for joint in ["front_fork", "steering_wheel_axle", "port_rear_wheel_axle", "starboard_rear_wheel_axle",
+                  "gun_turret", "gun_barrel", "port_fan_rotor", "starboard_fan_rotor",
+                  "collector_drum_axle", "loading_crane", "loading_hose_pivot"]:
+        var node := visual.find_child(joint, true, false) as Node3D
+        if node != null:
+            rig[joint] = node
+    var road_wheels: Array[Node3D] = []
+    for idx in range(5):
+        var wheel := visual.find_child("road_wheel_axle_%d" % idx, true, false) as Node3D
+        if wheel != null:
+            road_wheels.append(wheel)
+    if not road_wheels.is_empty():
+        rig["road_wheels"] = road_wheels
+    if rig.has("gun_barrel"):
+        actor.gun_barrel_rest_x = (rig.gun_barrel as Node3D).position.x
+    actor["anim_player"] = anim_player
+    actor["rig"] = rig
+
+func is_detail_part(part_name: String) -> bool:
+    var lower := part_name.to_lower().replace("_", " ")
+    for token in DETAIL_PART_TOKENS:
+        if lower.contains(token):
+            return true
+    return false
+
+func collect_mesh_parts(node: Node, mesh_parts: Array[MeshInstance3D], detail_parts: Array[MeshInstance3D]) -> void:
+    if node is MeshInstance3D:
+        mesh_parts.append(node)
+        if is_detail_part(node.name):
+            detail_parts.append(node)
+    for child in node.get_children():
+        collect_mesh_parts(child, mesh_parts, detail_parts)
 
 func build_field() -> void:
     spawn(1,"Refinery",Vector3(-10,0,0),5.5)
@@ -525,6 +608,7 @@ func on_mode_pressed() -> void:
 
 func open_scenario(number: int, campaign_house := "") -> void:
     var next = load(scene_file_path).instantiate()
+    next.world_3d = world_3d
     next.scenario = number
     next.house = house if campaign_house.is_empty() else campaign_house
     if get_tree().change_scene_to_node(next) != OK:
@@ -634,6 +718,11 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
+        if event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
+            world_3d = not world_3d
+            update_camera()
+            viewport.set_input_as_handled()
+            return
         if (event.keycode == KEY_O and options_button.visible) or (event.keycode == KEY_ESCAPE and options_panel.visible):
             toggle_options()
             viewport.set_input_as_handled()
@@ -914,7 +1003,7 @@ func order_from_radar(fraction: Vector2, attack_ground: bool, target: int) -> vo
 
 func order_at(screen: Vector2, attack_ground: bool) -> void:
     var target := actor_at(screen, true) if live and not attack_ground else -1
-    issue_map_order(ground_at(screen), attack_ground, target)
+    issue_map_order(surface_at(screen), attack_ground, target)
 
 func order_selection() -> Array[int]:
     if not group_selection.is_empty():
@@ -959,7 +1048,7 @@ func selectable(id: int) -> bool:
 func actor_at(screen: Vector2, hostile := false) -> int:
     var nearest := INF
     var hit := -1
-    var ground = ground_at(screen)
+    var ground = surface_at(screen)
     for id in actors:
         var a: Dictionary = actors[id]
         if not (a.hostile if hostile else selectable(id)): continue
@@ -981,11 +1070,29 @@ func actor_at(screen: Vector2, hostile := false) -> int:
             nearest = gap
     return hit
 
+func surface_at(screen: Vector2):
+    if battle_tiles != null:
+        var origin := camera.project_ray_origin(screen)
+        var direction := camera.project_ray_normal(screen)
+        if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+            # Use the same logical viewport as unproject_position, even when
+            # the window is letterboxed and canvas_items scaling is active.
+            var rect := get_viewport().get_visible_rect()
+            var ndc := (screen - rect.position) / rect.size * 2.0 - Vector2.ONE
+            var half_view := camera.get_camera_projection().get_viewport_half_extents()
+            var view := camera.get_camera_transform()
+            origin = view * Vector3(ndc.x * half_view.x, -ndc.y * half_view.y, 0)
+            direction = -view.basis.z
+        var hit = battle_tiles.pick(origin, direction)
+        if hit != null: return hit
+    return ground_at(screen)
+
+# Keep pan and zoom on a constant plane to avoid height-dependent drift.
 func ground_at(screen: Vector2):
     return Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
 
 func tile_at(screen: Vector2):
-    var point = ground_at(screen)
+    var point = surface_at(screen)
     if point == null: return null
     var map_pos: Vector3 = (point + live_origin) / TILE
     return Vector2i(floori(map_pos.x), floori(map_pos.z))
@@ -1087,6 +1194,7 @@ func follow_route(a: Dictionary, distance: float) -> void:
     move_actor(a,direction.limit_length(distance))
 
 func _process(dt: float) -> void:
+    animate_actors(dt)
     if not paused and not live and actors.has(12):
         var p: Vector3 = actors[12].body.position
         if p.distance_to(SPICE)<2.0:
@@ -1097,8 +1205,56 @@ func _process(dt: float) -> void:
             cargo = 0
         update_hud()
 
+func animate_actors(dt: float) -> void:
+    for id in actors:
+        var a: Dictionary = actors[id]
+        var anim_player: AnimationPlayer = a.get("anim_player")
+        if paused:
+            if anim_player != null and anim_player.is_playing():
+                anim_player.pause()
+            continue
+        if a.kind in ["Windtrap", "Refinery"]:
+            if anim_player != null and anim_player.has_animation("idle"):
+                if anim_player.current_animation != "idle" or not anim_player.is_playing():
+                    anim_player.play("idle")
+            continue
+        var rig: Dictionary = a.get("rig", {})
+        if rig.is_empty():
+            continue
+        var delta_pos: Vector3 = a.body.position - a.prev_position
+        var forward := Vector3(cos(a.heading), 0, sin(a.heading))
+        var forward_dist := delta_pos.dot(forward)
+        var angular_vel := wrapf(a.heading - a.prev_heading, -PI, PI) / maxf(dt, 0.001)
+        a.prev_position = a.body.position
+        a.prev_heading = a.heading
+        if a.kind in ["Trike", "Raider", "Raider Trike"]:
+            a.wheel_phase = wrapf(a.wheel_phase + forward_dist * 3.8, -TAU, TAU)
+            for wheel_key in ["port_rear_wheel_axle", "starboard_rear_wheel_axle", "steering_wheel_axle"]:
+                if rig.has(wheel_key):
+                    (rig[wheel_key] as Node3D).rotation.z = -a.wheel_phase
+            if rig.has("front_fork"):
+                var target_steer := clampf(-angular_vel * 0.22, -0.45, 0.45)
+                a.steer_angle = lerpf(a.steer_angle, target_steer, minf(1.0, dt * 10.0))
+                (rig.front_fork as Node3D).rotation.y = a.steer_angle
+            if rig.has("gun_turret"):
+                var target_turret := clampf(-look_offset.x, -0.6, 0.6) if id == pilot else 0.0
+                var turret := rig.gun_turret as Node3D
+                turret.rotation.y = lerpf(turret.rotation.y, target_turret, minf(1.0, dt * 10.0))
+            if rig.has("gun_barrel"):
+                a.recoil = maxf(0.0, a.recoil - dt * 4.5)
+                (rig.gun_barrel as Node3D).position.x = a.gun_barrel_rest_x - a.recoil * 0.06
+        elif a.kind == "Harvester":
+            a.wheel_phase = wrapf(a.wheel_phase + forward_dist * 2.6, -TAU, TAU)
+            if rig.has("road_wheels"):
+                for wheel in rig.road_wheels:
+                    (wheel as Node3D).rotation.z = -a.wheel_phase
+            if rig.has("collector_drum_axle"):
+                a.drum_phase = wrapf(a.drum_phase + (absf(forward_dist) * 4.2 + dt * 1.4), -TAU, TAU)
+                (rig.collector_drum_axle as Node3D).rotation.z = -a.drum_phase
+
 func fire(a: Dictionary) -> void:
     a.gun_ready_at = sim_time + .32
+    a.recoil = 1.0
     var origin: Vector3 = a.body.position+Vector3.UP*.53
     var dir := Vector3(cos(a.heading),0,sin(a.heading))
     var reach := 18.0
@@ -1228,6 +1384,7 @@ func update_camera() -> void:
         ring.scale.z = ring.scale.x
     for id in group_rings.keys():
         if id not in group_selection:
+            group_rings[id].hide()
             group_rings[id].queue_free()
             group_rings.erase(id)
     for id in group_selection:
@@ -1421,7 +1578,7 @@ func show_error(message: String) -> void:
     status.text = message
     mode_button.disabled = true
 
-func apply_snapshot(data: Dictionary) -> void:
+func apply_snapshot(data: Dictionary, observer := false) -> void:
     if data.has("checkpoint"):
         supports_checkpoint = true
         checkpoint = data.checkpoint
@@ -1472,8 +1629,10 @@ func apply_snapshot(data: Dictionary) -> void:
             show_regions(data.get("regions", []))
     var changed_tiles: Array = data.get("tiles", [])
     for tile in changed_tiles:
-        refresh_tile(battle_tiles,int(tile[1])*battle_width+int(tile[0]),int(tile[0]),int(tile[1]),int(tile[2]),int(tile[3]))
-    if not changed_tiles.is_empty(): radar.refresh_terrain()
+        refresh_tile(int(tile[0]), int(tile[1]), int(tile[2]), int(tile[3]))
+    if not changed_tiles.is_empty():
+        battle_tiles.flush()
+        radar.refresh_terrain()
     if not data.has("objects"): return
     build_preview = data.get("build_preview", [])
     var present := {}
@@ -1494,7 +1653,10 @@ func apply_snapshot(data: Dictionary) -> void:
                 if pilot == id and not a.pilotable:
                     toggle_pilot()
             if row[10].has("weapon_ready"):
+                var was_ready := bool(a.get("weapon_ready", false))
                 a.weapon_ready = bool(row[10].weapon_ready)
+                if was_ready and not a.weapon_ready:
+                    a.recoil = 1.0
             else:
                 a.erase("weapon_ready")
             if row[10].has("cargo_capacity"):
@@ -1524,6 +1686,7 @@ func apply_snapshot(data: Dictionary) -> void:
             a.visual.position.y = a.get("flight_height", 0.0)
     for id in actors.keys():
         if present.has(id): continue
+        actors[id].body.hide()
         actors[id].body.queue_free()
         actors.erase(id)
         if id==pilot:
@@ -1533,65 +1696,60 @@ func apply_snapshot(data: Dictionary) -> void:
         if id == selected:
             selected = -1
             auto_select_pending = true
-    group_selection.assign(group_selection.filter(func(id): return actors.has(id) and actors[id].commandable))
-    if group_selection.size() == 1:
-        selected = group_selection.pop_back()
-    for digit in shortcuts.keys():
-        var saved: Array[int] = shortcuts[digit]
-        saved.assign(saved.filter(selectable))
-        if saved.is_empty():
-            shortcuts.erase(digit)
-    if selected < 0 and auto_select_pending:
-        for id in actors:
-            if actors[id].commandable:
-                selected = id
-                auto_select_pending = false
-                focus_point = actors[id].body.position
-                break
+    if observer:
+        # The local client is a mirror, not an independent selection controller.
+        # Visibility is authoritative in the native list of actor rows.
+        selected = -1
+        auto_select_pending = false
+        group_selection.clear()
+        for row in data.objects:
+            var id := int(row[0])
+            if row.size() > 10 and bool(row[10].get("observer_selected", false)) and id not in group_selection:
+                group_selection.append(id)
+        if group_selection.size() == 1:
+            selected = group_selection.pop_back()
+        focus_point = Vector3(data.center[0], 0, data.center[1]) * TILE - live_origin
+    else:
+        group_selection.assign(group_selection.filter(func(id): return actors.has(id) and actors[id].commandable))
+        if group_selection.size() == 1:
+            selected = group_selection.pop_back()
+        for digit in shortcuts.keys():
+            var saved: Array[int] = shortcuts[digit]
+            saved.assign(saved.filter(selectable))
+            if saved.is_empty():
+                shortcuts.erase(digit)
+        if selected < 0 and auto_select_pending:
+            for id in actors:
+                if actors[id].commandable:
+                    selected = id
+                    auto_select_pending = false
+                    focus_point = actors[id].body.position
+                    break
     update_hud()
     update_camera()
 
 func build_battle_terrain(data: Dictionary) -> void:
-    # Each exported tile uses its original terrain class. Unexplored tiles are
-    # masked separately and revealed by the simulation as player units move.
-    var tiles: Array = data.map
-    map_bounds = Rect2(-live_origin.x, -live_origin.z, str(tiles[0]).length() * TILE, tiles.size() * TILE)
-    radar.reset_terrain(Vector2i(str(tiles[0]).length(), tiles.size()))
-    var instance_mesh := BoxMesh.new()
-    instance_mesh.size = Vector3(TILE,.12,TILE)
-    var mat := ShaderMaterial.new()
-    mat.shader = preload("res://battle_tiles.gdshader")
-    mat.set_shader_parameter("atlas",unpack_texture(data.atlas))
-    mat.set_shader_parameter("frames",float(data.atlas[0])/16.0)
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.use_custom_data = true
-    multi.mesh = instance_mesh
-    multi.instance_count = tiles.size()*str(tiles[0]).length()
-    var index := 0
-    for y in tiles.size():
-        var line := str(tiles[y])
-        for x in line.length():
-            var code := line.unicode_at(x)-48
-            refresh_tile(multi,index,x,y,code,int(data.texture_map[y][x]))
-            index+=1
+    var rows: Array = data.map
+    var size := Vector2i(str(rows[0]).length(), rows.size())
+    map_bounds = Rect2(-live_origin.x, -live_origin.z, size.x * TILE, size.y * TILE)
+    radar.reset_terrain(size)
+    if battle_tiles != null:
+        battle_tiles.hide()
+        battle_tiles.queue_free()
+    battle_tiles = BattleTerrain.new()
+    battle_tiles.position = -live_origin
+    add_child(battle_tiles)
+    battle_tiles.initialize(size, TILE, unpack_texture(data.atlas))
+    for y in size.y:
+        var line := str(rows[y])
+        for x in size.x:
+            refresh_tile(x, y, line.unicode_at(x)-48, int(data.texture_map[y][x]))
+    battle_tiles.flush()
     radar.refresh_terrain()
-    battle_tiles = multi
-    battle_width = str(tiles[0]).length()
-    var land := MultiMeshInstance3D.new()
-    land.multimesh = multi
-    land.material_override = mat
-    add_child(land)
 
-func refresh_tile(multi: MultiMesh, index: int, x: int, y: int, code: int, tile_index: int) -> void:
+func refresh_tile(x: int, y: int, code: int, tile_index: int) -> void:
     radar.set_tile(x, y, code)
-    var pos := Vector3((x+.5)*TILE,-.055,(y+.5)*TILE)-live_origin
-    var transform3 := Transform3D(Basis.IDENTITY,pos)
-    if code==2:
-        transform3.basis = transform3.basis.scaled(Vector3(1,7,1))
-        transform3.origin.y += .36
-    multi.set_instance_transform(index,transform3)
-    multi.set_instance_custom_data(index,Color(float(tile_index)/1024.0,1.0 if code==5 else 0.0,0,0))
+    battle_tiles.set_cell(Vector2i(x, y), code, tile_index)
 
 func unpack_texture(row: Array, mipmaps := false) -> ImageTexture:
     var image := Image.create_from_data(int(row[0]),int(row[1]),false,Image.FORMAT_RGBA8,str(row[3]).hex_decode())
@@ -1677,11 +1835,38 @@ func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
         visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     a.cockpit_mesh = true
 
+func has_volumetric_model(a: Dictionary) -> bool:
+    return a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
+        (a.get("cockpit_mesh", false) and a.kind != "Projectile")
+
+func actor_lod_tier(a: Dictionary) -> int:
+    var has_model := has_volumetric_model(a)
+    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or \
+        (has_model and (world_3d or view_size < MESH_VIEW_LIMIT)) or \
+        (world_3d and a.get("cockpit_mesh", false))
+    if not use_mesh:
+        return 2
+    if pilot >= 0:
+        return 0 if camera.position.distance_to(a.body.position) < LOD_COCKPIT_DETAIL_DISTANCE else 1
+    return 0 if view_size < LOD_MAP_DETAIL_VIEW else 1
+
 func update_representation(a: Dictionary) -> void:
     var visible_actor: bool = pilot != a.id
-    var has_model: bool = a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"]
-    var use_mesh: bool = pilot >= 0 or not a.has("sprite") or (has_model and view_size < 36.0)
+    var lod := actor_lod_tier(a)
+    a.lod_tier = lod
+    var use_mesh := lod < 2
     a.visual.visible = visible_actor and use_mesh
+    if a.visual.visible:
+        var show_detail := lod == 0
+        for part in a.get("detail_parts", []):
+            part.visible = show_detail
+        if a.kind != "Projectile":
+            var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (
+                (pilot >= 0 and camera.position.distance_to(a.body.position) < SHADOW_DISTANCE) or
+                (pilot < 0 and view_size < SHADOW_VIEW_LIMIT)
+            ) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            for part in a.get("mesh_parts", []):
+                part.cast_shadow = cast
     if not a.has("sprite"): return
     var sprite: Sprite3D = a.sprite
     sprite.visible = visible_actor and not use_mesh

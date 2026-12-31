@@ -1,3 +1,5 @@
+#include "BattleObserver.h"
+#include "LiveGraphics.h"
 #include <algorithm>
 #include <set>
 #include <stack>
@@ -55,6 +57,7 @@ bool isExplored(MapClass& map, SPoint tile, const PlayerClass& player)
 
 MapWidget::MapWidget(bool allowPilot) : m_allowPilot(allowPilot)
 {
+    BattleObserver::reset();
     m_view = SPoint(0, 0);
     m_edgeScroll = SPoint(0, 0);
     m_mouseButtonDown = false;
@@ -387,6 +390,7 @@ void MapWidget::useControlGroup(std::size_t index, KeyModifiers modifiers)
 
 void MapWidget::resetScenario(SPoint pos)
 {
+    BattleObserver::reset();
     m_overlay = Overlay::None;
     clearSelection();
     for (auto& group : m_controlGroups)
@@ -939,6 +943,8 @@ void MapWidget::draw(Image& dest, SPoint off)
     const int columns = view.w;
     const int rows = view.h;
 
+    BattleObserver::present(*gman, view.x + columns/2, view.y + rows/2, m_selectedList);
+    LiveGraphics::beginView();
     for (int i = 0; i < columns; ++i)
         for (int j = 0; j < rows; ++j)
             m_map->getCell(SPoint(i + m_view.x, j + m_view.y))
@@ -978,6 +984,7 @@ void MapWidget::draw(Image& dest, SPoint off)
 	attributeKeys.pop();
     }
 
+    LiveGraphics::endView();
     drawCityOverlay(dest, off + getPosition(), view);
     for (ObjectMap::const_iterator iter = m_selectedList.begin(); iter != m_selectedList.end(); iter++)
         if ((*iter).second->isOnScreen(Rect(m_view.x*BLOCKSIZE, m_view.y*BLOCKSIZE, w, h)))

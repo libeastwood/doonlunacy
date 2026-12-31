@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include "Application.h"
 #include "CampaignCheckpoint.h"
 #include "GameMan.h"
@@ -8,6 +9,9 @@
 #include "gui2/Container.h"
 #include "states/Multiplayer.h"
 #include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -89,6 +93,42 @@ void setLobbyPort(int x, int menuRow, const std::string &port) {
     app->RootWidget()->handleKeyDown(&enter);
 }
 
+// Each peer closes its private journal before publishing its final result.
+// Compare only the shared turns, never the host's later solo continuation.
+class PeerTurns {
+    std::uint32_t last;
+    std::vector<std::string> rows;
+public:
+    explicit PeerTurns(std::uint32_t initial) : last(initial) {}
+
+    void record(std::uint32_t cycle, std::uint64_t digest) {
+        check(cycle == last + 1, "skipped or repeated peer turn");
+        rows.push_back(std::to_string(cycle) + " " + std::to_string(digest));
+        last = cycle;
+    }
+
+    void publish(const std::filesystem::path& path, bool duel) const {
+        // 15 setup turns, 720 replay turns, then four co-op mission turns.
+        check(rows.size() == (duel ? 735u : 739u), "incomplete shared turn trace");
+        std::ofstream out;
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        out.open(path, std::ios::binary);
+        for (const auto& row : rows) out << row << '\n';
+        out.close();
+    }
+
+    void verify(const std::filesystem::path& path) const {
+        std::ifstream in(path, std::ios::binary);
+        check(in.is_open(), "missing peer turn trace");
+        std::string line;
+        for (const auto& row : rows) {
+            if (!std::getline(in, line) || in.eof() || line != row)
+                throw std::runtime_error("peer trace diverged at cycle " + row.substr(0, row.find(' ')));
+        }
+        check(in.peek() == std::char_traits<char>::eof() && !in.bad(), "invalid peer trace tail");
+    }
+};
+
 void network(const std::string &role, const std::filesystem::path &portFile, std::string_view mode) {
     const bool swapped = mode == "duel-swapped";
     const bool duel = swapped || mode == "duel";
@@ -116,7 +156,10 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         check(port > 0 && port <= 65535, "invalid test port");
         session = MatchSession::join("127.0.0.1", static_cast<uint16_t>(port));
     }
-    const auto timeout = Clock::now() + std::chrono::seconds(45);
+    // The 720-turn replay can take longer than a single peer stall on slow
+    // runners. Renew only on verified progress, never while polling a peer.
+    constexpr auto stallLimit = std::chrono::seconds(45);
+    auto timeout = Clock::now() + stallLimit;
     while (!session->started()) {
         session->poll();
         if (session->inLobby() && !session->localReady())
@@ -130,6 +173,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     }
     check(role != "mismatched-guest", "incompatible guest started the battlefield");
     auto *wire = session.get();
+    PeerTurns turns(wire->cycle());
     Application::Instance()->RootState()->PushState(multiplayerMenu());
     Application::Instance()->RootState()->PushState(new MultiplayerGame(3, std::move(session)));
     render(.001f);
@@ -177,6 +221,9 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         click(SPoint(size.x / 2, size.y / 2), SDL_BUTTON_RIGHT);
     }
     auto* app = Application::Instance();
+    const char* requireView = SDL_getenv("DOON_REQUIRE_VIEW");
+    const bool verifyView = requireView && std::string_view(requireView) == "1";
+    bool sawEnhanced = false;
     auto advanceTurn = [&] {
         const auto turn = wire->cycle();
         // Grant exactly one turn, then pump the network without adding simulation time.
@@ -188,7 +235,13 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
             app->RootState()->Execute(0);
         }
         check(wire->cycle() == turn + 1, "simulation advanced without a peer turn");
-        if (turn % (host ? 7 : 11) == 0) app->RootWidget()->draw(app->Screen(), {});
+        turns.record(wire->cycle(), matchStateDigest(game));
+        timeout = Clock::now() + stallLimit;
+        if (turn % (host ? 7 : 11) == 0) {
+            app->RootWidget()->draw(app->Screen(), {});
+            sawEnhanced |= LiveGraphics::renderedInView();
+            if (!host) check(!sawEnhanced && !LiveGraphics::requested(), "guest left classic mode");
+        }
     };
     // Both request the same pause. A held Space key must not resume a later turn.
     if (duel) {
@@ -204,6 +257,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
     advanceTurn();
     check(Settings::Instance()->GetGameSpeed() == 6, "paused peers did not apply only the host speed");
     const auto frozen = matchStateDigest(game);
+    if (host) LiveGraphics::toggle();
     if (!duel) {
         spaceEvent(SDL_EVENT_KEY_DOWN, true);
         spaceEvent(SDL_EVENT_KEY_UP);
@@ -276,11 +330,14 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 }
                 check(wire->cycle() == turn + 1 && !wire->waitingForPeer(), "wait persisted after recovery");
+                turns.record(wire->cycle(), matchStateDigest(game));
                 continue;
             }
         }
         advanceTurn();
     }
+    if (host && verifyView)
+        check(sawEnhanced && LiveGraphics::requested(), "host did not sustain mixed presentation");
     check(hostCaption().find("Tax 8%") != std::string::npos, "host policy was not applied");
     check(destinations(game, HOUSE_ATREIDES) != original, "move order did not reach the simulation");
     if (duel)
@@ -316,6 +373,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
               "cooperative peers lost the mission or difficulty on advance");
         advanceTurn();
     }
+    turns.publish(portFile.string() + (host ? ".host.turns" : ".guest.turns"), duel);
     std::ofstream(portFile.string() + (host ? ".host" : ".guest"))
         << wire->cycle() << " " << matchStateDigest(game);
     while (!std::filesystem::exists(portFile.string() + (host ? ".guest" : ".host"))) {
@@ -323,6 +381,7 @@ void network(const std::string &role, const std::filesystem::path &portFile, std
         check(Clock::now() < timeout, "peer did not finish");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    turns.verify(portFile.string() + (host ? ".guest.turns" : ".host.turns"));
     if (!duel) {
         const auto sent = portFile.string() + ".sent";
         if (host) {
@@ -716,6 +775,7 @@ void splitScreen(bool swapped) {
     render(.05f);
     check(Settings::Instance()->GetGameSpeed() == oldSpeed + 1, "split-screen speed control did not apply");
     const auto frozen = matchStateDigest(game);
+    LiveGraphics::toggle();
     event(61, SDL_EVENT_MOUSE_BUTTON_DOWN); // Police control in the right pane.
     event(61, SDL_EVENT_MOUSE_BUTTON_UP);
     for (int i = 0; i < 8; ++i) render(.05f);
@@ -867,6 +927,10 @@ void splitScreen(bool swapped) {
 } // namespace
 int main(int argc, char **argv) try {
     Application::Instance()->Init();
+    // A failed assertion must not leave a renderer holding the test output pipe open.
+    struct RendererGuard {
+        ~RendererGuard() { LiveGraphics::shutdown(); }
+    } rendererGuard;
     if (argc == 2 && (std::string_view(argv[1]) == "split" || std::string_view(argv[1]) == "split-swapped"))
         splitScreen(std::string_view(argv[1]) == "split-swapped");
     else if (argc == 4)

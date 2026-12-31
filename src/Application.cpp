@@ -1,3 +1,4 @@
+#include "LiveGraphics.h"
 #include <boost/python.hpp>
 #include <assert.h>
 
@@ -38,6 +39,7 @@ Application::Application() :
 
 Application::~Application()
 {
+    LiveGraphics::shutdown();
     if (m_settingsLoaded)
         Settings::Instance()->save();
 
@@ -321,6 +323,12 @@ void Application::HandleEvents()
         case SDL::EVENT_KEY_DOWN:
         case SDL::EVENT_KEY_UP: {
             KeyInput key{event->key.key, event->key.mod};
+            if (key.sym != SDLK_UNKNOWN && key.sym == LiveGraphics::shortcut() &&
+                !(key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+                if (event->type == SDL::EVENT_KEY_DOWN && !event->key.repeat)
+                    LiveGraphics::toggle();
+                break;
+            }
             if (event->type == SDL::EVENT_KEY_UP)
                 m_rootWidget->handleKeyUp(&key);
             else if (!event->key.repeat) {
