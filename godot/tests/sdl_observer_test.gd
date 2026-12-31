@@ -43,10 +43,16 @@ func run() -> void:
                 push_error("Expected enemy inspection")
                 break
         if OS.get_cmdline_user_args().has("--pixels") and seen in [1, 3]:
-            # Same cell, same atlas, first hidden and then fully exposed.
+            # process_frame precedes Node._process. Another mailbox frame may
+            # already be ready; hold this exact snapshot until it is rendered.
+            observer.set_process(false)
             var pixel: Vector2 = field.camera.unproject_position(Vector3(1, .005, 1))
             await RenderingServer.frame_post_draw
             var image := root.get_texture().get_image()
+            observer.set_process(true)
+            if observer.frames != seen:
+                push_error("Observer advanced during pixel capture")
+                break
             if image == null or image.is_empty() or not Rect2i(Vector2i.ZERO, image.get_size()).has_point(Vector2i(pixel)):
                 push_error("Missing on-screen battlefield")
                 break
@@ -54,7 +60,7 @@ func run() -> void:
             if seen == 1:
                 fog_light = light
             elif light < fog_light + .15:
-                push_error("Revealed tile did not brighten")
+                push_error("Revealed tile did not brighten: %.4f -> %.4f" % [fog_light, light])
                 break
             else:
                 print("SDL observer pixel check passed")
