@@ -1,4 +1,5 @@
 #include "BattleObserver.h"
+#include "BattleOrderCodec.h"
 #include "ObserverMailbox.h"
 #include <chrono>
 #include "Application.h"
@@ -501,22 +502,9 @@ int runBattleEngine(int argc,char** argv) try
             }
             view.orderFeedback = moveUnitGroup(*map, SPoint(x / BLOCKSIZE, y / BLOCKSIZE), std::move(units))
                 ? "group move accepted" : "group move declined";
-        } else if (!pilot && (op=="move" || op=="attack_ground" || op=="attack" || op=="stop" || op=="build" || op=="produce") && in >> id) {
-            PlayerOrder order{OrderKind::Stop, id};
-            if (op=="move" || op=="attack_ground") {
-                order.kind = op=="move" ? OrderKind::Move : OrderKind::ForceAttack;
-                if (!(in >> order.x >> order.y)) continue;
-            } else if (op=="attack") {
-                order.kind = OrderKind::Attack;
-                if (!(in >> order.argument)) continue;
-            } else if (op=="produce") {
-                order.kind = OrderKind::Produce;
-                if (!(in >> order.argument)) continue;
-            } else if (op=="build") {
-                order.kind = OrderKind::Build;
-                if (!(in >> order.x >> order.y >> order.argument)) continue;
-            }
-            view.orderFeedback = op + (applyPlayerOrder(game, order) ? " accepted" : " declined");
+        } else if (!pilot && BattleOrderCodec::kind(op)) {
+            const auto order = BattleOrderCodec::decode(line);
+            view.orderFeedback = op + (order && applyPlayerOrder(game, *order) ? " accepted" : " declined");
         } else if (op=="tick") {
             float dt=0,heading=0;
             int throttle=0,trigger=0;

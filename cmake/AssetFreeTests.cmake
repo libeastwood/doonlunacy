@@ -11,3 +11,7 @@ ADD_TEST(NAME switch-trace-reader COMMAND ${Python3_EXECUTABLE} -B
   ${DOONLUNACY_SOURCE_DIR}/test/test_switch_trace.py)
 ADD_TEST(NAME live-model-catalog COMMAND ${Python3_EXECUTABLE} -B
   ${DOONLUNACY_SOURCE_DIR}/test/test_live_catalog.py)
+
+ADD_EXECUTABLE(doonlunacy-battle-order-codec-test ${DOONLUNACY_SOURCE_DIR}/test/battle_order_codec_test.cpp)
+TARGET_INCLUDE_DIRECTORIES(doonlunacy-battle-order-codec-test PRIVATE ${DOONLUNACY_SOURCE_DIR}/include)
+ADD_TEST(NAME battle-order-codec COMMAND doonlunacy-battle-order-codec-test)
