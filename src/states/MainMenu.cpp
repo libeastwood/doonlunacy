@@ -14,7 +14,6 @@
 #include "states/OptionsMenu.h"
 
 #include <boost/bind.hpp>
-#include <boost/format.hpp>
 
 
 MainMenuState::MainMenuState() : MainMenuBaseState()
