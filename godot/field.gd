@@ -3,7 +3,7 @@ extends Node3D
 const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
 const MESH_VIEW_LIMIT := 36.0
-const LOD_MAP_DETAIL_VIEW := 34.0
+const LOD_MAP_DETAIL_VIEW := 24.0
 const LOD_COCKPIT_DETAIL_DISTANCE := 18.0
 const SHADOW_VIEW_LIMIT := 35.0
 const SHADOW_DISTANCE := 34.0
