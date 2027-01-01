@@ -78,17 +78,63 @@ async function initPersistentConfig() {
         return operation;
     };
 }
-paks.addEventListener("change", () => {
+// Read just the PAK directory in the browser. The native game loads the actual INI.
+function campaigns(buffer, fileSize) {
+    const data = new DataView(buffer);
+    const codes = new Set();
+    const ascii = new TextDecoder("ascii");
+    let limit = data.byteLength;
+    for (let at = 0; at + 4 <= limit;) {
+        const pos = data.getUint32(at, true);
+        if (!pos) return Array.from(codes).sort();
+        if (pos >= fileSize) break;
+        limit = Math.min(limit, pos);
+        at += 4;
+        const start = at;
+        while (at < limit && data.getUint8(at)) ++at;
+        if (at + 5 > limit || at - start > 32) break;
+        const name = ascii.decode(new Uint8Array(buffer, start, at - start)).toUpperCase();
+        const next = data.getUint32(++at, true) || fileSize;
+        if (next <= pos || next > fileSize) break;
+        const match = /^SCEN([AHO]0(?:0[1-9]|1[0-9]|2[0-2]))\.INI$/.exec(name);
+        if (match) codes.add(match[1]);
+    }
+    throw new Error("Invalid SCENARIO.PAK directory");
+}
+const campaign = document.getElementById("campaign");
+let selection = 0;
+paks.addEventListener("change", async () => {
     if (started) return;
-    try { validate(paks.files); start.disabled = false; status.textContent = "Ready to start."; }
-    catch (error) { start.disabled = true; status.textContent = error.message; }
+    const revision = ++selection;
+    start.disabled = campaign.disabled = true;
+    campaign.replaceChildren(new Option("Main menu", ""));
+    try {
+        validate(paks.files);
+        const archive = [...paks.files].find(f => f.name.toUpperCase() === "SCENARIO.PAK");
+        if (archive) {
+            const buffer = await archive.slice(0, 65536).arrayBuffer();
+            if (revision !== selection) return;
+            const names = {A:"Atreides", H:"Harkonnen", O:"Ordos"};
+            const starts = [1,2,5,8,11,14,17,20,22];
+            for (const code of campaigns(buffer, archive.size)) {
+                const mission = starts.filter(n => n <= Number(code.slice(1))).length;
+                campaign.add(new Option(names[code[0]] + " · Mission " + mission + " (" + code + ")", code));
+            }
+            campaign.disabled = campaign.length === 1;
+        }
+        start.disabled = false;
+        status.textContent = "Ready to start.";
+    } catch (error) {
+        if (revision === selection) status.textContent = error.message;
+    }
 });
 start.addEventListener("click", async () => {
     if (started) return;
     const files = [...paks.files];
     started = true;
     start.disabled = true;
-    paks.disabled = true;
+    const code = campaign.value;
+    campaign.disabled = paks.disabled = true;
     try {
         validate(files);
         status.textContent = "Loading native WebAssembly client…";
@@ -100,7 +146,7 @@ start.addEventListener("click", async () => {
         status.textContent = "Starting native client.";
         createGodotView();
         canvas.focus();
-        const result = runtime.callMain([]);
+        const result = runtime.callMain(code ? ["--campaign", code] : []);
         if (typeof result === "number" && result !== 0)
             throw new Error("Native client returned " + result);
     } catch (error) {

@@ -6,6 +6,88 @@ var tiles := {}
 var layout := PackedByteArray()
 var units := PackedByteArray()
 var models := {}
+var views := {}
+var flats := {}
+const STRUCTURES := {
+    "Palace":[11,3,3], "Light Fctry":[12,2,2], "Heavy Fctry":[13,3,2],
+    "Hi-Tech":[14,3,2], "IX":[15,2,2], "WOR":[16,2,2], "Const Yard":[17,2,2],
+    "Barracks":[18,2,2], "Windtrap":[19,2,2], "Starport":[20,3,3],
+    "Refinery":[21,3,2], "Repair":[22,3,2], "Spice Silo":[25,2,2], "Outpost":[26,2,2]
+}
+const HULLS := {"Trike":5, "Raider":5, "Raider Trike":5, "Harvester":10, "Quad":0}
+
+func frames_for(kind: String) -> Array:
+    var first: int = HULLS[kind]
+    if views.has(first): return views[first]
+    var result := []
+    for i in range(5):
+        var pixels := sprite(first+i)
+        if pixels.is_empty(): return []
+        result.append(pixels)
+    var w := 24 if first==10 else 16
+    for i in [3,2,1]:
+        var mirror := PackedByteArray()
+        for y in range(w):
+            for x in range(w): mirror.append(result[i][y*w+w-1-x])
+        result.append(mirror)
+    views[first] = result
+    return result
+
+# Reproject each occupied pixel into all five independent views. A source
+# outline is never enlarged or eroded. Only inferred depth uses the votes.
+func fused_height(frames: Array, facing: int, x: int, y: int, w: int) -> float:
+    if facing > 4:
+        x = w-1-x
+        facing = 8-facing
+    var r := Vector2(x+.5-w*.5,y+.5-w*.5)
+    var sum := 0.0
+    var weight := 0.0
+    for j in range(5):
+        var q := r.rotated((j-facing)*PI/4.0)+Vector2.ONE*(w*.5)
+        var u := floori(q.x)
+        var v := floori(q.y)
+        if u<0 or v<0 or u>=w or v>=w: continue
+        var index: int = frames[j][v*w+u]
+        if index==0: continue
+        var sample_weight := 2.0 if j==mini(facing,8-facing) else 1.0
+        var level := .19
+        if index in [13,122,132,133,134]: level = .095
+        elif index>=144 and index<=150: level = .255
+        sum += sample_weight*level
+        weight += sample_weight
+    return sum/maxf(1.0,weight)
+
+func orient(a: Dictionary) -> void:
+    if not a.has("indexed_team"): return
+    var sector := posmod(roundi(float(a.heading)*4.0/PI)+2,8)
+    if a.get("art_sector",-1) != sector:
+        a.art_sector = sector
+        a.visual.mesh = relief(a.kind,a.indexed_team,sector)
+        if a.has("indexed_width"):
+            a.sheet[0] = flat_view(a.kind,a.indexed_team,sector)
+    # Cancel the parent heading at a source bearing. Interpolate only the residual.
+    a.visual.rotation.y = (sector-2)*PI/4.0
+
+func flat_view(kind: String, team: int, sector: int) -> ImageTexture:
+    var key := "%s:%d:%d"%[kind,team,sector]
+    if flats.has(key): return flats[key]
+    var w := 24 if kind=="Harvester" else 16
+    var raw: PackedByteArray
+    if kind in STRUCTURES:
+        var spec: Array = STRUCTURES[kind]
+        w = spec[1]*16
+        raw = building(spec[0],spec[1],spec[2])
+    else: raw = frames_for(kind)[sector]
+    var img := Image.create(w,int(raw.size()/float(w)),false,Image.FORMAT_RGBA8)
+    for i in range(raw.size()):
+        var code := raw[i]
+        if code == 0: continue
+        if code == 223: code = 169
+        if code >= 144 and code <= 150: code += team-144
+        img.set_pixel(i%w,int(i/float(w)),colors[code])
+    var tex := ImageTexture.create_from_image(img)
+    flats[key] = tex
+    return tex
 
 func read_pak(path: String) -> bool:
     var file := FileAccess.open(path, FileAccess.READ)
@@ -51,9 +133,11 @@ func decode_pak(data: PackedByteArray) -> bool:
         if tag in ["SSET","RPAL","RTBL"]: chunks[tag] = icn.slice(at,at+size)
         at += size + (size & 1)
     if chunks.size() != 3 or chunks.SSET.size() < 8 or chunks.SSET[0] != 0: return false
-    if layout.size() < 46 or units.size() < 4: return false
+    if layout.size() < 54 or units.size() < 4: return false
     for id in range(127,208):
         if tile(id).is_empty(): return false
+    for id in range(5,15):
+        if sprite(id).is_empty(): return false
     return not building(19,2,2).is_empty() and not building(21,3,2).is_empty() and not sprite(7).is_empty() and not sprite(12).is_empty()
 
 func tile(id: int) -> PackedByteArray:
@@ -72,7 +156,7 @@ func tile(id: int) -> PackedByteArray:
 func building(group: int, cols: int, rows: int) -> PackedByteArray:
     var result := PackedByteArray()
     var first := layout.decode_u16(group*2) + 2*cols*rows
-    if first+cols*rows > layout.decode_u16(group*2+2) or (first+cols*rows)*2 > layout.size(): return result
+    if (group+1 < layout.decode_u16(0) and first+cols*rows > layout.decode_u16(group*2+2)) or (first+cols*rows)*2 > layout.size(): return result
     for y in range(rows*16):
         for x in range(cols):
             var frame := tile(layout.decode_u16(2*(first+(y>>4)*cols+x)))
@@ -125,7 +209,7 @@ func sprite(id: int) -> PackedByteArray:
     if at+10 > units.size(): return empty
     var flags := units.decode_u16(at)
     var width := units.decode_u16(at+3)
-    if width != (16 if id==7 else 24) or width != units[at+2]: return empty
+    if width != (16 if id<10 else 24) or width != units[at+2]: return empty
     var end := at+units.decode_u16(at+6)
     var expected := units.decode_u16(at+8)
     var start := at+10+16*(flags&1)
@@ -183,23 +267,22 @@ func quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,ink: Color
     st.set_color(ink)
     for v in [a,b,c,a,c,d]: st.add_vertex(v)
 
-func relief(kind: String, faction: int) -> ArrayMesh:
-    var key := kind+str(faction)
+func relief(kind: String, faction: int, facing := 2) -> ArrayMesh:
+    var key := "%s:%d:%d"%[kind,faction,facing]
     if models.has(key): return models[key]
-    var structure := kind in ["Windtrap","Refinery"]
-    var width := 16
+    var structure := kind in STRUCTURES
+    var width := 24 if kind=="Harvester" else 16
     var pixels: PackedByteArray
-    match kind:
-        "Windtrap":
-            width = 32
-            pixels = building(19,2,2)
-        "Refinery":
-            width = 48
-            pixels = building(21,3,2)
-        "Harvester":
-            width = 24
-            pixels = sprite(12)
-        _: pixels = sprite(7)
+    var frames := []
+    if structure:
+        var spec: Array = STRUCTURES[kind]
+        width = spec[1]*16
+        pixels = building(spec[0],spec[1],spec[2])
+        if pixels.is_empty(): return null
+    else:
+        frames = frames_for(kind)
+        if frames.is_empty(): return null
+        pixels = frames[facing]
     var depth := int(pixels.size()/float(width))
     var heights := PackedFloat32Array()
     var st := SurfaceTool.new()
@@ -215,13 +298,13 @@ func relief(kind: String, faction: int) -> ArrayMesh:
             if index >= 64 and index != 122:
                 if kind == "Windtrap":
                     h = .11 + .15*clampf(1.0-absf(float(y%16)-7.5)/8.0,0,1)
+                elif kind != "Refinery":
+                    h = .09 + .055*colors[index].v
                 else:
                     h = .105 if x>29 else .19
                     if x<25 and y<13: h += .075
         elif index != 0:
-            h = .09 if index in [13,122,132,133,134] else .18
-            if index >= 144 and index <= 150: h = .265
-            if kind=="Harvester" and x>6 and x<17 and y>7 and y<16: h += .07
+            h = fused_height(frames,facing,x,y,width)
         heights.append(h*.67)
     for i in range(pixels.size()):
         var h := heights[i]
@@ -275,15 +358,19 @@ static func team_from_sheet(key: String) -> int:
     return [160,176,144,208,192,128][house_id]
 
 func apply_actor(a: Dictionary,house: String,live := false) -> void:
-    if a.kind not in ["Refinery","Windtrap","Harvester","Trike","Raider","Raider Trike"]: return
+    if a.kind not in STRUCTURES and a.kind not in HULLS: return
     var team := 144 if house=="harkonnen" else (176 if house=="ordos" else 160)
     if live:
         team = team_from_sheet(str(a.get("indexed_sheet_key", "")))
         if team < 0: return
     elif not a.owned:
         team = 160 if team==144 else 144
+    var movable: bool = a.kind in HULLS
+    var sector := posmod(roundi(float(a.heading)*4.0/PI)+2,8) if movable else 2
+    var mesh := relief(a.kind,team,sector)
+    if mesh == null: return
     var part := MeshInstance3D.new()
-    part.mesh = relief(a.kind,team)
+    part.mesh = mesh
     part.scale = Vector3.ONE*a.size
     a.body.add_child(part)
     if not a.has("indexed_art"):
@@ -298,28 +385,12 @@ func apply_actor(a: Dictionary,house: String,live := false) -> void:
     a.detail_parts = []
 
     if not live and a.has("sprite"):
-        var w := 16
-        var raw: PackedByteArray
-        match a.kind:
-            "Windtrap":
-                w = 32
-                raw = building(19,2,2)
-            "Refinery":
-                w = 48
-                raw = building(21,3,2)
-            "Harvester":
-                w = 24
-                raw = sprite(12)
-            _: raw = sprite(7)
-        var img := Image.create(w,int(raw.size()/float(w)),false,Image.FORMAT_RGBA8)
-        for i in range(raw.size()):
-            var code := raw[i]
-            if code == 0: continue
-            if code == 223: code = 169
-            if code >= 144 and code <= 150: code += team-144
-            img.set_pixel(i%w,int(i/float(w)),colors[code])
-        var tex := ImageTexture.create_from_image(img)
+        var tex := flat_view(a.kind,team,sector)
         a.sprite.hframes = 1
         a.sprite.texture = tex
         a.sheet = [tex,1,null]
-        a["indexed_width"] = w
+        a["indexed_width"] = tex.get_width()
+    if movable:
+        a["indexed_team"] = team
+        a["art_sector"] = sector
+        orient(a)

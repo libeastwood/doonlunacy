@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL_main.h>
 
+#include "Campaign.h"
 #include "Application.h"
 #include "Settings.h"
 #include "ResMan.h"
@@ -57,8 +58,23 @@ int main(int argc, char* argv[])
         }
 #endif
         const bool forceDemo = argc == 2 && std::string(argv[1]) == "--demo";
-        if (argc > 1 && !forceDemo)
-            throw std::invalid_argument("Usage: doonlunacy [--demo]");
+        int scenario = 0;
+        HOUSETYPE house = HOUSE_ATREIDES;
+        if (argc == 3 && std::string(argv[1]) == "--campaign") {
+            const std::string code(argv[2]);
+            if (code.size() != 4 || code.find_first_not_of("0123456789", 1) != std::string::npos)
+                throw std::invalid_argument("Expected a scenario code such as A001");
+            switch (code.front()) {
+                case 'A': house = HOUSE_ATREIDES; break;
+                case 'O': house = HOUSE_ORDOS; break;
+                case 'H': house = HOUSE_HARKONNEN; break;
+                default: throw std::invalid_argument("Unknown campaign house");
+            }
+            scenario = std::stoi(code.substr(1));
+            if (!campaignMission(scenario))
+                throw std::invalid_argument("Campaign scenario out of range");
+        } else if (argc > 1 && !forceDemo)
+            throw std::invalid_argument("Usage: doonlunacy [--demo | --campaign A001]");
 
         auto* app = Application::Instance();
         app->Init();
@@ -67,11 +83,15 @@ int main(int argc, char* argv[])
         if (forceDemo && !hasDemo)
             throw std::runtime_error("The demo scenario SCENA999.INI is missing from DUNE.PAK");
 
-        if (hasDemo && (forceDemo || !ResMan::Instance()->exists("SCENARIO:SCENA001.INI")))
+        if (scenario) {
+            if (!ResMan::Instance()->exists(campaignScenarioPath(house, scenario)))
+                throw std::runtime_error("Selected mission missing from SCENARIO.PAK");
+            root->PushState(new SkirmishGameState(house, scenario, SkirmishGameState::Mode::Campaign));
+        } else if (hasDemo && (forceDemo || !ResMan::Instance()->exists("SCENARIO:SCENA001.INI")))
             root->PushState(new SkirmishGameState());
         else
             root->PushState(new MainMenuState());
-        if (!forceDemo && Settings::Instance()->GetPlayIntro())
+        if (!scenario && !forceDemo && Settings::Instance()->GetPlayIntro())
             root->PushState(new CutSceneState("intro"));
         app->Run();
 #ifdef __EMSCRIPTEN__

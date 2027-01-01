@@ -1964,7 +1964,7 @@ func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
     a.cockpit_mesh = true
 
 func has_volumetric_model(a: Dictionary) -> bool:
-    return a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
+    return a.get("indexed_art",false) or a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
         (a.get("cockpit_mesh", false) and a.kind != "Projectile")
 
 func actor_lod_tier(a: Dictionary) -> int:
@@ -1979,6 +1979,7 @@ func actor_lod_tier(a: Dictionary) -> int:
     return 0 if view_size < LOD_MAP_DETAIL_VIEW else 1
 
 func update_representation(a: Dictionary) -> void:
+    if indexed_art != null and a.has("indexed_team"): indexed_art.orient(a)
     var visible_actor: bool = pilot != a.id
     var lod := actor_lod_tier(a)
     a.lod_tier = lod
@@ -2013,7 +2014,7 @@ func update_representation(a: Dictionary) -> void:
     var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
     sprite.frame = clampi(map_frame,0,sprite.hframes-1)
     if a.has("indexed_width") and a.building_size == Vector2.ZERO:
-        sprite.global_rotation = Vector3(-PI/2,-a.heading,0)
+        sprite.global_rotation = Vector3(-PI/2, a.visual.rotation.y - a.heading,0)
 
 # Presentation-only. DUNE.PAK stays on the player's device.
 # Read only the file already chosen by the player in the same-origin SDL host.
