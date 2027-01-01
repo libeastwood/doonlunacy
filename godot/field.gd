@@ -206,6 +206,7 @@ func load_models() -> void:
         if model == null:
             push_error("Unable to read model %s" % path)
             model = Node3D.new()
+        add_field_parts(model, asset)
         templates.add_child(model)
         models[asset] = model
 
@@ -2146,3 +2147,41 @@ func sprite_paint(image: Image) -> Dictionary:
                 top[channel] = count
                 inks[channel] = pixel
     return inks
+
+# Model-space trim. Build once per GLB template and share meshes on duplication.
+func field_part(parent: Node3D, label: String, centre: Vector3, dimensions: Vector3) -> void:
+    var piece := MeshInstance3D.new()
+    var block := BoxMesh.new()
+    block.size = dimensions
+    piece.mesh = block
+    piece.position = centre
+    piece.name = label
+    parent.add_child(piece, true)
+
+func add_field_parts(model: Node3D, asset: String) -> void:
+    match asset:
+        "harvester":
+            field_part(model, "cab glass", Vector3(.24,.659,-.23), Vector3(.222,.088,.226))
+            field_part(model, "sunshield", Vector3(.219,.715,-.23), Vector3(.214,.028,.26))
+            field_part(model, "hopper intake", Vector3(-.217,.596,.036), Vector3(.512,.027,.56))
+            for side in [-1, 1]:
+                field_part(model, "steel pipe rail", Vector3(-.21,.618,.036+side*.294), Vector3(.57,.055,.041))
+                field_part(model, "track shoulder", Vector3(-.034,.245,side*.468), Vector3(1.05,.128,.081))
+            for i in range(5):
+                field_part(model, "grille slat deck", Vector3(-.419+i*.10,.627,.036), Vector3(.036,.039,.53))
+            field_part(model, "forward grille", Vector3(.596,.289,0), Vector3(.05,.102,.63))
+            field_part(model, "warning lamp", Vector3(.16,.741,-.23), Vector3(.043,.036,.051))
+        "trike":
+            for side in [-1, 1]:
+                field_part(model, "exhaust pipe", Vector3(-.31,.326,side*.242), Vector3(.305,.061,.043))
+                field_part(model, "marker light", Vector3(-.451,.326,side*.242), Vector3(.033,.064,.052))
+        "windtrap":
+            for side in [-1, 1]:
+                field_part(model, "intake bank", Vector3(-.094,.478,side*.228), Vector3(.32,.047,.115))
+                for i in range(4):
+                    field_part(model, "grille slat rail", Vector3(-.214+i*.08,.51,side*.228), Vector3(.021,.024,.129))
+        "refinery":
+            field_part(model, "control glass", Vector3(.076,.538,0), Vector3(.184,.074,.184))
+            field_part(model, "control roof", Vector3(.076,.59,0), Vector3(.218,.035,.213))
+            for side in [-1, 1]:
+                field_part(model, "stack marker light", Vector3(.076,.622,side*.082), Vector3(.025,.033,.025))
