@@ -3,9 +3,9 @@ extends Node3D
 const CAMPAIGN_HOUSES := ["atreides", "ordos", "harkonnen"]
 const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
 const MESH_VIEW_LIMIT := 36.0
-const LOD_MAP_DETAIL_VIEW := 24.0
+const LOD_MAP_DETAIL_VIEW := 34.0
 const LOD_COCKPIT_DETAIL_DISTANCE := 18.0
-const SHADOW_VIEW_LIMIT := 30.0
+const SHADOW_VIEW_LIMIT := 35.0
 const SHADOW_DISTANCE := 34.0
 const DETAIL_PART_TOKENS := [
     "lug nuts", "tread", "cap", "grille slat", "cooling fins",
@@ -124,6 +124,9 @@ func _ready() -> void:
     settings.load(settings_path)
     load_models()
     build_environment()
+    get_window().files_dropped.connect(apply_field_palette)
+    if FileAccess.file_exists("user://DUNE.PAK"):
+        apply_field_palette(PackedStringArray(["user://DUNE.PAK"]))
     build_hud()
     var observer_folder := ""
     var program := ""
@@ -236,7 +239,7 @@ func build_environment() -> void:
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color("#f2d9bc")
-    env.ambient_light_energy = .52
+    env.ambient_light_energy = .39
     env.fog_enabled = true
     env.fog_light_color = Color("#d5b491")
     env.fog_density = .0035
@@ -246,9 +249,9 @@ func build_environment() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-43, -49, 0)
     sun.light_color = Color("#fff0d1")
-    sun.light_energy = 1.65
+    sun.light_energy = .82
     sun.shadow_enabled = true
-    sun.shadow_opacity = .45
+    sun.shadow_opacity = .72
     sun.directional_shadow_max_distance = 85
     add_child(sun)
     var plane := PlaneMesh.new()
@@ -511,6 +514,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
             marker.material_override = material(Color("#88776b") if owned else Color("#984a34"))
             visual = marker
     body.add_child(visual)
+    paint_field_model(visual, kind, owned)
     visual.scale = Vector3.ONE*size
     var mesh_parts: Array[MeshInstance3D] = []
     var detail_parts: Array[MeshInstance3D] = []
@@ -1255,6 +1259,7 @@ func animate_actors(dt: float) -> void:
         var rig: Dictionary = a.get("rig", {})
         if rig.is_empty():
             continue
+        stamp_field_tracks(a)
         var delta_pos: Vector3 = a.body.position - a.prev_position
         var forward := Vector3(cos(a.heading), 0, sin(a.heading))
         var forward_dist := delta_pos.dot(forward)
@@ -1725,6 +1730,8 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
             attach_sprite(a,str(row[7]))
             attach_cockpit_mesh(a, str(row[7]))
         else: a = actors[id]
+        if a.owned != bool(row[6]):
+            paint_field_model(a.visual, a.kind, bool(row[6]))
         a.owned = bool(row[6])
         if row.size() > 10:
             if row[10].has("pilotable"):
@@ -1978,3 +1985,131 @@ func update_representation(a: Dictionary) -> void:
     sprite.global_rotation = Vector3(-PI/2,0,0)
     var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
     sprite.frame = clampi(map_frame,0,sprite.hframes-1)
+
+# Presentation-only. DUNE.PAK stays on the player's device.
+var field_palette := PackedColorArray()
+var field_finishes := {}
+var field_grit: ImageTexture
+
+func finish_grit() -> ImageTexture:
+    if field_grit == null:
+        var pixels := Image.create(64, 64, true, Image.FORMAT_RGB8)
+        var grain := RandomNumberGenerator.new()
+        grain.seed = 1037
+        for y in range(64):
+            for x in range(64):
+                var value := grain.randf_range(.84, 1.0)
+                pixels.set_pixel(x, y, Color(value, value, value) if grain.randf() > .045 else Color(.68, .57, .45))
+        pixels.generate_mipmaps()
+        field_grit = ImageTexture.create_from_image(pixels)
+    return field_grit
+var trail_pool: Array[MeshInstance3D] = []
+var trail_head := 0
+
+func read_field_palette(path: String) -> bool:
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null or file.get_length() < 768 or file.get_length() > 33554432:
+        return false
+    var data := file.get_buffer(file.get_length())
+    var start := 0
+    if data.size() != 768:
+        var cursor := 0
+        var limit := mini(data.size(), 65536)
+        while cursor + 4 <= limit:
+            var offset := data.decode_u32(cursor)
+            if offset == 0 or offset > data.size(): return false
+            limit = mini(limit, offset)
+            cursor += 4
+            var end := data.find(0, cursor)
+            if end < cursor or end >= limit or end - cursor > 32: return false
+            if data.slice(cursor, end).get_string_from_ascii().to_upper() == "IBM.PAL":
+                if end + 5 > limit: return false
+                var after := data.decode_u32(end + 1)
+                if after == 0: after = data.size()
+                if after > data.size() or after - offset != 768: return false
+                start = offset
+                break
+            cursor = end + 1
+        if start == 0: return false
+    var colors := PackedColorArray()
+    for i in range(start, start + 768, 3):
+        if maxi(data[i], maxi(data[i+1], data[i+2])) > 63: return false
+        colors.append(Color(data[i]/63.0, data[i+1]/63.0, data[i+2]/63.0))
+    field_palette = colors
+    return true
+
+func field_ink(index: int, fallback: String) -> Color:
+    return field_palette[index] if field_palette.size() == 256 else Color(fallback)
+
+func apply_field_palette(paths: PackedStringArray) -> void:
+    for path in paths:
+        if path.get_file().to_upper() not in ["DUNE.PAK", "IBM.PAL"]: continue
+        if not read_field_palette(path): continue
+        field_finishes.clear()
+        for a in actors.values():
+            paint_field_model(a.visual, a.kind, a.owned)
+        var sand_mat := terrain.material_override as ShaderMaterial
+        if sand_mat != null and sand_mat.shader == SAND:
+            sand_mat.set_shader_parameter("sand", field_palette[34])
+            sand_mat.set_shader_parameter("dark_sand", field_palette[40])
+        return
+
+func paint_field_model(root: Node3D, kind: String, owned: bool) -> void:
+    if kind not in ["Trike","Raider","Raider Trike","Harvester","Refinery","Windtrap"]: return
+    var stripe := field_ink(169, "#345bca")
+    if house == "ordos": stripe = field_ink(177, "#389448")
+    if house == "harkonnen": stripe = field_ink(144, "#c32622")
+    if not owned: stripe = field_ink(144, "#c32622") if house != "harkonnen" else field_ink(169, "#345bca")
+    for part in root.find_children("*", "MeshInstance3D", true, false):
+        var label := str(part.name).to_lower().replace("_"," ")
+        var tone := field_ink(22, "#938671")
+        var metal := false
+        if label.contains("wheel") or label.contains("tire") or label.contains("tread") or label.contains("track"):
+            tone = field_ink(133, "#26222b")
+        elif label.contains("glass") or label.contains("slit") or label.contains("window") or label.contains("intake"):
+            tone = field_ink(162, "#182741")
+        elif label.contains("lamp") or label.contains("light"):
+            tone = field_ink(108, "#ffc349")
+        elif label.contains("fins") or label.contains("stacks") or label.contains("fan") or label.contains("barrel") or label.contains("grille") or label.contains("pipe") or label.contains("vent") or label.contains("drum") or label.contains("brace"):
+            tone = field_ink(131, "#504f59")
+            metal = true
+        elif label.contains("foundation") or label.contains("base") or label.contains("slab") or label.contains("pad"):
+            tone = field_ink(140, "#745844")
+        elif label.contains("housing") or label.contains("guards") or label.contains("columns") or label.contains("roof") or label.contains("tank") or label.contains("hull") or label.contains("body") or label.contains("cab") or label.contains("band") or label.contains("turret") or label.contains("panel") or label.contains("hopper") or label.contains("fender"):
+            tone = stripe
+        var key := tone.to_html() + str(metal)
+        if not field_finishes.has(key):
+            var finish := material(tone)
+            finish.albedo_texture = finish_grit()
+            finish.uv1_triplanar = true
+            finish.uv1_scale = Vector3.ONE * 1.8
+            finish.metallic = .48 if metal else .08
+            finish.roughness = .46 if metal else .82
+            field_finishes[key] = finish
+        part.material_override = field_finishes[key]
+
+func stamp_field_tracks(a: Dictionary) -> void:
+    if live or a.kind not in ["Trike","Raider Trike","Harvester"]: return
+    var now: Vector3 = a.body.position
+    var last: Vector3 = a.get("last_print", now)
+    if not a.has("last_print"): a.last_print = now
+    var distance := last.distance_to(now)
+    if distance < .36: return
+    a.last_print = now
+    if distance > 1.5: return
+    var lateral := Vector3.UP.cross(now - last).normalized()
+    for side in [-1, 1]:
+        if trail_pool.size() < 192:
+            var mark := MeshInstance3D.new()
+            var strip := PlaneMesh.new()
+            strip.size = Vector2.ONE
+            mark.mesh = strip
+            mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            mark.material_override = material(field_ink(40, "#a97740"))
+            add_child(mark)
+            trail_pool.append(mark)
+        var print_mesh := trail_pool[trail_head]
+        trail_head = (trail_head + 1) % 192
+        print_mesh.position = (last + now)*.5 + lateral*float(side)*a.size*.27 + Vector3.UP*.014
+        print_mesh.rotation.y = atan2(now.x-last.x, now.z-last.z)
+        print_mesh.scale = Vector3(.17 if a.kind == "Harvester" else .075, 1, distance*.88)
