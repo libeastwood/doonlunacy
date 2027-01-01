@@ -1730,14 +1730,28 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
         var a: Dictionary
         if not actors.has(id):
             a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
+            a["indexed_sheet_key"] = str(row[7])
             attach_sprite(a,str(row[7]))
             attach_cockpit_mesh(a, str(row[7]))
             if indexed_art != null: indexed_art.apply_actor(a, house, live)
-        else: a = actors[id]
-        if a.owned != bool(row[6]):
-            paint_field_model(a.visual, a.kind, bool(row[6]))
-            a.owned = bool(row[6])
-            if indexed_art != null: indexed_art.apply_actor(a, house, live)
+        else:
+            a = actors[id]
+            var sheet_key := str(row[7])
+            var sheet_changed: bool = sheet_key != a.get("indexed_sheet_key", "")
+            var ownership_changed: bool = a.owned != bool(row[6])
+            a["indexed_sheet_key"] = sheet_key
+            if ownership_changed:
+                paint_field_model(a.visual, a.kind, bool(row[6]))
+                a.owned = bool(row[6])
+            if sheet_changed and indexed_art != null and sheets.has(sheet_key):
+                if a.has("sprite"):
+                    a.sheet = sheets[sheet_key]
+                    a.sprite.texture = a.sheet[0]
+                    a.sprite.hframes = a.sheet[1]
+                else:
+                    attach_sprite(a, sheet_key)
+            if indexed_art != null and (sheet_changed or ownership_changed):
+                indexed_art.apply_actor(a, house, live)
         if row.size() > 10:
             if row[10].has("pilotable"):
                 a.pilotable = bool(row[10].pilotable)

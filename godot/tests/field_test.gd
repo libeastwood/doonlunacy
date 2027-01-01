@@ -1341,6 +1341,14 @@ func check_volumetric_rigs(field) -> void:
             "Windtrap fan rotor did not animate")
 
 func run() -> void:
+    var indexed = preload("res://indexed_art.gd")
+    var expected_teams := [160,176,144,208,192,128]
+    for house_id in expected_teams.size():
+        check(indexed.team_from_sheet("Trike#%d" % house_id) == expected_teams[house_id],
+            "Indexed relief did not preserve native house palette %d" % house_id)
+    for invalid in ["Trike", "Trike#", "Trike#x", "Trike#-1", "Trike#6", "Trike#1x"]:
+        check(indexed.team_from_sheet(invalid) == -1,
+            "Invalid native sheet key must not silently assign a house")
     var field = load("res://field.tscn").instantiate()
     field.settings_path = "user://test-controls-%d.cfg" % OS.get_process_id()
     root.add_child(field)

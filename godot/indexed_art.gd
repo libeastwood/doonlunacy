@@ -262,10 +262,26 @@ func install(field: Node) -> void:
         field.terrain.material_override = field_surface()
     for a in field.actors.values(): apply_actor(a,field.house,field.live)
 
+# Snapshot sheet keys end in the actual native HOUSETYPE, not the
+# observer's selected house or the actor's local ownership flag.
+# Order and palette indices match include/houses.h and include/Colours.h.
+static func team_from_sheet(key: String) -> int:
+    var separator := key.rfind("#")
+    if separator < 0: return -1
+    var suffix := key.substr(separator + 1)
+    if not suffix.is_valid_int(): return -1
+    var house_id := suffix.to_int()
+    if house_id < 0 or house_id >= 6: return -1
+    return [160,176,144,208,192,128][house_id]
+
 func apply_actor(a: Dictionary,house: String,live := false) -> void:
     if a.kind not in ["Refinery","Windtrap","Harvester","Trike","Raider","Raider Trike"]: return
     var team := 144 if house=="harkonnen" else (176 if house=="ordos" else 160)
-    if not a.owned: team = 160 if team==144 else 144
+    if live:
+        team = team_from_sheet(str(a.get("indexed_sheet_key", "")))
+        if team < 0: return
+    elif not a.owned:
+        team = 160 if team==144 else 144
     var part := MeshInstance3D.new()
     part.mesh = relief(a.kind,team)
     part.scale = Vector3.ONE*a.size
@@ -274,6 +290,7 @@ func apply_actor(a: Dictionary,house: String,live := false) -> void:
         a["original_visual"] = a.visual
         a.original_visual.hide()
     else:
+        a.visual.hide()
         a.visual.queue_free()
     a["indexed_art"] = true
     a.visual = part
