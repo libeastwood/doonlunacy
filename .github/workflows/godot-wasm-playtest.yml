@@ -114,6 +114,22 @@ jobs:
               await expectState(2, 'running');
               console.log('Verified Web field pause and resume', states);
               await page.screenshot({path:process.env.RUNNER_TEMP + '/wasm-smoke.png'});
+              // Exercise normal game controls and capture the rendered canvas at tactical zoom.
+              await page.keyboard.press('Home');
+              for (let step = 0; step < 7; ++step) await page.keyboard.press('PageUp');
+              const capture = async name => {
+                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))));
+                await page.screenshot({path:process.env.RUNNER_TEMP + '/wasm-' + name + '.png'});
+              };
+              await capture('scout');
+              await page.keyboard.press('v');
+              await page.keyboard.press('v');
+              await capture('hauler');
+              await page.keyboard.press('Tab');
+              await capture('plant');
+              await page.keyboard.press('Tab');
+              await capture('power');
               if (errors.length) throw new Error(errors.join('\n'));
               console.log('WASM and PCK loaded, startup overlay dismissed, canvas visible, no captured script exceptions.');
             } finally { await browser.close(); }
@@ -129,6 +145,6 @@ jobs:
           path: |
             ${{ runner.temp }}/godot-*.log
             ${{ runner.temp }}/web-server.log
-            ${{ runner.temp }}/wasm-smoke.png
+            ${{ runner.temp }}/wasm-*.png
           if-no-files-found: ignore
           retention-days: 1
