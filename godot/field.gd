@@ -125,8 +125,6 @@ func _ready() -> void:
     load_models()
     build_environment()
     get_window().files_dropped.connect(apply_field_palette)
-    if FileAccess.file_exists("user://DUNE.PAK"):
-        apply_field_palette(PackedStringArray(["user://DUNE.PAK"]))
     build_hud()
     var observer_folder := ""
     var program := ""
@@ -146,6 +144,7 @@ func _ready() -> void:
             native_web_control = String(window.location.search) == "?control-native-sdl=1"
             web_observer = native_web_control or String(window.location.search) == "?observe-native-sdl=1"
     if web_observer:
+        request_host_art(JavaScriptBridge.get_interface("window").parent)
         live = true
         world_3d = true
         bridge = preload("res://web_sdl_observer.gd").new()
@@ -184,6 +183,8 @@ func _ready() -> void:
             show_error("Choose --house=atreides, ordos or harkonnen")
             return
         bridge.start(program, scenario, house)
+    if FileAccess.file_exists("user://DUNE.PAK"):
+        apply_field_palette(PackedStringArray(["user://DUNE.PAK"]))
     get_viewport().size_changed.connect(update_camera)
     update_camera()
     update_hud()
@@ -1405,7 +1406,8 @@ func update_camera() -> void:
         camera.projection = Camera3D.PROJECTION_ORTHOGONAL
         camera.size = view_size
         var overhead := smoothstep(29,46,view_size)
-        camera.position = focus_point+Vector3(11,32,21).lerp(Vector3(0,42,.5),overhead)
+        var angle := Vector3(0,40,14) if indexed_art != null else Vector3(11,32,21)
+        camera.position = focus_point+angle.lerp(Vector3(0,42,.5),overhead)
         camera.look_at(focus_point)
     for id in actors:
         update_representation(actors[id])
@@ -1730,10 +1732,12 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
             a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
             attach_sprite(a,str(row[7]))
             attach_cockpit_mesh(a, str(row[7]))
+            if indexed_art != null: indexed_art.apply_actor(a, house, live)
         else: a = actors[id]
         if a.owned != bool(row[6]):
             paint_field_model(a.visual, a.kind, bool(row[6]))
-        a.owned = bool(row[6])
+            a.owned = bool(row[6])
+            if indexed_art != null: indexed_art.apply_actor(a, house, live)
         if row.size() > 10:
             if row[10].has("pilotable"):
                 a.pilotable = bool(row[10].pilotable)
@@ -1983,6 +1987,8 @@ func update_representation(a: Dictionary) -> void:
     if not sprite.visible: return
 
     var base_pixel_size: float = TILE / 16.0 if live else a.size * 1.6 / 64.0
+    if a.has("indexed_width"):
+        base_pixel_size = a.size / float(a.indexed_width)
     var magnification := get_viewport().get_visible_rect().size.y / view_size * base_pixel_size
     var doubled: bool = a.sheet[2] != null and magnification >= 1.5
     sprite.texture = a.sheet[2] if doubled else a.sheet[0]
@@ -1992,8 +1998,36 @@ func update_representation(a: Dictionary) -> void:
     sprite.global_rotation = Vector3(-PI/2,0,0)
     var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
     sprite.frame = clampi(map_frame,0,sprite.hframes-1)
+    if a.has("indexed_width") and a.building_size == Vector2.ZERO:
+        sprite.global_rotation = Vector3(-PI/2,-a.heading,0)
 
 # Presentation-only. DUNE.PAK stays on the player's device.
+# Read only the file already chosen by the player in the same-origin SDL host.
+var private_art_callback
+
+func request_host_art(host) -> void:
+    if host == null: return
+    var picker = host.document.getElementById("paks")
+    if picker == null or picker.files == null: return
+    for i in range(int(picker.files.length)):
+        var file = picker.files.item(i)
+        if String(file.name).to_upper() != "DUNE.PAK" or file.size > 33554432: continue
+        private_art_callback = JavaScriptBridge.create_callback(host_art_ready)
+        file.arrayBuffer().then(private_art_callback)
+        return
+
+func host_art_ready(args: Array) -> void:
+    if args.is_empty() or not is_inside_tree(): return
+    var bytes = JavaScriptBridge.create_object("Uint8Array", args[0])
+    var source := preload("res://indexed_art.gd").new()
+    if source.decode_pak(JavaScriptBridge.js_buffer_to_packed_byte_array(bytes)):
+        indexed_art = source
+        field_palette = source.colors
+        field_finishes.clear()
+        source.install(self)
+        update_camera()
+
+var indexed_art: RefCounted
 var field_palette := PackedColorArray()
 var field_finishes := {}
 var field_grit: ImageTexture
@@ -2051,6 +2085,15 @@ func field_ink(index: int, fallback: String) -> Color:
 func apply_field_palette(paths: PackedStringArray) -> void:
     for path in paths:
         if path.get_file().to_upper() not in ["DUNE.PAK", "IBM.PAL"]: continue
+        if path.get_file().to_upper() == "DUNE.PAK":
+            var source := preload("res://indexed_art.gd").new()
+            if source.read_pak(path):
+                indexed_art = source
+                field_palette = source.colors
+                field_finishes.clear()
+                source.install(self)
+                update_camera()
+                return
         if not read_field_palette(path): continue
         field_finishes.clear()
         for a in actors.values():
