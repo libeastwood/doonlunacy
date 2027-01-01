@@ -1874,6 +1874,12 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     a.body.add_child(sprite)
     a["sprite"] = sprite
     a["sheet"] = sheet
+    if live and a.kind in ["Trike","Raider","Raider Trike","Harvester","Refinery","Windtrap"]:
+        var source: Texture2D = sheet[0]
+        if not source.has_meta("field_paint"):
+            source.set_meta("field_paint", sprite_paint(source.get_image()))
+        a["field_paint"] = source.get_meta("field_paint")
+        paint_field_model(a.visual, a.kind, a.owned, a.field_paint)
 
 func unpack_cockpit_mesh(bytes: PackedByteArray, uv_bytes: PackedByteArray) -> ArrayMesh:
     # Three normalized XYZ vertices plus RGB make one 12-byte triangle.
@@ -2047,22 +2053,23 @@ func apply_field_palette(paths: PackedStringArray) -> void:
         if not read_field_palette(path): continue
         field_finishes.clear()
         for a in actors.values():
-            paint_field_model(a.visual, a.kind, a.owned)
+            paint_field_model(a.visual, a.kind, a.owned, a.get("field_paint", {}))
         var sand_mat := terrain.material_override as ShaderMaterial
         if sand_mat != null and sand_mat.shader == SAND:
             sand_mat.set_shader_parameter("sand", field_palette[34])
             sand_mat.set_shader_parameter("dark_sand", field_palette[40])
         return
 
-func paint_field_model(root: Node3D, kind: String, owned: bool) -> void:
+func paint_field_model(root: Node3D, kind: String, owned: bool, inks: Dictionary = {}) -> void:
     if kind not in ["Trike","Raider","Raider Trike","Harvester","Refinery","Windtrap"]: return
     var stripe := field_ink(169, "#345bca")
     if house == "ordos": stripe = field_ink(177, "#389448")
     if house == "harkonnen": stripe = field_ink(144, "#c32622")
     if not owned: stripe = field_ink(144, "#c32622") if house != "harkonnen" else field_ink(169, "#345bca")
+    stripe = inks.get("stripe", stripe)
     for part in root.find_children("*", "MeshInstance3D", true, false):
         var label := str(part.name).to_lower().replace("_"," ")
-        var tone := field_ink(22, "#938671")
+        var tone: Color = inks.get("plate", field_ink(22, "#938671"))
         var metal := false
         if label.contains("wheel") or label.contains("tire") or label.contains("tread") or label.contains("track"):
             tone = field_ink(133, "#26222b")
@@ -2071,7 +2078,7 @@ func paint_field_model(root: Node3D, kind: String, owned: bool) -> void:
         elif label.contains("lamp") or label.contains("light"):
             tone = field_ink(108, "#ffc349")
         elif label.contains("fins") or label.contains("stacks") or label.contains("fan") or label.contains("barrel") or label.contains("grille") or label.contains("pipe") or label.contains("vent") or label.contains("drum") or label.contains("brace"):
-            tone = field_ink(131, "#504f59")
+            tone = inks.get("steel", field_ink(131, "#504f59"))
             metal = true
         elif label.contains("foundation") or label.contains("base") or label.contains("slab") or label.contains("pad"):
             tone = field_ink(140, "#745844")
@@ -2113,3 +2120,29 @@ func stamp_field_tracks(a: Dictionary) -> void:
         print_mesh.position = (last + now)*.5 + lateral*float(side)*a.size*.27 + Vector3.UP*.014
         print_mesh.rotation.y = atan2(now.x-last.x, now.z-last.z)
         print_mesh.scale = Vector3(.17 if a.kind == "Harvester" else .075, 1, distance*.88)
+
+# Select actual indexed-art colours, never average across a transparent border.
+# One bounded sample per live texture, shared by all instances using that sheet.
+func sprite_paint(image: Image) -> Dictionary:
+    var inks := {}
+    if image == null or image.is_empty(): return inks
+    var votes := {}
+    var top := {}
+    var stride := maxi(1, ceili(sqrt(float(image.get_width() * image.get_height()) / 16384.0)))
+    for y in range(0, image.get_height(), stride):
+        for x in range(0, image.get_width(), stride):
+            var pixel := image.get_pixel(x, y)
+            if pixel.a < .95 or pixel.v < .12: continue
+            var channel := ""
+            if pixel.s < .30:
+                channel = "steel" if pixel.v < .48 else "plate"
+            elif pixel.s > .55 and pixel.v > .32 and (pixel.h < .035 or pixel.h > .94 or (pixel.h > .23 and pixel.h < .73)):
+                channel = "stripe"
+            else:
+                continue
+            var count := int(votes.get(pixel, 0)) + 1
+            votes[pixel] = count
+            if count > int(top.get(channel, 2)):
+                top[channel] = count
+                inks[channel] = pixel
+    return inks
