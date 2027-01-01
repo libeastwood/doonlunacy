@@ -138,10 +138,11 @@ old = "find_package(Python REQUIRED COMPONENTS Development OPTIONAL_COMPONENTS N
 assert s.count(old) == 1, "Boost.Python target discovery adaptation no longer applies"
 p.write_text(s.replace(old, 'include("\x24{DOON_WASM_PYTHON_TARGETS}")\ndoon_import_wasm_python("\x24{Python_ROOT_DIR}")'))
 PY
-    build_dep boost '-DBOOST_INCLUDE_LIBRARIES=filesystem;python' \
+    build_dep boost '-DBOOST_INCLUDE_LIBRARIES=filesystem;python;signals2' \
         -DBOOST_ENABLE_CMAKE=ON -DBOOST_ENABLE_PYTHON=ON \
         -DPython_ROOT_DIR="$prefix" \
         -DDOON_WASM_PYTHON_TARGETS="$src/cmake/WasmPythonTargets.cmake"
+    test -s "$prefix/include/boost/signals2.hpp"
     verify_archive "$prefix/lib/libboost_filesystem.a"
     verify_archive "$prefix/lib/libboost_python313.a"
     ;;
