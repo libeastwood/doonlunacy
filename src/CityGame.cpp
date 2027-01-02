@@ -11,6 +11,9 @@ std::string GameMan::cityCaption(int page) const
 {
     if (m_noticeUntil > m_elapsed)
         return "Shield Wall breached";
+    // Battle verification also hashes this caption in non-city campaigns.
+    if (!isCityGame())
+        return {};
     return python::extract<std::string>(m_city.attr("caption")(static_cast<int>(m_localHouse), page));
 }
 
