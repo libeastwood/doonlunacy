@@ -1,4 +1,5 @@
 #include "BattleOrderCodec.h"
+#include "BattleViewCodec.h"
 
 #include <iostream>
 #include <string>
@@ -56,5 +57,22 @@ int main()
     ++checks;
     if (!BattleOrderCodec::decode(oversized)) return 1;
     std::cout << "Battle order codec: " << checks << " checks passed\n";
+    const auto view = BattleViewCodec::decode("10 20 2 7 4294967295");
+    if (!view || view->x != 10 || view->y != 20 ||
+        view->selection != std::vector<uint32_t>{7, 4294967295u}) return 1;
+    if (!BattleViewCodec::decode("0 0 0")) return 1;
+    const std::string_view badViews[] = {
+        "", "1 2", "-1 2 0", "32768 2 0", "1 2 65", "1 2 2 5",
+        "1 2 1 5 6", "1 2 2 7 7", "1 2 1 -1", "1 2 1 4294967296",
+        "1 2 0 extra", "1 2 0\n"
+    };
+    for (const auto raw : badViews)
+        if (BattleViewCodec::decode(raw)) return 1;
+    std::string large = "1 2 64";
+    for (unsigned i = 0; i < 64; ++i) large += " " + std::to_string(i);
+    if (!BattleViewCodec::decode(large)) return 1;
+    large.resize(BattleViewCodec::maxBytes + 1, ' ');
+    if (BattleViewCodec::decode(large)) return 1;
+    std::cout << "Battle view codec: 16 checks passed\n";
     return 0;
 }

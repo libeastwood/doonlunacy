@@ -15,3 +15,7 @@ ADD_TEST(NAME live-model-catalog COMMAND ${Python3_EXECUTABLE} -B
 ADD_EXECUTABLE(doonlunacy-battle-order-codec-test ${DOONLUNACY_SOURCE_DIR}/test/battle_order_codec_test.cpp)
 TARGET_INCLUDE_DIRECTORIES(doonlunacy-battle-order-codec-test PRIVATE ${DOONLUNACY_SOURCE_DIR}/include)
 ADD_TEST(NAME battle-order-codec COMMAND doonlunacy-battle-order-codec-test)
+
+ADD_EXECUTABLE(doonlunacy-application-frame-clock-test ${DOONLUNACY_SOURCE_DIR}/test/application_frame_clock_test.cpp)
+TARGET_INCLUDE_DIRECTORIES(doonlunacy-application-frame-clock-test PRIVATE ${DOONLUNACY_SOURCE_DIR}/include)
+ADD_TEST(NAME application-frame-clock COMMAND doonlunacy-application-frame-clock-test)

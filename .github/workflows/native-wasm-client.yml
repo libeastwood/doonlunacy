@@ -1,0 +1,117 @@
+name: Native SDL3 WebAssembly client
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  target-sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [graphics, python]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Emscripten
+        run: bash scripts/wasm-native-setup.sh "$RUNNER_TEMP/emsdk"
+      - name: Cross-compile target dependency stack
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash scripts/wasm-native-deps.sh "${{ matrix.stack }}" "$RUNNER_TEMP/doon-wasm"
+      - name: Package verified wasm32 SDK
+        run: tar -C "$RUNNER_TEMP/doon-wasm/prefix" -czf "$RUNNER_TEMP/wasm-sdk.tar.gz" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: target-sdk-${{ matrix.stack }}
+          path: ${{ runner.temp }}/wasm-sdk.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+  native-client:
+    needs: target-sdk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Emscripten
+        run: bash scripts/wasm-native-setup.sh "$RUNNER_TEMP/emsdk"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: target-sdk-*
+          path: ${{ runner.temp }}/target-sdks
+      - name: Link the real client
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/doon-wasm"
+          mkdir -p "$root/prefix"
+          for stack in graphics python; do
+            tar -xzf "$RUNNER_TEMP/target-sdks/target-sdk-$stack/wasm-sdk.tar.gz" -C "$root/prefix"
+          done
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash scripts/wasm-native-deps.sh client "$root"
+          mkdir -p "$RUNNER_TEMP/native-web"
+          cp "$root/client-build/src/doonlunacy.js" "$root/client-build/src/doonlunacy.wasm" "$root/client-build/src/doonlunacy.data" "$RUNNER_TEMP/native-web/"
+          find "$root/client-build/src" -maxdepth 1 -name 'doonlunacy*.worker.js' -exec cp {} "$RUNNER_TEMP/native-web/" \;
+          cp web/native-client.html "$RUNNER_TEMP/native-web/index.html"
+          cp web/native-client.js web/native_observer.js "$RUNNER_TEMP/native-web/"
+          git rev-parse HEAD > "$RUNNER_TEMP/native-web/REVISION"
+      - name: Install Godot and matching Web export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="${GODOT_VERSION}-stable"
+          url="https://github.com/godotengine/godot/releases/download/${release}"
+          curl --fail --retry 3 --location "$url/Godot_v${release}_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          curl --fail --retry 3 --location "$url/Godot_v${release}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          echo "02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          echo "1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  $RUNNER_TEMP/templates.tpz" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/godot-templates"
+          mkdir -p "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates"
+          install -m 755 "$RUNNER_TEMP/godot/Godot_v${release}_linux.x86_64" "$HOME/.local/bin/godot"
+          mv "$RUNNER_TEMP/godot-templates/templates" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+
+      - name: Export the actual Godot presentation in the native artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/native-web/godot"
+          mkdir -p "$out"
+          godot --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/godot-import.log"; then exit 1; fi
+          godot --headless --path godot --export-release Web "$out/index.html" 2>&1 | tee "$RUNNER_TEMP/godot-export.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/godot-export.log"; then exit 1; fi
+          test -s "$out/index.html"
+          test -s "$out/index.wasm"
+          test -s "$out/index.pck"
+      - name: Execute production binary in Chromium without private assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 test/serve_native_wasm.py "$RUNNER_TEMP/native-web" > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          cd "$RUNNER_TEMP"
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+          cp "$GITHUB_WORKSPACE/test/native_wasm_browser.cjs" .
+          for i in {1..20}; do curl -fs http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
+          node native_wasm_browser.cjs
+      - name: Retain verified build candidate (not a release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-web-client-${{ github.sha }}
+          path: ${{ runner.temp }}/native-web/
+          if-no-files-found: error
+          retention-days: 3

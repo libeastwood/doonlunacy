@@ -539,7 +539,7 @@ struct Commander {
         label(city, cityText, "Police " + std::to_string(game.policeFunding()) + "%");
         heading.draw(*surface, {2, 1});
         if (!finished)
-            (paused ? resumeLabel : pauseLabel).draw(*surface, {map.w - pauseWidth, 1});
+            (paused ? resumeLabel : pauseLabel).draw(*surface, SPoint(map.w - pauseWidth, 1));
         next.draw(*surface, {2, 18});
         action.draw(*surface, SPoint(map.w / 3 + 2, 18));
         lower.draw(*surface, {2, 38});

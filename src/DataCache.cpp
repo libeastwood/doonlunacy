@@ -22,8 +22,6 @@
 
 #include <string>
 
-#include <boost/format.hpp>
-
 
 DataCache::DataCache() {
 }

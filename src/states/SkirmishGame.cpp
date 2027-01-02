@@ -1,4 +1,5 @@
 #include "states/SkirmishGame.h"
+#include "BattleObserver.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -306,6 +307,17 @@ int SkirmishGameState::Execute(float dt)
         updateHud();
     }
 
+    // The pause command must be consumed even while the simulation is paused.
+    const bool wasPaused = m_paused;
+    BattleObserver::beforeBattleTick(*GameMan::Instance(), m_drawMenu ? nullptr : m_mapWidget,
+        !m_drawMenu && !m_demo && !m_briefingPending && !cityGame() &&
+        m_mapWidget && !m_mapWidget->isPlacingBuilding() && m_outcome == SkirmishOutcome::Ongoing,
+        m_paused, m_mode == Mode::Campaign, m_house, m_scenarioNumber);
+    if (m_paused != wasPaused) {
+        updateHud();
+        updateProductionButton();
+    }
+
     if (m_paused || m_outcome != SkirmishOutcome::Ongoing)
     {
         if (!m_paused)
@@ -354,6 +366,7 @@ int SkirmishGameState::Execute(float dt)
 
 void SkirmishGameState::JustMadeInactive()
 {
+    BattleObserver::reset();
     if (!m_drawMenu)
         m_mapWidget->cancelInput();
     MenuBaseState::JustMadeInactive();

@@ -73,10 +73,10 @@ public:
                 const float wz = originZ + forwardZ*distance + forwardX*lateral;
                 uint8_t color = COLOUR_DARKGREY;
                 if (wx >= 0 && wz >= 0 && wx < map.w && wz < map.h) {
-                    auto* tile = map.getCell({int(wx),int(wz)});
+                    auto* tile = map.getCell(SPoint(static_cast<int16_t>(wx), static_cast<int16_t>(wz)));
                     if (tile->isExplored(player)) {
                         const int u = int(wx*BLOCKSIZE) % BLOCKSIZE, v = int(wz*BLOCKSIZE) % BLOCKSIZE;
-                        color = atlas->getPixel({tile->getTile()*BLOCKSIZE+u, v});
+                        color = atlas->getPixel(UPoint(static_cast<uint16_t>(tile->getTile()*BLOCKSIZE+u), static_cast<uint16_t>(v)));
                         if (tile->roadOwner() >= 0 && (std::abs(u-8)<3 || std::abs(v-8)<3))
                             color = COLOUR_DARKGREY;
                     }
@@ -256,7 +256,7 @@ void drawCockpit(Image& dest, const Rect& viewport, const UnitClass& pilot, floa
     const auto tile = pilot.getPosition();
     for (int y=std::max(0,tile.y-24); y<std::min(map.h,tile.y+25); ++y)
         for (int x=std::max(0,tile.x-24); x<std::min(map.w,tile.x+25); ++x) {
-            auto* cell = map.getCell({x,y});
+            auto* cell = map.getCell(SPoint(static_cast<int16_t>(x), static_cast<int16_t>(y)));
             if (cell->isExplored(player) && cell->isMountain())
                 marker(frame,x+.5f,y+.5f,{1,.6f,1},{132,97,75});
         }

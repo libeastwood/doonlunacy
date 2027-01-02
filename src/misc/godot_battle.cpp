@@ -1,7 +1,68 @@
 #include "BattleObserver.h"
 #include "BattleOrderCodec.h"
+#include "BattleViewCodec.h"
+#include "gui2/MapWidget.h"
 #include "ObserverMailbox.h"
 #include <chrono>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+// The same-page transport never uploads the user-provided asset data.
+// Native frame boundaries and applyPlayerOrder remain authoritative.
+EM_JS(int, webObserverMode, (), {
+    const bridge = globalThis.DoonNativeObserver;
+    return bridge ? bridge.mode() : 0;
+});
+EM_JS(int, webObserverPublish, (const char* raw, int length), {
+    try {
+        const bridge = globalThis.DoonNativeObserver;
+        return bridge && bridge.publish(UTF8ToString(raw, length)) ? 1 : 0;
+    } catch (_) { return 0; }
+});
+EM_JS(int, webBeginControlFrame, (int eligible), {
+    try { return globalThis.DoonNativeObserver?.nativeBegin(!!eligible) ? 1 : 0; }
+    catch (_) { return 0; }
+});
+EM_JS(void, webControlAvailable, (int eligible), {
+    try { globalThis.DoonNativeObserver?.nativeAvailable(!!eligible); } catch (_) {}
+});
+EM_JS(void, webInvalidateControl, (), {
+    try { globalThis.DoonNativeObserver?.nativeInvalidate(); } catch (_) {}
+});
+EM_JS(int, webTakeView, (char* buffer, int capacity), {
+    try {
+        const raw = globalThis.DoonNativeObserver?.nativeTakeView();
+        if (!raw) return 0;
+        stringToUTF8(raw, buffer, capacity);
+        return lengthBytesUTF8(raw);
+    } catch (_) { return 0; }
+});
+EM_JS(int, webVerifyGeneration, (), {
+    try {
+        if (new URLSearchParams(location.search).get("verify") !== "1") return -1;
+        return globalThis.DoonNativeObserver?.verificationGeneration() ?? -1;
+    } catch (_) { return -1; }
+});
+EM_JS(int, webReadPilot, (char* buffer, int capacity), {
+    try {
+        const raw = globalThis.DoonNativeObserver?.nativePilot();
+        if (!raw) return 0;
+        stringToUTF8(raw, buffer, capacity);
+        return lengthBytesUTF8(raw);
+    } catch (_) { return 0; }
+});
+EM_JS(int, webTakeOrder, (char* buffer, int capacity), {
+    try {
+        const command = globalThis.DoonNativeObserver?.nativeTake();
+        if (!command) return 0;
+        stringToUTF8(command, buffer, capacity);
+        return lengthBytesUTF8(command);
+    } catch (_) { return 0; }
+});
+EM_JS(void, webOrderResult, (int accepted), {
+    try { globalThis.DoonNativeObserver?.nativeResult(!!accepted); } catch (_) {}
+});
+#endif
 #include "Application.h"
 #include "Campaign.h"
 #include "CockpitGeometry.h"
@@ -171,6 +232,10 @@ struct BattleView {
     std::set<std::string> sheets;
     std::string orderFeedback;
     SkirmishOutcome outcome = SkirmishOutcome::Ongoing;
+    bool nativeControl = false, paused = false, checkpoint = false;
+    int64_t pilot = -1;
+    float heading = 0;
+    int verificationGeneration = -1;
 };
 
 std::string sheetKey(std::string name, int house)
@@ -222,6 +287,21 @@ std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* p
     std::ostringstream out;
     if (center) {
         out << "{\"center\":[" << center->x << ',' << center->y << "],";
+        if (view.nativeControl) {
+            if (view.house >= HOUSE_ATREIDES && view.house <= HOUSE_HARKONNEN) {
+                out << "\"native_house\":" << static_cast<int>(view.house)
+                    << ",\"scenario\":" << view.scenario
+                    << ",\"mission\":" << campaignMission(view.scenario) << ',';
+            }
+            out << "\"native_paused\":" << (view.paused ? "true" : "false")
+                << ",\"native_pilot\":" << view.pilot << ",\"native_heading\":" << view.heading
+                << ",\"native_checkpoint\":" << (view.checkpoint ? "true" : "false") << ',';
+            if (view.checkpoint) { writeCheckpoint(out); out << ','; }
+            if (view.verificationGeneration >= 0) {
+                out << "\"native_generation\":" << view.verificationGeneration
+                    << ",\"native_digest\":\"" << std::hex << matchStateDigest(game) << std::dec << "\",";
+            }
+        }
     } else {
         const char* result = view.outcome == SkirmishOutcome::Victory ? "Victory" :
                              view.outcome == SkirmishOutcome::Defeat ? "Defeat" : "Ongoing";
@@ -390,11 +470,192 @@ void snapshot(GameMan& game, BattleView& view, const PlayerOrder* preview = null
 bool resetObserver = true;
 }
 
-void BattleObserver::reset() noexcept { resetObserver = true; }
+#ifdef __EMSCRIPTEN__
+namespace {
+bool webEligible = false;
+bool webOwns = false;
+bool webHandoff = false, webPaused = false, webCheckpoint = false;
+HOUSETYPE webHouse = HOUSE_ATREIDES;
+int webScenario = 0;
+}
+#endif
 
-void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection) noexcept
+void BattleObserver::reset() noexcept {
+    resetObserver = true;
+#ifdef __EMSCRIPTEN__
+    webEligible = false;
+    webOwns = false;
+    webHandoff = false;
+    webPaused = false;
+    webCheckpoint = false;
+    webScenario = 0;
+    webInvalidateControl();
+#endif
+}
+
+bool BattleObserver::beginFrame() noexcept
 {
-#ifdef __linux__
+#ifdef __EMSCRIPTEN__
+    const bool previous = webOwns;
+    webOwns = webBeginControlFrame(webEligible) != 0;
+    webEligible = false;
+    webHandoff = previous != webOwns;
+    return webHandoff;
+#else
+    return false;
+#endif
+}
+
+bool BattleObserver::ownsInput() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    return webOwns;
+#else
+    return false;
+#endif
+}
+
+bool BattleObserver::preserveCockpit() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    return webOwns || webHandoff;
+#else
+    return false;
+#endif
+}
+
+void BattleObserver::finishFrame() noexcept
+{
+#ifdef __EMSCRIPTEN__
+    webControlAvailable(webEligible);
+    if (!webEligible) webOwns = false;
+    webHandoff = false;
+#endif
+}
+
+void BattleObserver::beforeBattleTick(GameMan& game, MapWidget* widget, bool eligible,
+                                      bool& paused, bool campaign, HOUSETYPE house, int scenario) noexcept
+{
+#ifdef __EMSCRIPTEN__
+    webEligible = eligible && game.GetMap() && !game.isCityGame();
+    webPaused = paused;
+    webCheckpoint = campaign && webEligible;
+    webHouse = house;
+    webScenario = campaign ? scenario : 0;
+    if (!webEligible || !webOwns || !widget) return;
+    try {
+        char raw[BattleViewCodec::maxBytes + 1]{};
+        const int size = webTakeView(raw, sizeof(raw));
+        if (size > 0 && size <= int(BattleViewCodec::maxBytes)) {
+            const auto view = BattleViewCodec::decode(std::string_view(raw, size));
+            if (view) widget->applyExternalView(view->x, view->y, view->selection);
+        }
+    } catch (...) { /* Keep native input and simulation intact. */ }
+    // Limit work per tick. The text grammar checks numeric ranges; the
+    // native game checks object ownership, visibility, bounds and validity.
+    for (unsigned i = 0; i < 64; ++i) {
+        char command[BattleViewCodec::maxBytes + 1]{};
+        const int size = webTakeOrder(command, sizeof(command));
+        if (!size) break;
+        bool accepted = false;
+        try {
+            if (size > 0 && size <= int(BattleViewCodec::maxBytes)) {
+                const std::string_view raw(command, size);
+                auto args = raw;
+                const auto verb = BattleOrderCodec::token(args);
+                if (verb == "pause") {
+                    int value = -1;
+                    if (BattleOrderCodec::integer(args, value) && (value == 0 || value == 1) &&
+                        BattleOrderCodec::token(args).empty()) {
+                        paused = value != 0;
+                        accepted = true;
+                    }
+                } else if (verb == "save_checkpoint" && BattleOrderCodec::token(args).empty()) {
+                    accepted = campaign && paused && saveCampaignCheckpoint(house, scenario);
+                } else if (verb == "leave" && BattleOrderCodec::token(args).empty()) {
+                    accepted = widget->leaveExternalCockpit();
+                } else if (paused || widget->inCockpit()) {
+                    accepted = false;
+                } else if (verb == "pilot") {
+                    uint32_t id;
+                    accepted = BattleOrderCodec::integer(args, id) && BattleOrderCodec::token(args).empty() &&
+                               widget->enterExternalCockpit(id);
+                } else if (verb == "move_group") {
+                    int x = -1, y = -1;
+                    auto* map = game.GetMap();
+                    if (BattleOrderCodec::integer(args, x) && BattleOrderCodec::integer(args, y) &&
+                        x >= 0 && y >= 0 && x < map->w * BLOCKSIZE && y < map->h * BLOCKSIZE) {
+                        std::vector<UnitClass*> units;
+                        std::set<uint32_t> unique;
+                        bool valid = true;
+                        while (args.find_first_not_of(" \t\r") != std::string_view::npos) {
+                            uint32_t id;
+                            if (!BattleOrderCodec::integer(args, id) ||
+                                unique.size() >= BattleViewCodec::maxSelection || !unique.insert(id).second) {
+                                valid = false;
+                                break;
+                            }
+                            const auto unit = std::dynamic_pointer_cast<UnitClass>(game.getObject(id));
+                            if (!unit || unit->getOwner() != game.LocalPlayer() || !unit->canPilot()) {
+                                valid = false;
+                                break;
+                            }
+                            units.push_back(unit.get());
+                        }
+                        accepted = valid && !units.empty() &&
+                            moveUnitGroup(*map, SPoint(x / BLOCKSIZE, y / BLOCKSIZE), std::move(units));
+                    }
+                } else if (verb == "cancel_training") {
+                    uint32_t id;
+                    if (BattleOrderCodec::integer(args, id) && BattleOrderCodec::token(args).empty()) {
+                        const auto builder = std::dynamic_pointer_cast<BuilderClass>(game.getObject(id));
+                        accepted = builder && builder->cancelUnitProduction(game.LocalPlayer());
+                    }
+                } else {
+                    const auto order = BattleOrderCodec::decode(raw);
+                    accepted = order && applyPlayerOrder(game, *order);
+                }
+            }
+        } catch (...) {
+            accepted = false;
+        }
+        webOrderResult(accepted);
+    }
+    webPaused = paused;
+    if (widget->inCockpit()) {
+        if (paused) widget->neutralExternalPilot();
+        else {
+            char raw[65]{};
+            const int size = webReadPilot(raw, sizeof(raw));
+            std::string_view args(raw, size > 0 && size < int(sizeof(raw)) ? size : 0);
+            int heading, throttle, trigger;
+            if (BattleOrderCodec::integer(args, heading) && heading >= -3142 && heading <= 3142 &&
+                BattleOrderCodec::integer(args, throttle) && throttle >= -1 && throttle <= 1 &&
+                BattleOrderCodec::integer(args, trigger) && (trigger == 0 || trigger == 1) &&
+                BattleOrderCodec::token(args).empty())
+                widget->applyExternalPilot(heading / 1000.f, throttle, trigger != 0);
+            else widget->neutralExternalPilot();
+        }
+    }
+#else
+    (void)game;
+    (void)widget;
+    (void)eligible;
+    (void)paused;
+    (void)campaign;
+    (void)house;
+    (void)scenario;
+#endif
+}
+
+void BattleObserver::present(GameMan& game, int centerX, int centerY, const ObjectMap& selection,
+                             int64_t pilot, float heading) noexcept
+{
+#if !defined(__EMSCRIPTEN__)
+    (void)pilot;
+    (void)heading;
+#endif
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
     static const bool enabled = std::getenv("DOON_OBSERVER_DIR") != nullptr;
     if (!enabled || game.isCityGame()) return;
     using Clock = std::chrono::steady_clock;
@@ -419,6 +680,34 @@ void BattleObserver::present(GameMan& game, int centerX, int centerY, const Obje
         })) resetObserver = true;
     } catch (...) {
         // Never resume a delta chain after an incomplete serialization.
+        resetObserver = true;
+    }
+#elif defined(__EMSCRIPTEN__)
+    if (game.isCityGame()) { resetObserver = true; return; }
+    try {
+        const int mode = webObserverMode();
+        if (!mode) return;
+        static BattleView view;
+        static const MapClass* previous = nullptr;
+        const auto* map = game.GetMap();
+        if (!map) { resetObserver = true; return; }
+        if (mode == 1 || resetObserver || previous != map ||
+            int(view.known.size()) != map->h || view.known.empty() ||
+            int(view.known.front().size()) != map->w)
+            view = BattleView{};
+        previous = map;
+        view.nativeControl = true;
+        view.house = webHouse;
+        view.scenario = webScenario;
+        view.paused = webPaused;
+        view.checkpoint = webCheckpoint;
+        view.pilot = pilot;
+        view.heading = heading;
+        view.verificationGeneration = webVerifyGeneration();
+        const SPoint center(centerX, centerY);
+        const auto data = encodeSnapshot(game, view, nullptr, &center, &selection);
+        resetObserver = !webObserverPublish(data.c_str(), static_cast<int>(data.size()));
+    } catch (...) {
         resetObserver = true;
     }
 #endif

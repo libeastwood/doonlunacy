@@ -30,7 +30,7 @@ GameData::~GameData()
 
 bool GameData::freeIfUnique() {
     if(!m_persistent){
-	if(m_surface.unique())
+	if(m_surface.use_count() == 1)
 	{
 	    m_surface.reset();
 	    m_freeCounter++;
@@ -42,13 +42,13 @@ bool GameData::freeIfUnique() {
 		    iter != m_remappedImg.end();
 		    ++iter )
 	    {
-		if((*iter).second.unique()){
+		if((*iter).second.use_count() == 1){
 		    (*iter).second.reset();
 		    m_freeCounter++;
 		}
 	    }
 	}
-	if(m_sound.unique())
+	if(m_sound.use_count() == 1)
 	{
 	    m_sound.reset();
 	    m_freeCounter++;

@@ -1,0 +1,35 @@
+name: Native Web prerequisites
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native-web-components:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Native application frame clock and local observer mailbox
+        run: |
+          g++ -std=c++23 -Wall -Wextra -Werror -Iinclude test/application_frame_clock_test.cpp -o "$RUNNER_TEMP/frame-clock"
+          "$RUNNER_TEMP/frame-clock"
+          node test/native_observer_test.cjs
+          bash test/wasm_native_git_test.sh
+      - name: Cross-compile production frame clock with pinned Emscripten
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git init -q emsdk
+          git -C emsdk fetch --depth 1 https://github.com/emscripten-core/emsdk.git 62a853cd3b3134398ce85cde8bb5cbb2ef0194cb
+          git -C emsdk checkout --detach FETCH_HEAD
+          cd emsdk
+          ./emsdk install 4.0.10
+          ./emsdk activate 4.0.10
+          source ./emsdk_env.sh
+          cd "$GITHUB_WORKSPACE"
+          em++ -std=c++23 -Wall -Wextra -Werror -Iinclude test/application_frame_clock_test.cpp -sENVIRONMENT=node -o "$RUNNER_TEMP/frame-clock.js"
+          node "$RUNNER_TEMP/frame-clock.js"

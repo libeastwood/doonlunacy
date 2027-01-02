@@ -1341,7 +1341,38 @@ func check_volumetric_rigs(field) -> void:
             "Windtrap fan rotor did not animate")
 
 func run() -> void:
+    var indexed = preload("res://indexed_art.gd")
+    # Synthetic asymmetric masks keep the private asset path out of CI.
+    var art = indexed.new()
+    var masks := []
+    for direction in range(5):
+        var pixels := PackedByteArray()
+        pixels.resize(256)
+        pixels[16 * 3 + direction] = 144 + direction
+        masks.append(pixels)
+    for direction in [3, 2, 1]:
+        var reflected := PackedByteArray()
+        reflected.resize(256)
+        reflected[16 * 3 + 15 - direction] = 144 + direction
+        masks.append(reflected)
+    for sector in range(8):
+        var u := sector if sector <= 4 else 15 - (8 - sector)
+        check(art.fused_height(masks, sector, u, 3, 16) > 0.0,
+            "A source silhouette pixel vanished in sector %d" % sector)
+    var expected_teams := [160,176,144,208,192,128]
+    for house_id in expected_teams.size():
+        check(indexed.team_from_sheet("Trike#%d" % house_id) == expected_teams[house_id],
+            "Indexed relief did not preserve native house palette %d" % house_id)
+    for invalid in ["Trike", "Trike#", "Trike#x", "Trike#-1", "Trike#6", "Trike#1x"]:
+        check(indexed.team_from_sheet(invalid) == -1,
+            "Invalid native sheet key must not silently assign a house")
     var field = load("res://field.tscn").instantiate()
+    var original_identity := [field.house, field.scenario, field.mission]
+    field.apply_native_metadata({"native_house": 2, "scenario": 7, "mission": 3})
+    check(field.house == "harkonnen" and field.scenario == 7 and field.mission == 3, "Native campaign identity lost")
+    field.house = original_identity[0]
+    field.scenario = original_identity[1]
+    field.mission = original_identity[2]
     field.settings_path = "user://test-controls-%d.cfg" % OS.get_process_id()
     root.add_child(field)
     current_scene = field

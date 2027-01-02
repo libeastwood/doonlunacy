@@ -1064,6 +1064,9 @@ void checkManualHarvestCockpit()
     auto& game = *GameMan::Instance();
     require(game.LoadScenario(campaignScenarioPath(HOUSE_ATREIDES, 1), HOUSE_ATREIDES, true, 1),
             "could not load the harvesting campaign");
+    require(!game.isCityGame() && game.cityCaption().empty(), "unexpected city HUD in battle");
+    const auto initialDigest = matchStateDigest(game);
+    require(matchStateDigest(game) == initialDigest, "unstable campaign digest before first tick");
     auto& owner = game.LocalPlayer();
     const SPoint spice(25, 20);
     const SPoint dock(25, 22);

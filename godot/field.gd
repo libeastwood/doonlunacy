@@ -5,7 +5,7 @@ const MODEL_NAMES := ["trike", "windtrap", "harvester", "refinery"]
 const MESH_VIEW_LIMIT := 36.0
 const LOD_MAP_DETAIL_VIEW := 24.0
 const LOD_COCKPIT_DETAIL_DISTANCE := 18.0
-const SHADOW_VIEW_LIMIT := 30.0
+const SHADOW_VIEW_LIMIT := 35.0
 const SHADOW_DISTANCE := 34.0
 const DETAIL_PART_TOKENS := [
     "lug nuts", "tread", "cap", "grille slat", "cooling fins",
@@ -114,6 +114,7 @@ const BattleTerrain = preload("res://battle_terrain.gd")
 var battle_tiles: BattleTerrain
 var sheets: Dictionary = {}
 var bridge: Node
+var native_web_control := false
 var live := false
 var world_3d := false
 var live_clock := 0.0
@@ -123,6 +124,7 @@ func _ready() -> void:
     settings.load(settings_path)
     load_models()
     build_environment()
+    get_window().files_dropped.connect(apply_field_palette)
     build_hud()
     var observer_folder := ""
     var program := ""
@@ -135,7 +137,21 @@ func _ready() -> void:
         elif argument.begins_with("--house="):
             launch_house = argument.trim_prefix("--house=").to_lower()
     if house.is_empty(): house = launch_house
-    if not observer_folder.is_empty():
+    var web_observer := false
+    if OS.has_feature("web"):
+        var window = JavaScriptBridge.get_interface("window")
+        if window != null:
+            native_web_control = String(window.location.search) == "?control-native-sdl=1"
+            web_observer = native_web_control or String(window.location.search) == "?observe-native-sdl=1"
+    if web_observer:
+        request_host_art(JavaScriptBridge.get_interface("window").parent)
+        live = true
+        world_3d = true
+        bridge = preload("res://web_sdl_observer.gd").new()
+        bridge.name = "WebSDLObserver"
+        set_native_web_input(false)
+        add_child(bridge)
+    elif not observer_folder.is_empty():
         if not program.is_empty() or not observer_folder.is_absolute_path() or not DirAccess.dir_exists_absolute(observer_folder):
             push_error("Use one existing absolute SDL observation directory without --battle-engine")
             get_tree().quit(2)
@@ -167,6 +183,8 @@ func _ready() -> void:
             show_error("Choose --house=atreides, ordos or harkonnen")
             return
         bridge.start(program, scenario, house)
+    if FileAccess.file_exists("user://DUNE.PAK"):
+        apply_field_palette(PackedStringArray(["user://DUNE.PAK"]))
     get_viewport().size_changed.connect(update_camera)
     update_camera()
     update_hud()
@@ -189,6 +207,7 @@ func load_models() -> void:
         if model == null:
             push_error("Unable to read model %s" % path)
             model = Node3D.new()
+        add_field_parts(model, asset)
         templates.add_child(model)
         models[asset] = model
 
@@ -222,7 +241,7 @@ func build_environment() -> void:
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color("#f2d9bc")
-    env.ambient_light_energy = .52
+    env.ambient_light_energy = .39
     env.fog_enabled = true
     env.fog_light_color = Color("#d5b491")
     env.fog_density = .0035
@@ -232,9 +251,9 @@ func build_environment() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-43, -49, 0)
     sun.light_color = Color("#fff0d1")
-    sun.light_energy = 1.65
+    sun.light_energy = .82
     sun.shadow_enabled = true
-    sun.shadow_opacity = .45
+    sun.shadow_opacity = .72
     sun.directional_shadow_max_distance = 85
     add_child(sun)
     var plane := PlaneMesh.new()
@@ -497,6 +516,7 @@ func spawn(id: int, kind: String, position_3d: Vector3, size: float, owned := tr
             marker.material_override = material(Color("#88776b") if owned else Color("#984a34"))
             visual = marker
     body.add_child(visual)
+    paint_field_model(visual, kind, owned)
     visual.scale = Vector3.ONE*size
     var mesh_parts: Array[MeshInstance3D] = []
     var detail_parts: Array[MeshInstance3D] = []
@@ -601,12 +621,16 @@ func pilotable(a: Dictionary) -> bool:
     return a.kind in ["Trike", "Raider", "Raider Trike", "Harvester"]
 
 func on_mode_pressed() -> void:
+    if native_web_control:
+        toggle_pilot()
+        return
     if live and mission_result != "Ongoing":
         open_scenario(scenario)
     else:
         toggle_pilot()
 
 func open_scenario(number: int, campaign_house := "") -> void:
+    if native_web_control: return
     var next = load(scene_file_path).instantiate()
     next.world_3d = world_3d
     next.scenario = number
@@ -627,6 +651,13 @@ func show_regions(regions: Array) -> void:
         region_menu.add_child(button)
 
 func toggle_pilot() -> void:
+    if native_web_control:
+        if not bridge.connected_to_battle or bridge.has_pending_order("pilot") or bridge.has_pending_order("leave"): return
+        if pilot >= 0:
+            bridge.order("leave")
+        elif not paused and actors.has(selected) and pilotable(actors[selected]):
+            bridge.order("pilot %d" % selected)
+        return
     if pilot < 0 and live and (bridge == null or not bridge.connected_to_battle or mission_result != "Ongoing"): return
     if pilot >= 0:
         if live and bridge.connected_to_battle: bridge.order("leave")
@@ -653,7 +684,7 @@ func reset_pilot_input() -> void:
         if Input.is_physical_key_pressed(key): blocked_control_keys.append(key)
     blocked_mouse_trigger = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
     blocked_free_look = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-    if DisplayServer.get_name() != "headless":
+    if DisplayServer.get_name() != "headless" and (not native_web_control or bridge.connected_to_battle):
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if pilot >= 0 and not paused else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
@@ -664,6 +695,10 @@ func _notification(what: int) -> void:
             toggle_pause()
 
 func toggle_pause() -> void:
+    if native_web_control:
+        if bridge.connected_to_battle and not bridge.has_pending_order("pause"):
+            bridge.order("pause %d" % int(not paused))
+        return
     if mission_result != "Ongoing" or (live and not bridge.connected_to_battle): return
     paused = not paused
     selection_start = null
@@ -676,6 +711,7 @@ func toggle_pause() -> void:
     update_camera()
 
 func handle_campaign_key(event: InputEventKey) -> bool:
+    if native_web_control: return false
     if not event.pressed or event.echo or event.get_modifiers_mask() != 0:
         return false
     if event.keycode == KEY_N and campaign_button.visible:
@@ -717,8 +753,12 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
     var viewport := get_viewport()
+    if native_web_control and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+        bridge.return_to_sdl()
+        viewport.set_input_as_handled()
+        return
     if event is InputEventKey and event.pressed and not event.echo and event.get_modifiers_mask() == 0:
-        if event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
+        if not native_web_control and event.keycode == KEY_F10 and pilot < 0 and not options_panel.visible and not house_menu.visible:
             world_3d = not world_3d
             update_camera()
             viewport.set_input_as_handled()
@@ -1221,6 +1261,7 @@ func animate_actors(dt: float) -> void:
         var rig: Dictionary = a.get("rig", {})
         if rig.is_empty():
             continue
+        stamp_field_tracks(a)
         var delta_pos: Vector3 = a.body.position - a.prev_position
         var forward := Vector3(cos(a.heading), 0, sin(a.heading))
         var forward_dist := delta_pos.dot(forward)
@@ -1365,7 +1406,8 @@ func update_camera() -> void:
         camera.projection = Camera3D.PROJECTION_ORTHOGONAL
         camera.size = view_size
         var overhead := smoothstep(29,46,view_size)
-        camera.position = focus_point+Vector3(11,32,21).lerp(Vector3(0,42,.5),overhead)
+        var angle := Vector3(0,40,14) if indexed_art != null else Vector3(11,32,21)
+        camera.position = focus_point+angle.lerp(Vector3(0,42,.5),overhead)
         camera.look_at(focus_point)
     for id in actors:
         update_representation(actors[id])
@@ -1410,9 +1452,47 @@ func update_camera() -> void:
             footprint.scale = Vector3(plan.width * TILE, 1, plan.height * TILE)
             footprint.position = Vector3((tile.x + plan.width * .5) * TILE, .12, (tile.y + plan.height * .5) * TILE) - live_origin
 
+func set_native_web_input(enabled: bool) -> void:
+    set_physics_process(enabled)
+    set_process_input(enabled)
+    set_process_unhandled_input(enabled)
+    selection_start = null
+    selection_box.hide()
+    following = -1
+    if not enabled:
+        placing = -1
+        placement_pending = false
+        footprint.hide()
+        if DisplayServer.get_name() != "headless":
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    else:
+        reset_pilot_input()
+    for layer in get_children():
+        if layer is CanvasLayer:
+            layer.visible = enabled
+
+func native_view_payload() -> String:
+    var world: Vector3 = (focus_point + live_origin) / TILE
+    var limit := Vector2i(map_bounds.size / TILE) - Vector2i.ONE
+    var x := clampi(roundi(world.x), 0, maxi(0, limit.x))
+    var y := clampi(roundi(world.z), 0, maxi(0, limit.y))
+    var ids: Array[int] = []
+    if selected >= 0 and selectable(selected):
+        ids.append(selected)
+    for id in group_selection:
+        if ids.size() >= 64: break
+        if selectable(id) and id not in ids:
+            ids.append(id)
+    var words := PackedStringArray([str(x), str(y), str(ids.size())])
+    for id in ids:
+        words.append(str(id))
+    return " ".join(words)
+
 func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
+    if live and mission == 0:
+        title.text = "%s  •  Skirmish" % house.capitalize()
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
     options_button.visible = pause_button.visible
     if not options_button.visible: options_panel.hide()
@@ -1481,6 +1561,15 @@ func update_hud() -> void:
 
     if house_menu.visible:
         hint.text = "1  Atreides     2  Ordos     3  Harkonnen     N / Esc  Close"
+    if native_web_control:
+        options_button.hide()
+        campaign_button.hide()
+        region_menu.hide()
+        load_button.hide()
+        pause_button.disabled = bridge.has_pending_order("pause")
+        save_button.disabled = bridge.has_pending_order("save_checkpoint")
+        mode_button.disabled = mode_button.disabled or bridge.has_pending_order("pilot") or bridge.has_pending_order("leave")
+        hint.text += "     F8  Return to SDL"
 
 func plan_catalog_changed(plans: Array) -> bool:
     if plans.size() != menu_plans.size():
@@ -1578,7 +1667,17 @@ func show_error(message: String) -> void:
     status.text = message
     mode_button.disabled = true
 
+func apply_native_metadata(data: Dictionary) -> void:
+    # Native observers receive metadata independently of campaign outcome.
+    if data.has("native_house"):
+        var active_house := int(data.native_house)
+        if active_house >= 0 and active_house < CAMPAIGN_HOUSES.size():
+            house = CAMPAIGN_HOUSES[active_house]
+            scenario = int(data.get("scenario", 0))
+            mission = int(data.get("mission", 0))
+
 func apply_snapshot(data: Dictionary, observer := false) -> void:
+    apply_native_metadata(data)
     if data.has("checkpoint"):
         supports_checkpoint = true
         checkpoint = data.checkpoint
@@ -1643,10 +1742,28 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
         var a: Dictionary
         if not actors.has(id):
             a = spawn(id,str(row[1]),pos,maxf(.15,float(row[5])/16)*TILE,bool(row[6]))
+            a["indexed_sheet_key"] = str(row[7])
             attach_sprite(a,str(row[7]))
             attach_cockpit_mesh(a, str(row[7]))
-        else: a = actors[id]
-        a.owned = bool(row[6])
+            if indexed_art != null: indexed_art.apply_actor(a, house, live)
+        else:
+            a = actors[id]
+            var sheet_key := str(row[7])
+            var sheet_changed: bool = sheet_key != a.get("indexed_sheet_key", "")
+            var ownership_changed: bool = a.owned != bool(row[6])
+            a["indexed_sheet_key"] = sheet_key
+            if ownership_changed:
+                paint_field_model(a.visual, a.kind, bool(row[6]))
+                a.owned = bool(row[6])
+            if sheet_changed and indexed_art != null and sheets.has(sheet_key):
+                if a.has("sprite"):
+                    a.sheet = sheets[sheet_key]
+                    a.sprite.texture = a.sheet[0]
+                    a.sprite.hframes = a.sheet[1]
+                else:
+                    attach_sprite(a, sheet_key)
+            if indexed_art != null and (sheet_changed or ownership_changed):
+                indexed_art.apply_actor(a, house, live)
         if row.size() > 10:
             if row[10].has("pilotable"):
                 a.pilotable = bool(row[10].pilotable)
@@ -1696,6 +1813,23 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
         if id == selected:
             selected = -1
             auto_select_pending = true
+    if native_web_control and data.has("native_paused"):
+        var next_paused := bool(data.native_paused)
+        var next_pilot := int(data.get("native_pilot", -1))
+        supports_checkpoint = bool(data.get("native_checkpoint", false))
+        if not actors.has(next_pilot):
+            next_pilot = -1
+        if next_pilot != pilot or next_paused != paused or observer:
+            var changed := next_pilot != pilot or next_paused != paused
+            pilot = next_pilot
+            paused = next_paused
+            heading = float(data.get("native_heading", heading))
+            if changed and bridge.connected_to_battle:
+                reset_pilot_input()
+            if changed:
+                selection_start = null
+                selection_box.hide()
+                following = -1
     if observer:
         # The local client is a mirror, not an independent selection controller.
         # Visibility is authoritative in the native list of actor rows.
@@ -1718,7 +1852,7 @@ func apply_snapshot(data: Dictionary, observer := false) -> void:
             saved.assign(saved.filter(selectable))
             if saved.is_empty():
                 shortcuts.erase(digit)
-        if selected < 0 and auto_select_pending:
+        if selected < 0 and auto_select_pending and not native_web_control:
             for id in actors:
                 if actors[id].commandable:
                     selected = id
@@ -1771,6 +1905,12 @@ func attach_sprite(a: Dictionary, key: String) -> void:
     a.body.add_child(sprite)
     a["sprite"] = sprite
     a["sheet"] = sheet
+    if live and a.kind in ["Trike","Raider","Raider Trike","Harvester","Refinery","Windtrap"]:
+        var source: Texture2D = sheet[0]
+        if not source.has_meta("field_paint"):
+            source.set_meta("field_paint", sprite_paint(source.get_image()))
+        a["field_paint"] = source.get_meta("field_paint")
+        paint_field_model(a.visual, a.kind, a.owned, a.field_paint)
 
 func unpack_cockpit_mesh(bytes: PackedByteArray, uv_bytes: PackedByteArray) -> ArrayMesh:
     # Three normalized XYZ vertices plus RGB make one 12-byte triangle.
@@ -1836,7 +1976,7 @@ func attach_cockpit_mesh(a: Dictionary, key: String) -> void:
     a.cockpit_mesh = true
 
 func has_volumetric_model(a: Dictionary) -> bool:
-    return a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
+    return a.get("indexed_art",false) or a.kind in ["Trike", "Raider", "Raider Trike", "Windtrap", "Harvester", "Refinery"] or \
         (a.get("cockpit_mesh", false) and a.kind != "Projectile")
 
 func actor_lod_tier(a: Dictionary) -> int:
@@ -1851,6 +1991,7 @@ func actor_lod_tier(a: Dictionary) -> int:
     return 0 if view_size < LOD_MAP_DETAIL_VIEW else 1
 
 func update_representation(a: Dictionary) -> void:
+    if indexed_art != null and a.has("indexed_team"): indexed_art.orient(a)
     var visible_actor: bool = pilot != a.id
     var lod := actor_lod_tier(a)
     a.lod_tier = lod
@@ -1873,6 +2014,8 @@ func update_representation(a: Dictionary) -> void:
     if not sprite.visible: return
 
     var base_pixel_size: float = TILE / 16.0 if live else a.size * 1.6 / 64.0
+    if a.has("indexed_width"):
+        base_pixel_size = a.size / float(a.indexed_width)
     var magnification := get_viewport().get_visible_rect().size.y / view_size * base_pixel_size
     var doubled: bool = a.sheet[2] != null and magnification >= 1.5
     sprite.texture = a.sheet[2] if doubled else a.sheet[0]
@@ -1882,3 +2025,233 @@ func update_representation(a: Dictionary) -> void:
     sprite.global_rotation = Vector3(-PI/2,0,0)
     var map_frame := int(a.get("frame",0)) if live else posmod(roundi(-a.heading/(PI/4)),8)
     sprite.frame = clampi(map_frame,0,sprite.hframes-1)
+    if a.has("indexed_width") and a.building_size == Vector2.ZERO:
+        sprite.global_rotation = Vector3(-PI/2, a.visual.rotation.y - a.heading,0)
+
+# Presentation-only. DUNE.PAK stays on the player's device.
+# Read only the file already chosen by the player in the same-origin SDL host.
+var private_art_callback
+
+func request_host_art(host) -> void:
+    if host == null: return
+    var picker = host.document.getElementById("paks")
+    if picker == null or picker.files == null: return
+    for i in range(int(picker.files.length)):
+        var file = picker.files.item(i)
+        if String(file.name).to_upper() != "DUNE.PAK" or file.size > 33554432: continue
+        private_art_callback = JavaScriptBridge.create_callback(host_art_ready)
+        file.arrayBuffer().then(private_art_callback)
+        return
+
+func host_art_ready(args: Array) -> void:
+    if args.is_empty() or not is_inside_tree(): return
+    var bytes = JavaScriptBridge.create_object("Uint8Array", args[0])
+    var source := preload("res://indexed_art.gd").new()
+    if source.decode_pak(JavaScriptBridge.js_buffer_to_packed_byte_array(bytes)):
+        indexed_art = source
+        field_palette = source.colors
+        field_finishes.clear()
+        source.install(self)
+        update_camera()
+
+var indexed_art: RefCounted
+var field_palette := PackedColorArray()
+var field_finishes := {}
+var field_grit: ImageTexture
+
+func finish_grit() -> ImageTexture:
+    if field_grit == null:
+        var pixels := Image.create(64, 64, true, Image.FORMAT_RGB8)
+        var grain := RandomNumberGenerator.new()
+        grain.seed = 1037
+        for y in range(64):
+            for x in range(64):
+                var value := grain.randf_range(.84, 1.0)
+                pixels.set_pixel(x, y, Color(value, value, value) if grain.randf() > .045 else Color(.68, .57, .45))
+        pixels.generate_mipmaps()
+        field_grit = ImageTexture.create_from_image(pixels)
+    return field_grit
+var trail_pool: Array[MeshInstance3D] = []
+var trail_head := 0
+
+func read_field_palette(path: String) -> bool:
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null or file.get_length() < 768 or file.get_length() > 33554432:
+        return false
+    var data := file.get_buffer(file.get_length())
+    var start := 0
+    if data.size() != 768:
+        var cursor := 0
+        var limit := mini(data.size(), 65536)
+        while cursor + 4 <= limit:
+            var offset := data.decode_u32(cursor)
+            if offset == 0 or offset > data.size(): return false
+            limit = mini(limit, offset)
+            cursor += 4
+            var end := data.find(0, cursor)
+            if end < cursor or end >= limit or end - cursor > 32: return false
+            if data.slice(cursor, end).get_string_from_ascii().to_upper() == "IBM.PAL":
+                if end + 5 > limit: return false
+                var after := data.decode_u32(end + 1)
+                if after == 0: after = data.size()
+                if after > data.size() or after - offset != 768: return false
+                start = offset
+                break
+            cursor = end + 1
+        if start == 0: return false
+    var colors := PackedColorArray()
+    for i in range(start, start + 768, 3):
+        if maxi(data[i], maxi(data[i+1], data[i+2])) > 63: return false
+        colors.append(Color(data[i]/63.0, data[i+1]/63.0, data[i+2]/63.0))
+    field_palette = colors
+    return true
+
+func field_ink(index: int, fallback: String) -> Color:
+    return field_palette[index] if field_palette.size() == 256 else Color(fallback)
+
+func apply_field_palette(paths: PackedStringArray) -> void:
+    for path in paths:
+        if path.get_file().to_upper() not in ["DUNE.PAK", "IBM.PAL"]: continue
+        if path.get_file().to_upper() == "DUNE.PAK":
+            var source := preload("res://indexed_art.gd").new()
+            if source.read_pak(path):
+                indexed_art = source
+                field_palette = source.colors
+                field_finishes.clear()
+                source.install(self)
+                update_camera()
+                return
+        if not read_field_palette(path): continue
+        field_finishes.clear()
+        for a in actors.values():
+            paint_field_model(a.visual, a.kind, a.owned, a.get("field_paint", {}))
+        var sand_mat := terrain.material_override as ShaderMaterial
+        if sand_mat != null and sand_mat.shader == SAND:
+            sand_mat.set_shader_parameter("sand", field_palette[34])
+            sand_mat.set_shader_parameter("dark_sand", field_palette[40])
+        return
+
+func paint_field_model(root: Node3D, kind: String, owned: bool, inks: Dictionary = {}) -> void:
+    if kind not in ["Trike","Raider","Raider Trike","Harvester","Refinery","Windtrap"]: return
+    var stripe := field_ink(169, "#345bca")
+    if house == "ordos": stripe = field_ink(177, "#389448")
+    if house == "harkonnen": stripe = field_ink(144, "#c32622")
+    if not owned: stripe = field_ink(144, "#c32622") if house != "harkonnen" else field_ink(169, "#345bca")
+    stripe = inks.get("stripe", stripe)
+    for part in root.find_children("*", "MeshInstance3D", true, false):
+        var label := str(part.name).to_lower().replace("_"," ")
+        var tone: Color = inks.get("plate", field_ink(22, "#938671"))
+        var metal := false
+        if label.contains("wheel") or label.contains("tire") or label.contains("tread") or label.contains("track"):
+            tone = field_ink(133, "#26222b")
+        elif label.contains("glass") or label.contains("slit") or label.contains("window") or label.contains("intake"):
+            tone = field_ink(162, "#182741")
+        elif label.contains("lamp") or label.contains("light"):
+            tone = field_ink(108, "#ffc349")
+        elif label.contains("fins") or label.contains("stacks") or label.contains("fan") or label.contains("barrel") or label.contains("grille") or label.contains("pipe") or label.contains("vent") or label.contains("drum") or label.contains("brace"):
+            tone = inks.get("steel", field_ink(131, "#504f59"))
+            metal = true
+        elif label.contains("foundation") or label.contains("base") or label.contains("slab") or label.contains("pad"):
+            tone = field_ink(140, "#745844")
+        elif label.contains("housing") or label.contains("guards") or label.contains("columns") or label.contains("roof") or label.contains("tank") or label.contains("hull") or label.contains("body") or label.contains("cab") or label.contains("band") or label.contains("turret") or label.contains("panel") or label.contains("hopper") or label.contains("fender"):
+            tone = stripe
+        var key := tone.to_html() + str(metal)
+        if not field_finishes.has(key):
+            var finish := material(tone)
+            finish.albedo_texture = finish_grit()
+            finish.uv1_triplanar = true
+            finish.uv1_scale = Vector3.ONE * 1.8
+            finish.metallic = .48 if metal else .08
+            finish.roughness = .46 if metal else .82
+            field_finishes[key] = finish
+        part.material_override = field_finishes[key]
+
+func stamp_field_tracks(a: Dictionary) -> void:
+    if live or a.kind not in ["Trike","Raider Trike","Harvester"]: return
+    var now: Vector3 = a.body.position
+    var last: Vector3 = a.get("last_print", now)
+    if not a.has("last_print"): a.last_print = now
+    var distance := last.distance_to(now)
+    if distance < .36: return
+    a.last_print = now
+    if distance > 1.5: return
+    var lateral := Vector3.UP.cross(now - last).normalized()
+    for side in [-1, 1]:
+        if trail_pool.size() < 192:
+            var mark := MeshInstance3D.new()
+            var strip := PlaneMesh.new()
+            strip.size = Vector2.ONE
+            mark.mesh = strip
+            mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            mark.material_override = material(field_ink(40, "#a97740"))
+            add_child(mark)
+            trail_pool.append(mark)
+        var print_mesh := trail_pool[trail_head]
+        trail_head = (trail_head + 1) % 192
+        print_mesh.position = (last + now)*.5 + lateral*float(side)*a.size*.27 + Vector3.UP*.014
+        print_mesh.rotation.y = atan2(now.x-last.x, now.z-last.z)
+        print_mesh.scale = Vector3(.17 if a.kind == "Harvester" else .075, 1, distance*.88)
+
+# Select actual indexed-art colours, never average across a transparent border.
+# One bounded sample per live texture, shared by all instances using that sheet.
+func sprite_paint(image: Image) -> Dictionary:
+    var inks := {}
+    if image == null or image.is_empty(): return inks
+    var votes := {}
+    var top := {}
+    var stride := maxi(1, ceili(sqrt(float(image.get_width() * image.get_height()) / 16384.0)))
+    for y in range(0, image.get_height(), stride):
+        for x in range(0, image.get_width(), stride):
+            var pixel := image.get_pixel(x, y)
+            if pixel.a < .95 or pixel.v < .12: continue
+            var channel := ""
+            if pixel.s < .30:
+                channel = "steel" if pixel.v < .48 else "plate"
+            elif pixel.s > .55 and pixel.v > .32 and (pixel.h < .035 or pixel.h > .94 or (pixel.h > .23 and pixel.h < .73)):
+                channel = "stripe"
+            else:
+                continue
+            var count := int(votes.get(pixel, 0)) + 1
+            votes[pixel] = count
+            if count > int(top.get(channel, 2)):
+                top[channel] = count
+                inks[channel] = pixel
+    return inks
+
+# Model-space trim. Build once per GLB template and share meshes on duplication.
+func field_part(parent: Node3D, label: String, centre: Vector3, dimensions: Vector3) -> void:
+    var piece := MeshInstance3D.new()
+    var block := BoxMesh.new()
+    block.size = dimensions
+    piece.mesh = block
+    piece.position = centre
+    piece.name = label
+    parent.add_child(piece, true)
+
+func add_field_parts(model: Node3D, asset: String) -> void:
+    match asset:
+        "harvester":
+            field_part(model, "cab glass", Vector3(.24,.659,-.23), Vector3(.222,.088,.226))
+            field_part(model, "sunshield", Vector3(.219,.715,-.23), Vector3(.214,.028,.26))
+            field_part(model, "hopper intake", Vector3(-.217,.596,.036), Vector3(.512,.027,.56))
+            for side in [-1, 1]:
+                field_part(model, "steel pipe rail", Vector3(-.21,.618,.036+side*.294), Vector3(.57,.055,.041))
+                field_part(model, "track shoulder", Vector3(-.034,.245,side*.468), Vector3(1.05,.128,.081))
+            for i in range(5):
+                field_part(model, "grille slat deck", Vector3(-.419+i*.10,.627,.036), Vector3(.036,.039,.53))
+            field_part(model, "forward grille", Vector3(.596,.289,0), Vector3(.05,.102,.63))
+            field_part(model, "warning lamp", Vector3(.16,.741,-.23), Vector3(.043,.036,.051))
+        "trike":
+            for side in [-1, 1]:
+                field_part(model, "exhaust pipe", Vector3(-.31,.326,side*.242), Vector3(.305,.061,.043))
+                field_part(model, "marker light", Vector3(-.451,.326,side*.242), Vector3(.033,.064,.052))
+        "windtrap":
+            for side in [-1, 1]:
+                field_part(model, "intake bank", Vector3(-.094,.478,side*.228), Vector3(.32,.047,.115))
+                for i in range(4):
+                    field_part(model, "grille slat rail", Vector3(-.214+i*.08,.51,side*.228), Vector3(.021,.024,.129))
+        "refinery":
+            field_part(model, "control glass", Vector3(.076,.538,0), Vector3(.184,.074,.184))
+            field_part(model, "control roof", Vector3(.076,.59,0), Vector3(.218,.035,.213))
+            for side in [-1, 1]:
+                field_part(model, "stack marker light", Vector3(.076,.622,side*.082), Vector3(.025,.033,.025))
