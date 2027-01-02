@@ -288,6 +288,11 @@ std::string encodeSnapshot(GameMan& game, BattleView& view, const PlayerOrder* p
     if (center) {
         out << "{\"center\":[" << center->x << ',' << center->y << "],";
         if (view.nativeControl) {
+            if (view.house >= HOUSE_ATREIDES && view.house <= HOUSE_HARKONNEN) {
+                out << "\"native_house\":" << static_cast<int>(view.house)
+                    << ",\"scenario\":" << view.scenario
+                    << ",\"mission\":" << campaignMission(view.scenario) << ',';
+            }
             out << "\"native_paused\":" << (view.paused ? "true" : "false")
                 << ",\"native_pilot\":" << view.pilot << ",\"native_heading\":" << view.heading
                 << ",\"native_checkpoint\":" << (view.checkpoint ? "true" : "false") << ',';
@@ -470,6 +475,8 @@ namespace {
 bool webEligible = false;
 bool webOwns = false;
 bool webHandoff = false, webPaused = false, webCheckpoint = false;
+HOUSETYPE webHouse = HOUSE_ATREIDES;
+int webScenario = 0;
 }
 #endif
 
@@ -481,6 +488,7 @@ void BattleObserver::reset() noexcept {
     webHandoff = false;
     webPaused = false;
     webCheckpoint = false;
+    webScenario = 0;
     webInvalidateControl();
 #endif
 }
@@ -532,6 +540,8 @@ void BattleObserver::beforeBattleTick(GameMan& game, MapWidget* widget, bool eli
     webEligible = eligible && game.GetMap() && !game.isCityGame();
     webPaused = paused;
     webCheckpoint = campaign && webEligible;
+    webHouse = house;
+    webScenario = campaign ? scenario : 0;
     if (!webEligible || !webOwns || !widget) return;
     try {
         char raw[BattleViewCodec::maxBytes + 1]{};
@@ -687,6 +697,8 @@ void BattleObserver::present(GameMan& game, int centerX, int centerY, const Obje
             view = BattleView{};
         previous = map;
         view.nativeControl = true;
+        view.house = webHouse;
+        view.scenario = webScenario;
         view.paused = webPaused;
         view.checkpoint = webCheckpoint;
         view.pilot = pilot;

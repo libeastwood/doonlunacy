@@ -1367,6 +1367,9 @@ func run() -> void:
         check(indexed.team_from_sheet(invalid) == -1,
             "Invalid native sheet key must not silently assign a house")
     var field = load("res://field.tscn").instantiate()
+    field.apply_native_metadata({"native_house": 2, "scenario": 7, "mission": 3})
+    check(field.house == "harkonnen" and field.scenario == 7 and field.mission == 3, "Native campaign identity lost")
+    field.apply_native_metadata({"native_house": 0, "scenario": 1, "mission": 1})
     field.settings_path = "user://test-controls-%d.cfg" % OS.get_process_id()
     root.add_child(field)
     current_scene = field

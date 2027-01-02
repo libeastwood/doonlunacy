@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
+#include <iostream>
+#include <eastwood/Exception.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -240,6 +242,12 @@ void Application::browserFrame(void* context) noexcept
         app->runFrame(true);
     } catch (const boost::python::error_already_set&) {
         PyErr_Print();
+        app->m_running = false;
+    } catch (const eastwood::Exception& error) {
+        std::cerr << "Doon Lunacy browser frame failed: " << error.getMessage() << std::endl;
+        app->m_running = false;
+    } catch (const std::exception& error) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Doon Lunacy browser frame failed: %s", error.what());
         app->m_running = false;
     } catch (...) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Doon Lunacy browser frame failed");

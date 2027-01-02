@@ -1491,6 +1491,8 @@ func native_view_payload() -> String:
 func update_hud() -> void:
     update_selection_label()
     title.text = "%s  •  Mission %d" % [house.capitalize(), mission] if live else "Arrakis  •  Spice field"
+    if live and mission == 0:
+        title.text = "%s  •  Skirmish" % house.capitalize()
     pause_button.visible = mission_result == "Ongoing" and (not live or bridge.connected_to_battle)
     options_button.visible = pause_button.visible
     if not options_button.visible: options_panel.hide()
@@ -1665,7 +1667,17 @@ func show_error(message: String) -> void:
     status.text = message
     mode_button.disabled = true
 
+func apply_native_metadata(data: Dictionary) -> void:
+    # Native observers receive metadata independently of campaign outcome.
+    if data.has("native_house"):
+        var active_house := int(data.native_house)
+        if active_house >= 0 and active_house < CAMPAIGN_HOUSES.size():
+            house = CAMPAIGN_HOUSES[active_house]
+            scenario = int(data.get("scenario", 0))
+            mission = int(data.get("mission", 0))
+
 func apply_snapshot(data: Dictionary, observer := false) -> void:
+    apply_native_metadata(data)
     if data.has("checkpoint"):
         supports_checkpoint = true
         checkpoint = data.checkpoint

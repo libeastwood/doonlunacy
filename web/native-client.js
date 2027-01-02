@@ -54,8 +54,8 @@ function validate(files) {
 }
 
 function createRuntime() {
-    if (!globalThis.crossOriginIsolated)
-        return Promise.reject(new Error("This threaded WebAssembly build requires a cross-origin isolated origin."));
+    if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer !== "function")
+        return Promise.reject(new Error("This threaded WebAssembly build requires cross-origin isolation and SharedArrayBuffer support."));
     return createDoonLunacy({
         canvas, noInitialRun: true,
         print: line => { console.log(line); if (line.includes("DOON_NATIVE_WASM_PROBE_OK")) status.textContent = line; },
