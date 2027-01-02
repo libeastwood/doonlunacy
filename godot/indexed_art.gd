@@ -267,6 +267,154 @@ func quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,ink: Color
     st.set_color(ink)
     for v in [a,b,c,a,c,d]: st.add_vertex(v)
 
+# A map frame is a footprint, not a depth map. Heights are fractions of
+# the footprint width. Centres and radii use the existing 16 px tile grid.
+# Keep the landing pads, driveways and cast shadows at ground level.
+static func _dome(x: float, y: float, cx: float, cy: float, radius: float,
+        shoulder: float, rise: float) -> float:
+    var dx := (x-cx)/radius
+    var dy := (y-cy)/radius
+    var rr := dx*dx + dy*dy
+    if rr >= 1.0: return 0.0
+    return shoulder + rise*sqrt(1.0-rr)
+
+static func _vault(x: float, y: float, cx: float, cy: float, rx: float, ry: float,
+        shoulder: float, rise: float) -> float:
+    var u := (x-cx)/rx
+    if absf(u) >= 1.0 or absf(y-cy) >= ry: return 0.0
+    return shoulder + rise*sqrt(1.0-u*u)
+
+static func _roof(kind: String, x: float, y: float) -> float:
+    match kind:
+        "Palace":
+            var keep := _dome(x,y,13,15,12.7,.23,.26)
+            for center in [Vector2(8,30),Vector2(25,6),Vector2(38,8),Vector2(33,28)]:
+                keep = maxf(keep,_dome(x,y,center.x,center.y,6,.28,.12))
+            return maxf(keep,.105 if y<35 or x<14 or x>27 else .025)
+        "IX":
+            return maxf(_dome(x,y,7,10,5.6,.17,.16),
+                maxf(_dome(x,y,21,7,7.2,.235,.20),_dome(x,y,17,21,8,.18,.22)))
+        "Spice Silo":
+            return maxf(_dome(x,y,9,8,7.3,.37,.055),_dome(x,y,22,17,8,.37,.06))
+        "Windtrap":
+            var vent := _vault(x+y*.5,y,11,8,5.5,7,.16,.20)
+            vent = maxf(vent,_vault(x+y*.5,y,27,8,5.5,7,.16,.20))
+            return maxf(vent,_vault(x+y*.5,y,27,23,6,7,.16,.20))
+        "Barracks":
+            var barrack := _vault(x,y,7,6,5.7,5.2,.17,.08)
+            return maxf(barrack,maxf(_vault(x,y,7,21,5.7,5.2,.17,.08),
+                _vault(x,y,24,11,5.2,5.8,.205,.085)))
+        "Refinery":
+            if x>=32: return .037
+            var tanks := maxf(_dome(x,y,8,19,6.8,.25,.075),_dome(x,y,23,12,7,.25,.075))
+            return maxf(tanks,maxf(_dome(x,y,6,5,3.7,.24,.055),_dome(x,y,27,20,3.5,.23,.05)))
+        "Starport":
+            if x<32 and y>15: return .037
+            var terminal := _dome(x,y,24,8,9,.142,.13)
+            return maxf(terminal,maxf(_dome(x,y,41,5,4,.31,.05),_dome(x,y,40,21,4,.31,.05)))
+        "WOR":
+            var hall := _vault(x,y,11,9,5,4,.23,.064)
+            return maxf(maxf(hall,_dome(x,y,25,22,6,.18,.13)),.134 if y<19 or x<19 else .04)
+        "Outpost":
+            if x<5 or x>=27 or y<4 or y>=23: return .032
+            return maxf(.19,_dome(x,y,21,10,4.5,.30,.104))
+        "Repair":
+            if x>23 and x<44 and y<24: return _vault(x,y,34,12,10.1,12,.17,.12)
+            if x>=3 and x<=24 and y>=16 and y<24: return .155
+            return .082 if y<7 and x<21 else .032
+        "Const Yard":
+            if x<15 and y<12: return .295 if x<8 and y<7 else .19
+            if x>=24 and y<13: return .233
+            if x<14 and y>=16 and y<24: return .175
+            return .109 if x>15 and y>19 and y<27 else .034
+        "Light Fctry":
+            if x>=22: return .275 if y>=5 and y<18 else .165
+            if y<9: return .22 if x>12 else .145
+            return .095 if y<19 else .036
+        "Heavy Fctry":
+            if x<25: return .255 if y<18 else .13
+            if y<8: return .20
+            return .093 if x>30 and x<43 and y<20 else .032
+        "Hi-Tech":
+            var labs := maxf(_dome(x,y,25,18,8.5,.21,.145),_dome(x,y,5,20,5,.16,.085))
+            if x>=25 and y<15 and labs==0: return .037
+            return maxf(labs,.16 if x<19 and y<16 else .09)
+    return 0.0
+
+static func _building_height(kind: String, x: int, y: int, index: int) -> float:
+    # A cast shadow is on the ground even if it overlaps a roof profile.
+    if index==122: return .022
+    var roof := _roof(kind,x+.5,y+.5)
+    # Adjacent texels share a roof level instead of growing a wall for
+    # every change in palette brightness. Keep the full top surface colour.
+    if roof>.04: return snappedf(roof,.0125)
+    if index<64: return .022
+    return roof if roof>0.0 else .07
+
+static func _hull_height(kind: String, facing: int, x: int, y: int,
+        width: int, index: int, sample: float) -> float:
+    if index==122: return .008
+    # Project into the same right-facing bearing for the eight hull frames.
+    if facing>4:
+        x = width-1-x
+        facing = 8-facing
+    var local := (Vector2(x+.5,y+.5)/float(width)-Vector2(.5,.5)).rotated((2-facing)*PI/4.0)
+    var along := local.x
+    var across := absf(local.y)
+    var detail := (sample-.19)*.36
+    if kind=="Harvester":
+        var hopper := .29 + .085*clampf(1.0-absf(across-.04)*4,0,1)
+        if along>.28: return .155+detail
+        if across>.30: return .15+detail
+        if along>.105: return .335+detail
+        return hopper+detail
+    var quad_bike := kind=="Quad"
+    var wheel_x := absf(along) if quad_bike else -along
+    if across>.145 and wheel_x>.13:
+        return .185-.065*clampf(absf(wheel_x-.28)*6.0,0,1)+detail
+    if along>.17: return .148+detail
+    var cab := clampf(1.0-maxf(absf(along+.02)*3.5,across*4.1),0,1)
+    return .19+(.145 if quad_bike else .17)*cab+detail
+
+# Long drops would smear a single roof pixel down the entire wall.
+# Add a recessed belt and plinth only where there is room below the eave.
+func _side(st: SurfaceTool, a: Vector3, b: Vector3, bottom: float, ink: Color,
+        structure: bool, panel: int) -> void:
+    var upper := a.y
+    var low := a
+    var end := b
+    low.y = bottom
+    end.y = bottom
+    if upper-bottom < .095 or bottom>.09:
+        quad(st,a,b,end,low,ink)
+        return
+    var cap := a
+    var edge := b
+    cap.y = upper-.023
+    edge.y = cap.y
+    quad(st,a,b,edge,cap,ink)
+    var plinth := low
+    var rim := end
+    plinth.y = bottom + (.038 if structure else .068)
+    rim.y = plinth.y
+    var base := Color(.105,.114,.144)
+    var wall := ink.lerp(Color(.32,.31,.32),.23) if structure else ink
+    if structure and bottom<.08 and cap.y>.173:
+        var top := cap
+        var far := edge
+        top.y = .156
+        far.y = .156
+        var sill := top
+        var back := far
+        sill.y = .124
+        back.y = .124
+        quad(st,cap,edge,far,top,wall)
+        quad(st,top,far,back,sill,wall.darkened(.12) if panel%4==0 else base)
+        cap = sill
+        edge = back
+    quad(st,cap,edge,rim,plinth,wall.darkened(.17))
+    quad(st,plinth,rim,end,low,wall.darkened(.48) if structure else base)
+
 func relief(kind: String, faction: int, facing := 2) -> ArrayMesh:
     var key := "%s:%d:%d"%[kind,faction,facing]
     if models.has(key): return models[key]
@@ -294,18 +442,11 @@ func relief(kind: String, faction: int, facing := 2) -> ArrayMesh:
         var y := int(i/float(width))
         var h := 0.0
         if structure:
-            h = .032
-            if index >= 64 and index != 122:
-                if kind == "Windtrap":
-                    h = .11 + .15*clampf(1.0-absf(float(y%16)-7.5)/8.0,0,1)
-                elif kind != "Refinery":
-                    h = .09 + .055*colors[index].v
-                else:
-                    h = .105 if x>29 else .19
-                    if x<25 and y<13: h += .075
+            h = _building_height(kind,x,y,index)
         elif index != 0:
-            h = fused_height(frames,facing,x,y,width)
-        heights.append(h*.67)
+            h = _hull_height(kind,facing,x,y,width,index,fused_height(frames,facing,x,y,width))
+            if index!=122: h = snappedf(h,.0125)
+        heights.append(h)
     for i in range(pixels.size()):
         var h := heights[i]
         if h==0: continue
@@ -327,8 +468,8 @@ func relief(kind: String, faction: int, facing := 2) -> ArrayMesh:
             var ny: int = y+offset.y
             var below := heights[ny*width+nx] if nx>=0 and nx<width and ny>=0 and ny<depth else 0.0
             if below<h:
-                var drop := Vector3.DOWN*(h-below)
-                quad(st,corners[k+1],corners[k],corners[k]+drop,corners[k+1]+drop,ink.darkened(.23 if k%2==0 else .40))
+                var side := ink.darkened(.23 if k%2==0 else .40)
+                _side(st,corners[k+1],corners[k],below,side,structure,x if k%2==0 else y)
             k+=1
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo = true
